@@ -427,3 +427,20 @@ def test_headless_open(tmp_path, capsys):
     assert [track["name"] for track in block["video"]] == ["Graphics 1", "Camera 1", "Screen 1"]
     assert [track["name"] for track in block["audio"]] == ["Audio 1"]
     assert [marker["color"] for marker in block["markers"]] == ["Green", "Green", "Green", "Mango"]
+
+
+def test_media_item_takes_the_stream_facts_from_the_probe(tmp_path, monkeypatch):
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"x")
+    monkeypatch.setattr(export_filmcraft, "probed_info", lambda path: {"video": {"width": 1920}, "duration": 7, "name": "other"})
+    item = export_filmcraft.make_media_item(1, "clip.mp4", media, "Movie", 5, "MPEG-4")
+    info = item["kind"]["Media"]["info"]
+    assert info["video"] == {"width": 1920}
+    assert info["duration"] == 7
+    assert info["name"] == "clip.mp4"
+
+
+def test_media_item_without_a_probe_stays_minimal(tmp_path, monkeypatch):
+    monkeypatch.setattr(export_filmcraft, "probed_info", lambda path: None)
+    item = export_filmcraft.make_media_item(1, "clip.mp4", tmp_path / "clip.mp4", "Movie", 5, "MPEG-4")
+    assert item["kind"]["Media"]["info"]["duration"] == 5

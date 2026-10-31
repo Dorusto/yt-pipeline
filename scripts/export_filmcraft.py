@@ -24,13 +24,14 @@ error. No model is called, so ``llm_cost_usd`` is always 0.0.
 import argparse
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
 from common.constants import TICKS_PER_SECOND
-from common.filmcraft import DEFAULT_FRAME_RATE, frame_rate_fraction
+from common.filmcraft import DEFAULT_FRAME_RATE, frame_rate_fraction, resolve_cli
 from common.schema import SchemaError, validate_or_raise
 from common.timeline_words import slot_length
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
@@ -167,7 +168,29 @@ def speed_flagged(slot):
     return None
 
 
+def probed_info(path):
+    """The media facts from ``filmcraft-cli probe``, or None when the CLI or the file is missing.
+
+    Without the video stream facts the engine renders the clip as black frames.
+    """
+    cli = resolve_cli(required=False)
+    if cli is None or not Path(path).is_file():
+        return None
+    result = subprocess.run([cli, "probe", str(path)], capture_output=True, text=True)
+    if result.returncode != 0:
+        return None
+    try:
+        info = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return None
+    return info if isinstance(info, dict) else None
+
+
 def make_media_item(item_id, name, path, kind, duration_ticks, container):
+    info = {"name": name, "kind": kind, "duration": duration_ticks, "container": container}
+    if kind != "Still":
+        info.update(probed_info(path) or {})
+        info["name"] = name
     return {
         "id": item_id,
         "name": name,
@@ -175,7 +198,7 @@ def make_media_item(item_id, name, path, kind, duration_ticks, container):
         "kind": {
             "Media": {
                 "media": {"File": {"path": str(path)}},
-                "info": {"name": name, "kind": kind, "duration": duration_ticks, "container": container},
+                "info": info,
                 "interpret": {"frame_rate": None, "par": None, "ignore_alpha": False, "invert_alpha": False},
                 "markers": [],
                 "offline": False,

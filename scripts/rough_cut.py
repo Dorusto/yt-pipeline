@@ -193,6 +193,14 @@ def normalize_token(text):
     return stripped.lower()
 
 
+def number_or_none(value):
+    """ffprobe writes its numbers as strings in JSON."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def probe_media(path):
     """Return ``(duration_s, start_time_s)`` from ffprobe, or ``(None, 0.0)``."""
     media = Path(path).expanduser()
@@ -212,8 +220,8 @@ def probe_media(path):
     fmt = data.get("format") or {}
     duration = fmt.get("duration")
     start_time = fmt.get("start_time")
-    duration_s = float(duration) if is_number(duration) else None
-    start_time_s = float(start_time) if is_number(start_time) else 0.0
+    duration_s = number_or_none(duration)
+    start_time_s = number_or_none(start_time) or 0.0
     return duration_s, start_time_s
 
 
