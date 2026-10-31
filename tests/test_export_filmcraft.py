@@ -444,3 +444,18 @@ def test_media_item_without_a_probe_stays_minimal(tmp_path, monkeypatch):
     monkeypatch.setattr(ef, "probed_info", lambda path: None)
     item = ef.make_media_item(1, "clip.mp4", tmp_path / "clip.mp4", "Movie", 5, "MPEG-4")
     assert item["kind"]["Media"]["info"]["duration"] == 5
+
+
+def test_neighbouring_clips_never_overlap_by_a_tick():
+    video = []
+    for index in range(400):
+        length = 0.31 + (index % 7) * 0.1234567
+        video.append({"id": f"w{index}", "clip": "a.mp4", "in_s": float(index), "out_s": index + length})
+    document = {"video": video, "sources": [{"file": "a.mp4", "path": "a.mp4", "duration_s": 1000.0}]}
+    options = {"sequence": "Main", "width": 1920, "height": 1080, "fps": 25.0, "screen": [],
+               "graphics_plan": None, "graphics_dir": None}
+    project, _summary = ef.build_project(document, options)
+    tracks = tracks_of(project)
+    items = sorted(tracks["Screen 1"]["items"] or tracks["Camera 1"]["items"], key=lambda item: item["start"])
+    assert len(items) == 400
+    assert all(first["start"] + first["duration"] <= second["start"] for first, second in zip(items, items[1:]))

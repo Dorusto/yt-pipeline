@@ -411,7 +411,8 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
 
     for group in timeline:
         start_ticks = seconds_to_ticks(group["start_s"])
-        duration_ticks = seconds_to_ticks(group["length_s"])
+        # From the rounded end, not the rounded length: neighbours never overlap by a tick.
+        duration_ticks = seconds_to_ticks(group["start_s"] + group["length_s"]) - start_ticks
         first = group["slots"][0]
         for entry in group["slots"]:
             slot = entry["slot"]
