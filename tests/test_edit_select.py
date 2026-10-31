@@ -72,3 +72,9 @@ def test_at_skips_an_earlier_take(tmp_path):
     code, out = run(tmp_path, [{"session": CAMERA, "at": "00:20", "from": "alta", "to": "aici"}])
     assert code == 2
     assert not out.exists()
+
+
+def test_a_hyphenated_word_split_by_whisper_still_matches():
+    words = [{"token": token, "start": float(i), "end": i + 0.5} for i, token in enumerate(["tot", "brain", "ul", "meu"])]
+    tokens = edit_select.phrase_tokens("tot brain-ul meu")
+    assert edit_select.find_phrase(words, tokens, 0.0) == (0, 3)

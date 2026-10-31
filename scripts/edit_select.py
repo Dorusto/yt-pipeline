@@ -114,13 +114,24 @@ def load_words(words_dir, session):
 
 
 def find_phrase(words, tokens, after_s):
-    """Return the index range of the first occurrence of tokens starting at or after after_s."""
-    size = len(tokens)
-    for index in range(len(words) - size + 1):
-        if words[index]["start"] < after_s:
+    """Return the word index range where the phrase starts at or after after_s.
+
+    Letters are compared without the word breaks: Whisper can split a hyphenated
+    word (``brain`` + ``-ul``) in a place the written phrase does not.
+    """
+    target = "".join(tokens)
+    if not target:
+        return None
+    for index, word in enumerate(words):
+        if word["start"] < after_s or not target.startswith(word["token"]):
             continue
-        if all(words[index + offset]["token"] == tokens[offset] for offset in range(size)):
-            return index, index + size - 1
+        spoken = ""
+        for last in range(index, len(words)):
+            spoken += words[last]["token"]
+            if spoken == target:
+                return index, last
+            if not target.startswith(spoken):
+                break
     return None
 
 
