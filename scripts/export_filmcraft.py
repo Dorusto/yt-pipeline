@@ -173,10 +173,12 @@ def probed_info(path):
 
     Without the video stream facts the engine renders the clip as black frames.
     """
-    cli = resolve_cli(required=False)
-    if cli is None or not Path(path).is_file():
+    if not Path(path).is_file():
         return None
-    result = subprocess.run([cli, "probe", str(path)], capture_output=True, text=True)
+    try:
+        result = subprocess.run([resolve_cli(required=False), "probe", str(path)], capture_output=True, text=True)
+    except OSError:
+        return None
     if result.returncode != 0:
         return None
     try:

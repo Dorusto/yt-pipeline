@@ -432,8 +432,8 @@ def test_headless_open(tmp_path, capsys):
 def test_media_item_takes_the_stream_facts_from_the_probe(tmp_path, monkeypatch):
     media = tmp_path / "clip.mp4"
     media.write_bytes(b"x")
-    monkeypatch.setattr(export_filmcraft, "probed_info", lambda path: {"video": {"width": 1920}, "duration": 7, "name": "other"})
-    item = export_filmcraft.make_media_item(1, "clip.mp4", media, "Movie", 5, "MPEG-4")
+    monkeypatch.setattr(ef, "probed_info", lambda path: {"video": {"width": 1920}, "duration": 7, "name": "other"})
+    item = ef.make_media_item(1, "clip.mp4", media, "Movie", 5, "MPEG-4")
     info = item["kind"]["Media"]["info"]
     assert info["video"] == {"width": 1920}
     assert info["duration"] == 7
@@ -441,6 +441,6 @@ def test_media_item_takes_the_stream_facts_from_the_probe(tmp_path, monkeypatch)
 
 
 def test_media_item_without_a_probe_stays_minimal(tmp_path, monkeypatch):
-    monkeypatch.setattr(export_filmcraft, "probed_info", lambda path: None)
-    item = export_filmcraft.make_media_item(1, "clip.mp4", tmp_path / "clip.mp4", "Movie", 5, "MPEG-4")
+    monkeypatch.setattr(ef, "probed_info", lambda path: None)
+    item = ef.make_media_item(1, "clip.mp4", tmp_path / "clip.mp4", "Movie", 5, "MPEG-4")
     assert item["kind"]["Media"]["info"]["duration"] == 5
