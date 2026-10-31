@@ -14,6 +14,7 @@ one process. An OpenRouter response without ``usage.cost`` raises instead of
 being counted as free.
 """
 
+import hashlib
 import json
 import os
 from collections.abc import Mapping
@@ -33,6 +34,7 @@ from filelock import FileLock
 from common.config import load_config, model_for
 
 LEDGER_NAME = "llm_spend.json"
+AGENT_ANSWERS_ENV = "YT_AGENT_ANSWERS"
 
 
 class LLMError(RuntimeError):
@@ -376,11 +378,44 @@ class MockClient(LLMClient):
         return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=usage)
 
 
+class AgentAnswerNeeded(LLMError):
+    """The host agent has not answered this prompt yet: the prompt file is on disk."""
+
+
+class AgentClient(LLMClient):
+    """Hand each prompt to the agent running the tool, with no API key and no spend.
+
+    A prompt is written to ``<dir>/<key>.prompt.md`` and the tool stops with an
+    error naming it. The agent writes its answer to ``<dir>/<key>.answer.md`` and
+    runs the same command again; the same prompt then finds the answer.
+    """
+
+    def __init__(self, answers_dir, budget_usd=None, config=None, ledger_path=None):
+        super().__init__(budget_usd=budget_usd, config=config, ledger_path=ledger_path)
+        self.answers_dir = Path(answers_dir)
+
+    def _create(self, model, messages, **kwargs):
+        text = "\n\n".join(f"# {message['role']}\n\n{message['content']}" for message in messages)
+        key = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+        self.answers_dir.mkdir(parents=True, exist_ok=True)
+        answer = self.answers_dir / f"{key}.answer.md"
+        if not answer.is_file():
+            prompt = self.answers_dir / f"{key}.prompt.md"
+            prompt.write_text(text, encoding="utf-8")
+            raise AgentAnswerNeeded(f"agent answer needed: read {prompt}, write {answer}, run again")
+        usage = SimpleNamespace(prompt_tokens=0, completion_tokens=0, cost=0.0)
+        message = SimpleNamespace(content=answer.read_text(encoding="utf-8"))
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=usage)
+
+
 def make_client(config=None, ledger_path=None):
-    """Build the client selected by ``llm_backend`` in the config."""
+    """Build the client selected by ``llm_backend`` in the config, or by ``YT_AGENT_ANSWERS``."""
     if config is None:
         config = load_config()
     budget = config.get("llm_budget_usd")
+    answers_dir = os.environ.get(AGENT_ANSWERS_ENV)
+    if answers_dir:
+        return AgentClient(answers_dir, budget_usd=budget, config=config, ledger_path=ledger_path)
     backend = config.get("llm_backend")
     if backend == "mock":
         mock_text = config.get("llm_mock_text")
