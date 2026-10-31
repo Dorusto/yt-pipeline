@@ -1,0 +1,74 @@
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import edit_select  # noqa: E402
+
+CAMERA = "camera 2026-01-01 10-00-00"
+SCREEN = "2026-01-01 10-00-00.mp4"
+
+
+def make_inputs(tmp_path):
+    words = [("Bună", 1.0, 1.4), ("ziua,", 1.5, 1.9), ("acesta", 2.0, 2.4), ("e", 2.5, 2.6), ("un", 2.7, 2.8),
+             ("test.", 2.9, 3.3), ("Altă", 10.0, 10.4), ("frază", 10.5, 10.9), ("aici.", 11.0, 11.4)]
+    words_dir = tmp_path / "words"
+    words_dir.mkdir()
+    (words_dir / f"{CAMERA}_words.json").write_text(json.dumps(
+        {"segments": [{"words": [{"word": w, "start": a, "end": b} for w, a, b in words]}]}), encoding="utf-8")
+    windows = [("w1", 1.0, 3.3), ("w2", 5.0, 5.1), ("w3", 10.0, 11.4)]
+    video = []
+    for wid, a, b in windows:
+        video.append({"id": wid, "clip": SCREEN, "in_s": a - 0.2, "out_s": b - 0.2})
+        video.append({"id": wid, "clip": f"{CAMERA}.mp4", "in_s": a, "out_s": b})
+    edit = {"schema_version": "0.1", "generated_at": "x", "brief": {"text": "rough"}, "video": video, "decisions": [],
+            "sources": [{"file": SCREEN}, {"file": f"{CAMERA}.mp4"}, {"file": "other.mp4"}]}
+    edit_path = tmp_path / "edit.json"
+    edit_path.write_text(json.dumps(edit), encoding="utf-8")
+    return edit_path, words_dir
+
+
+def run(tmp_path, spans, extra=()):
+    edit_path, words_dir = make_inputs(tmp_path)
+    selection = tmp_path / "selection.yaml"
+    selection.write_text(json.dumps({"brief": "clip", "spans": spans}), encoding="utf-8")
+    out = tmp_path / "out.json"
+    code = edit_select.main([str(edit_path), str(selection), "--words-dir", str(words_dir), "--out", str(out), *extra])
+    return code, out
+
+
+def test_spans_keep_the_list_order_and_the_pairs(tmp_path):
+    code, out = run(tmp_path, [
+        {"session": CAMERA, "from": "alta fraza", "to": "aici"},
+        {"session": CAMERA, "from": "acesta e", "to": "test"},
+    ])
+    assert code == 0
+    video = json.loads(out.read_text(encoding="utf-8"))["video"]
+    assert [slot["clip"] for slot in video] == [SCREEN, f"{CAMERA}.mp4"] * 2
+    assert video[1]["in_s"] == 10.0 and video[3]["in_s"] == 2.0 and video[3]["out_s"] == 3.3
+    assert video[2]["in_s"] == pytest.approx(1.8)
+    assert video[0]["id"] == video[1]["id"] != video[2]["id"]
+
+
+def test_short_pieces_and_unused_sources_are_dropped(tmp_path):
+    code, out = run(tmp_path, [{"session": CAMERA, "in_s": 0, "out_s": 20}])
+    assert code == 0
+    document = json.loads(out.read_text(encoding="utf-8"))
+    assert {slot["id"] for slot in document["video"]} == {"s001p001", "s001p002"}
+    assert {source["file"] for source in document["sources"]} == {SCREEN, f"{CAMERA}.mp4"}
+
+
+def test_words_not_found_write_nothing(tmp_path, capsys):
+    code, out = run(tmp_path, [{"session": CAMERA, "from": "nu exista", "to": "test"}])
+    assert code == 2
+    assert not out.exists()
+    assert "nu exista" in capsys.readouterr().err
+
+
+def test_at_skips_an_earlier_take(tmp_path):
+    code, out = run(tmp_path, [{"session": CAMERA, "at": "00:20", "from": "alta", "to": "aici"}])
+    assert code == 2
+    assert not out.exists()

@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Turn a long Mode B rough cut into a shorter edit from a list of spoken spans.
+
+The rough cut keeps everything that was said; a clip needs a chosen part of it, in
+the order of the story. Each span names where it starts and ends by the words
+spoken, or by seconds, and the output keeps only the rough cut's windows inside the
+spans, in the order of the list, with the screen and camera pairs intact. No model
+call: the choice is made by whoever writes the selection file.
+
+Selection file (YAML):
+  brief: what this edit is
+  spans:
+    - session: camera 2026-10-17 22-25-44   # the camera file stem
+      at: "01:22"                           # optional: search from here (mm:ss or seconds)
+      from: the words that open the span
+      to: the words that close it
+      label: optional note for the decisions list
+    - session: camera 2026-10-17 22-25-44
+      in_s: 120.5
+      out_s: 140.0
+
+Examples:
+  python scripts/edit_select.py edit.json selection.yaml --words-dir words/ --out clip.json
+  python scripts/edit_select.py edit.json selection.yaml --words-dir words/ --out clip.json --dry-run --json
+
+Exit codes: 0 done, 2 usage or input error (nothing written).
+"""
+
+import argparse
+import copy
+import json
+import os
+import re
+import sys
+import time
+import unicodedata
+from pathlib import Path
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from common.errors import report_error  # noqa: E402
+from common.exit_codes import EXIT_OK, EXIT_USAGE  # noqa: E402
+from common.summary import summary_fields  # noqa: E402
+
+DEFAULT_MIN_PIECE_S = 0.3
+SEARCH_BACK_S = 5.0
+TOOL = "scripts/edit_select.py"
+
+
+class SelectError(Exception):
+    """An input problem: nothing was written."""
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        description="Keep chosen spoken spans of a Mode B rough cut, in the order of the list.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=__doc__.split("Selection file", 1)[1].join(["Selection file", ""]),
+    )
+    parser.add_argument("edit", help="the rough cut edit.json (read-only)")
+    parser.add_argument("selection", help="the YAML list of spans")
+    parser.add_argument("--words-dir", required=True, help="folder with <camera stem>_words.json files")
+    parser.add_argument("--out", required=True, help="the edit.json to write")
+    parser.add_argument(
+        "--min-piece-s",
+        type=float,
+        default=DEFAULT_MIN_PIECE_S,
+        help=f"drop kept pieces shorter than this (default {DEFAULT_MIN_PIECE_S})",
+    )
+    parser.add_argument("--dry-run", action="store_true", help="resolve the spans and write nothing")
+    parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
+    return parser.parse_args(argv)
+
+
+def normalise(token):
+    """Lower-case a spoken word and drop its punctuation and diacritics."""
+    decomposed = unicodedata.normalize("NFD", token.lower())
+    plain = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return re.sub(r"[^\w]", "", plain)
+
+
+def phrase_tokens(text):
+    return [token for token in (normalise(part) for part in str(text).split()) if token]
+
+
+def parse_time(value):
+    """Return seconds from a number or an mm:ss / hh:mm:ss string."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        parts = [float(part) for part in str(value).split(":")]
+    except ValueError as error:
+        raise SelectError(f"bad time {value!r}") from error
+    seconds = 0.0
+    for part in parts:
+        seconds = seconds * 60 + part
+    return seconds
+
+
+def load_words(words_dir, session):
+    path = Path(words_dir) / f"{session}_words.json"
+    if not path.is_file():
+        raise SelectError(f"no word file for session {session!r}: {path}")
+    document = json.loads(path.read_text(encoding="utf-8"))
+    words = []
+    for segment in document.get("segments", []):
+        for word in segment.get("words", []):
+            token = normalise(word["word"])
+            if token:
+                words.append({"token": token, "start": float(word["start"]), "end": float(word["end"])})
+    return words
+
+
+def find_phrase(words, tokens, after_s):
+    """Return the index range of the first occurrence of tokens starting at or after after_s."""
+    size = len(tokens)
+    for index in range(len(words) - size + 1):
+        if words[index]["start"] < after_s:
+            continue
+        if all(words[index + offset]["token"] == tokens[offset] for offset in range(size)):
+            return index, index + size - 1
+    return None
+
+
+def resolve_span(span, position, words_dir, cache):
+    """Return (session, in_s, out_s) for one span of the selection."""
+    label = f"span {position}"
+    session = span.get("session")
+    if not session:
+        raise SelectError(f"{label}: no session")
+    if "in_s" in span or "out_s" in span:
+        in_s, out_s = parse_time(span.get("in_s", 0)), parse_time(span.get("out_s", 0))
+    else:
+        if not span.get("from") or not span.get("to"):
+            raise SelectError(f"{label}: give from and to, or in_s and out_s")
+        words = cache.setdefault(session, load_words(words_dir, session))
+        after = max(0.0, parse_time(span.get("at", 0)) - SEARCH_BACK_S)
+        opening = find_phrase(words, phrase_tokens(span["from"]), after)
+        if opening is None:
+            raise SelectError(f"{label}: words not found after {after:.0f} s: {span['from']!r}")
+        closing = find_phrase(words, phrase_tokens(span["to"]), words[opening[0]]["start"])
+        if closing is None:
+            raise SelectError(f"{label}: closing words not found: {span['to']!r}")
+        in_s, out_s = words[opening[0]]["start"], words[closing[1]]["end"]
+    if out_s <= in_s:
+        raise SelectError(f"{label}: ends before it starts ({in_s:.2f} to {out_s:.2f})")
+    return session, in_s, out_s
+
+
+def pair_windows(document):
+    """Return the rough cut's windows per camera stem: [(camera_slot, screen_slot or None)]."""
+    by_id = {}
+    for slot in document["video"]:
+        by_id.setdefault(slot["id"], []).append(slot)
+    windows = {}
+    for slots in by_id.values():
+        camera = next((slot for slot in slots if Path(slot["clip"]).stem.startswith("camera ")), None)
+        if camera is None:
+            continue
+        screen = next((slot for slot in slots if slot is not camera), None)
+        windows.setdefault(Path(camera["clip"]).stem, []).append((camera, screen))
+    for pairs in windows.values():
+        pairs.sort(key=lambda pair: pair[0]["in_s"])
+    return windows
+
+
+def clipped_slot(slot, slot_id, in_s, out_s, reason):
+    piece = copy.deepcopy(slot)
+    piece.update({"id": slot_id, "in_s": in_s, "out_s": out_s, "reason": reason})
+    return piece
+
+
+def select(document, spans, words_dir, min_piece_s):
+    """Return (video, decisions, rows) for the spans, in the order of the list."""
+    windows = pair_windows(document)
+    cache = {}
+    video, decisions, rows = [], [], []
+    for position, span in enumerate(spans, 1):
+        session, in_s, out_s = resolve_span(span, position, words_dir, cache)
+        if session not in windows:
+            raise SelectError(f"span {position}: session {session!r} is not in the edit")
+        label = span.get("label") or f"span {position}"
+        pieces = 0
+        kept = 0.0
+        for camera, screen in windows[session]:
+            start, end = max(camera["in_s"], in_s), min(camera["out_s"], out_s)
+            if end - start < min_piece_s:
+                continue
+            pieces += 1
+            kept += end - start
+            slot_id = f"s{position:03d}p{pieces:03d}"
+            if screen is not None:
+                offset = screen["in_s"] - camera["in_s"]
+                video.append(clipped_slot(screen, slot_id, start + offset, end + offset, label))
+            video.append(clipped_slot(camera, slot_id, start, end, label))
+        if not pieces:
+            raise SelectError(f"span {position}: nothing of the rough cut is left inside {in_s:.2f} to {out_s:.2f}")
+        decisions.append(
+            {
+                "id": f"s{position:03d}",
+                "status": "used",
+                "reason": label,
+                "slot": None,
+                "score": None,
+                "clip": f"{session}.mp4",
+                "window_in_s": in_s,
+                "window_out_s": out_s,
+            }
+        )
+        rows.append(
+            {"span": position, "session": session, "in_s": round(in_s, 2), "out_s": round(out_s, 2), "pieces": pieces, "kept_s": round(kept, 2), "label": label}
+        )
+    return video, decisions, rows
+
+
+def run(args):
+    started = time.monotonic()
+    document = json.loads(Path(args.edit).read_text(encoding="utf-8"))
+    selection = yaml.safe_load(Path(args.selection).read_text(encoding="utf-8")) or {}
+    spans = selection.get("spans")
+    if not spans:
+        raise SelectError(f"no spans in {args.selection}")
+    video, decisions, rows = select(document, spans, args.words_dir, args.min_piece_s)
+    used = {slot["clip"] for slot in video}
+    result = copy.deepcopy(document)
+    result["video"] = video
+    result["decisions"] = decisions
+    result["sources"] = [source for source in document["sources"] if source["file"] in used]
+    result["tool"] = TOOL
+    result.setdefault("brief", {})["text"] = selection.get("brief") or result["brief"].get("text")
+    total = sum(row["kept_s"] for row in rows)
+    result["brief"]["target_duration_s"] = round(total, 2)
+    result["brief"]["order"] = None
+    summary = {
+        "ok": True,
+        "output": None if args.dry_run else args.out,
+        "spans": rows,
+        "duration_s": round(total, 2),
+        "slots": len(video),
+    }
+    if not args.dry_run:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        temp = out.with_suffix(out.suffix + ".tmp")
+        temp.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temp, out)
+    summary.update(summary_fields(started, 0.0))
+    return summary
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    try:
+        summary = run(args)
+    except (SelectError, OSError, ValueError, yaml.YAMLError) as error:
+        return report_error(error, EXIT_USAGE, args.json)
+    if args.json:
+        print(json.dumps(summary, ensure_ascii=False))
+    else:
+        for row in summary["spans"]:
+            print(f"{row['span']:3d} {row['in_s']:8.2f}-{row['out_s']:8.2f} {row['kept_s']:7.2f}s {row['label']}")
+        print(f"total {summary['duration_s']:.1f} s in {summary['slots']} slots")
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    sys.exit(main())
