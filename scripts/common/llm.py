@@ -35,6 +35,7 @@ from common.config import load_config, model_for
 
 LEDGER_NAME = "llm_spend.json"
 AGENT_ANSWERS_ENV = "YT_AGENT_ANSWERS"
+AGENT_COLLECT_ENV = "YT_AGENT_COLLECT"
 
 
 class LLMError(RuntimeError):
@@ -402,6 +403,12 @@ class AgentClient(LLMClient):
         if not answer.is_file():
             prompt = self.answers_dir / f"{key}.prompt.md"
             prompt.write_text(text, encoding="utf-8")
+            if os.environ.get(AGENT_COLLECT_ENV):
+                # One pass writes every prompt of a tool that calls in batches; the output of this pass is thrown away.
+                return SimpleNamespace(
+                    choices=[SimpleNamespace(message=SimpleNamespace(content=""))],
+                    usage=SimpleNamespace(prompt_tokens=0, completion_tokens=0, cost=0.0),
+                )
             raise AgentAnswerNeeded(f"agent answer needed: read {prompt}, write {answer}, run again")
         usage = SimpleNamespace(prompt_tokens=0, completion_tokens=0, cost=0.0)
         message = SimpleNamespace(content=answer.read_text(encoding="utf-8"))

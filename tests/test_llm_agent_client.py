@@ -28,3 +28,11 @@ def test_a_prompt_stops_until_the_answer_exists(tmp_path):
     response = client.complete("metadata", MESSAGES)
     assert response.text == "Titlul"
     assert client.spent_usd == 0.0
+
+
+def test_collect_writes_every_prompt_in_one_pass(tmp_path, monkeypatch):
+    monkeypatch.setenv(llm.AGENT_COLLECT_ENV, "1")
+    client = llm.AgentClient(tmp_path, config=CONFIG)
+    client.complete("metadata", MESSAGES)
+    client.complete("metadata", [{"role": "user", "content": "Alt prompt."}])
+    assert len(list(tmp_path.glob("*.prompt.md"))) == 2
