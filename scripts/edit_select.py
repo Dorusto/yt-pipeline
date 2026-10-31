@@ -15,6 +15,7 @@ Selection file (YAML):
       from: the words that open the span
       to: the words that close it
       label: optional note for the decisions list
+      view: camera                          # optional: full-frame camera, no screen in this span
     - session: camera 2026-10-17 22-25-44
       in_s: 120.5
       out_s: 140.0
@@ -202,7 +203,7 @@ def select(document, spans, words_dir, min_piece_s):
             pieces += 1
             kept += end - start
             slot_id = f"s{position:03d}p{pieces:03d}"
-            if screen is not None:
+            if screen is not None and span.get("view") != "camera":
                 offset = screen["in_s"] - camera["in_s"]
                 video.append(clipped_slot(screen, slot_id, start + offset, end + offset, label))
             video.append(clipped_slot(camera, slot_id, start, end, label))

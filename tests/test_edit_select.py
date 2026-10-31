@@ -78,3 +78,10 @@ def test_a_hyphenated_word_split_by_whisper_still_matches():
     words = [{"token": token, "start": float(i), "end": i + 0.5} for i, token in enumerate(["tot", "brain", "ul", "meu"])]
     tokens = edit_select.phrase_tokens("tot brain-ul meu")
     assert edit_select.find_phrase(words, tokens, 0.0) == (0, 3)
+
+
+def test_view_camera_leaves_the_screen_out_of_the_span(tmp_path):
+    code, out = run(tmp_path, [{"session": CAMERA, "view": "camera", "from": "acesta e", "to": "test"}])
+    assert code == 0
+    video = json.loads(out.read_text(encoding="utf-8"))["video"]
+    assert [slot["clip"] for slot in video] == [f"{CAMERA}.mp4"]
