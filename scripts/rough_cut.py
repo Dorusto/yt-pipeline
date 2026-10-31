@@ -350,6 +350,10 @@ def split_sentences(words, pause_gap_s):
     return sentences
 
 
+# A filler word after one of these is part of the sentence: "nu e ok" keeps its "ok".
+FILLER_MEANT_AFTER = {"e", "este", "nu", "foarte", "destul", "suficient", "mai"}
+
+
 def filler_tokens(config):
     always = {normalize_token(token) for token in config["fillers"]["always"]}
     repeated = {normalize_token(token) for token in config["fillers"]["repeated"]}
@@ -388,10 +392,12 @@ def filler_removals(words, config):
     """Return the spans of standalone and repeated filler words to remove."""
     always, repeated = filler_tokens(config)
     removals = []
+    previous = None
     for word in words:
         token = normalize_token(word["text"])
-        if token in always:
+        if token in always and previous not in FILLER_MEANT_AFTER:
             removals.append({"start": word["start"], "end": word["end"], "kind": "filler", "detail": token})
+        previous = token
     occurrences = {}
     for index, word in enumerate(words):
         token = normalize_token(word["text"])

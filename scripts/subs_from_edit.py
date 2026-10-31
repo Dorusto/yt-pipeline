@@ -40,6 +40,9 @@ class SubsError(Exception):
     """A user-facing error that exits with code 2 and writes nothing."""
 
 
+SOURCE_JUMP_S = 8.0
+
+
 def load_json(path):
     try:
         with open(path, encoding="utf-8") as handle:
@@ -126,8 +129,17 @@ def ends_sentence(word):
     return word.endswith(SENTENCE_END)
 
 
+def source_jump(item, next_item):
+    """True when the next word comes from elsewhere in the footage: a cue never spans that cut."""
+    if "source" not in item or "source" not in next_item:
+        return False
+    if item["source"] != next_item["source"]:
+        return True
+    return not 0 <= next_item["source_s"] - item["source_s"] <= SOURCE_JUMP_S
+
+
 def build_cues(placements):
-    """Pack the timeline words into cues by punctuation, pause and line capacity."""
+    """Pack the timeline words into cues by punctuation, pause, source jump and line capacity."""
     cues = []
     current = []
     total = len(placements)
@@ -139,7 +151,7 @@ def build_cues(placements):
         if index + 1 < total:
             next_item = placements[index + 1]
             pause = round((next_item["start"] - item["end"]) * 1000)
-            if ends_sentence(item["word"]) or pause > PAUSE_SPLIT_S * 1000:
+            if ends_sentence(item["word"]) or pause > PAUSE_SPLIT_S * 1000 or source_jump(item, next_item):
                 cues.append(current)
                 current = []
     if current:
@@ -189,7 +201,8 @@ def run(fcproj, sequence, track, from_edit, words_dir, out_dir, name):
     srt_path = out_path / f"{output_name}_RO.srt"
     words_path = out_path / f"{output_name}_words.json"
     srt_path.write_text(build_srt(cues), encoding="utf-8")
-    words_path.write_text(json.dumps(placements, ensure_ascii=False), encoding="utf-8")
+    flat = [{key: item[key] for key in ("word", "start", "end")} for item in placements]
+    words_path.write_text(json.dumps(flat, ensure_ascii=False), encoding="utf-8")
 
     return {
         "outputs": {"srt": str(srt_path), "words_json": str(words_path)},

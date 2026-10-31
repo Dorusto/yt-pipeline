@@ -16,6 +16,7 @@ Selection file (YAML):
       to: the words that close it
       label: optional note for the decisions list
       view: camera                          # optional: full-frame camera, no screen in this span
+      raw: true                             # optional: keep the span uncut, ignoring the rough cut's removals
     - session: camera 2026-10-17 22-25-44
       in_s: 120.5
       out_s: 140.0
@@ -178,6 +179,14 @@ def pair_windows(document):
     return windows
 
 
+def offset_screen(screen, camera, in_s, out_s):
+    """The screen slot for an uncut camera span, with the pair's sync offset."""
+    if screen is None:
+        return None
+    offset = screen["in_s"] - camera["in_s"]
+    return dict(screen, in_s=in_s + offset, out_s=out_s + offset)
+
+
 def clipped_slot(slot, slot_id, in_s, out_s, reason):
     piece = copy.deepcopy(slot)
     piece.update({"id": slot_id, "in_s": in_s, "out_s": out_s, "reason": reason})
@@ -196,7 +205,11 @@ def select(document, spans, words_dir, min_piece_s):
         label = span.get("label") or f"span {position}"
         pieces = 0
         kept = 0.0
-        for camera, screen in windows[session]:
+        pairs = windows[session]
+        if span.get("raw"):
+            camera, screen = pairs[len(pairs) // 2]
+            pairs = [(dict(camera, in_s=in_s, out_s=out_s), offset_screen(screen, camera, in_s, out_s))]
+        for camera, screen in pairs:
             start, end = max(camera["in_s"], in_s), min(camera["out_s"], out_s)
             if end - start < min_piece_s:
                 continue

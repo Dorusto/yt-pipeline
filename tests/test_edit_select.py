@@ -85,3 +85,13 @@ def test_view_camera_leaves_the_screen_out_of_the_span(tmp_path):
     assert code == 0
     video = json.loads(out.read_text(encoding="utf-8"))["video"]
     assert [slot["clip"] for slot in video] == [f"{CAMERA}.mp4"]
+
+
+def test_raw_keeps_what_the_rough_cut_removed(tmp_path):
+    code, out = run(tmp_path, [{"session": CAMERA, "raw": True, "in_s": 2.0, "out_s": 11.0}])
+    assert code == 0
+    video = json.loads(out.read_text(encoding="utf-8"))["video"]
+    assert [(slot["in_s"], slot["out_s"]) for slot in video] == [
+        (pytest.approx(1.8), pytest.approx(10.8)),
+        (pytest.approx(2.0), pytest.approx(11.0)),
+    ]
