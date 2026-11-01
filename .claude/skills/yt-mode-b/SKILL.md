@@ -57,7 +57,7 @@ yt export_filmcraft edit.json --out project.fcproj \
 
 ## The review pause
 
-The flow stops after the FilmCraft export. The owner opens the project, picks between takes, cuts, moves and saves. Until the owner says the cut is final, do nothing that depends on it: no picture-in-picture, loudness pass, graphics, chapters, subtitles or publish kit. What does not depend on the cut (the thumbnail, title ideas) may be made during the pause. Afterwards `finish_pip.py`, `loudness.py` and `graphics.py` read the saved project, not the selection, and `export_filmcraft.py` is never run over it again: that would erase the owner's cuts.
+The flow stops after the FilmCraft export. The owner opens the project, picks between takes, cuts, moves and saves. Until the owner says the cut is final, do nothing that depends on it: no picture-in-picture, loudness pass, graphics, chapters, subtitles or publish kit. What does not depend on the cut (the thumbnail, title ideas) may be made during the pause. Takes: the selection keeps one variant per passage. If the owner says a passage is not right, look for another take of it in the other sessions and import that take on a separate, disabled track under the picture so the owner can swap it in; if there is none, go on with the one that exists. Do not lay two takes of one passage one after the other. Afterwards `finish_pip.py`, `loudness.py` and `graphics.py` read the saved project, not the selection, and `export_filmcraft.py` is never run over it again: that would erase the owner's cuts.
 
 ## Screen back under an edited cut (`place_screen.py`)
 
