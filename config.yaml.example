@@ -117,6 +117,15 @@ llm_backend: openrouter
 #     default: {min_s: 1.5, max_s: 8}
 #     tutorial: {min_s: 3, max_s: 20}
 
+# Wanted clip length for scripts/edit_select.py, in minutes. Nothing is set by
+# default and then no length check runs. `max` is the length the clip should
+# stay within, `hard_max` the longest it may run when interesting material would
+# otherwise be lost. edit_select reports under / within / over / over_hard and
+# never stops on it. Set it here or pass --target-min, --target-max and
+# --target-hard-max.
+# edit:
+#   target_minutes: {min: 10, max: 15, hard_max: 18}
+
 # Recap title and description. recap.meta (default false) makes the recap run
 # write the YouTube title and description (the recap_meta station); the web
 # Upload and Re-edit forms carry a "Title and description" option and

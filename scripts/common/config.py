@@ -251,6 +251,12 @@ def _validate(data):
         if limits is not None:
             _validate_shot_limits(limits)
 
+    edit = data.get("edit")
+    if edit is not None:
+        if not isinstance(edit, dict):
+            raise ConfigError("edit must be a mapping")
+        _validate_target_minutes(edit.get("target_minutes"))
+
     recap = data.get("recap")
     if recap is not None:
         if not isinstance(recap, dict):
@@ -710,6 +716,52 @@ def _validate_shot_limits(limits):
         high = row.get("max_s", DEFAULT_SHOT_LIMITS["max_s"])
         if low > high:
             raise ConfigError(f"director.shot_limits.{name}: min_s must not be above max_s")
+
+
+TARGET_MINUTES_KEYS = ("min", "max", "hard_max")
+
+
+def _validate_target_minutes(value):
+    """edit.target_minutes: optional ``min``, ``max`` and ``hard_max`` in minutes."""
+    if value is None:
+        return
+    if not isinstance(value, dict):
+        raise ConfigError("edit.target_minutes must be a mapping")
+    for key, number in value.items():
+        if key not in TARGET_MINUTES_KEYS:
+            raise ConfigError(f"edit.target_minutes.{key} is not known (min, max, hard_max)")
+        if number is None:
+            continue
+        if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number) or number <= 0:
+            raise ConfigError(f"edit.target_minutes.{key} must be a positive number")
+    low, high, hard = (value.get(key) for key in TARGET_MINUTES_KEYS)
+    if low is not None and high is not None and low > high:
+        raise ConfigError("edit.target_minutes: min must not be above max")
+    ceiling = hard if hard is not None else high
+    if hard is not None and high is not None and hard < high:
+        raise ConfigError("edit.target_minutes: hard_max must not be below max")
+    if low is not None and ceiling is not None and low > ceiling:
+        raise ConfigError("edit.target_minutes: min must not be above hard_max")
+
+
+def edit_target_minutes(cli_min=None, cli_max=None, cli_hard_max=None, config=None):
+    """The wanted clip length in minutes ``{"min", "max", "hard_max"}``; a missing value is None.
+
+    CLI flags, else ``edit.target_minutes`` in the config, else None for each
+    value: with none set no length check runs. ``max`` is the length the clip
+    should stay within and ``hard_max`` the longest it may run when interesting
+    material would otherwise be lost.
+    """
+    data = config if config is not None else load_config()
+    section = data.get("edit")
+    configured = section.get("target_minutes") if isinstance(section, dict) else None
+    configured = configured if isinstance(configured, dict) else {}
+    cli = {"min": cli_min, "max": cli_max, "hard_max": cli_hard_max}
+    result = {}
+    for key in TARGET_MINUTES_KEYS:
+        value = cli[key] if cli[key] is not None else configured.get(key)
+        result[key] = float(value) if value is not None else None
+    return result
 
 
 def shot_limits(content_type=None, config=None):

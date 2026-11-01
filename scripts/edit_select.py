@@ -7,6 +7,10 @@ spoken, or by seconds, and the output keeps only the rough cut's windows inside 
 spans, in the order of the list, with the screen and camera pairs intact. No model
 call: the choice is made by whoever writes the selection file.
 
+The kept length is compared with edit.target_minutes (min, max, hard_max) from
+the config or --target-min / --target-max / --target-hard-max, and reported as
+under, within, over or over_hard. It is advisory.
+
 Selection file (YAML):
   brief: what this edit is
   spans:
@@ -42,6 +46,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from common.config import ConfigError, edit_target_minutes  # noqa: E402
 from common.errors import report_error  # noqa: E402
 from common.exit_codes import EXIT_OK, EXIT_USAGE  # noqa: E402
 from common.summary import summary_fields  # noqa: E402
@@ -71,6 +76,9 @@ def parse_args(argv):
         default=DEFAULT_MIN_PIECE_S,
         help=f"drop kept pieces shorter than this (default {DEFAULT_MIN_PIECE_S})",
     )
+    parser.add_argument("--target-min", type=float, help="shortest wanted clip in minutes (default: edit.target_minutes.min in the config)")
+    parser.add_argument("--target-max", type=float, help="longest wanted clip in minutes (default: edit.target_minutes.max)")
+    parser.add_argument("--target-hard-max", type=float, help="longest the clip may run when material would be lost (default: edit.target_minutes.hard_max)")
     parser.add_argument("--dry-run", action="store_true", help="resolve the spans and write nothing")
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
     return parser.parse_args(argv)
@@ -240,6 +248,22 @@ def select(document, spans, words_dir, min_piece_s):
     return video, decisions, rows
 
 
+def length_check(total_s, target):
+    """Compare the kept length with the wanted one. Advisory: it never stops the run."""
+    low, high, hard = target["min"], target["max"], target["hard_max"]
+    if low is None and high is None and hard is None:
+        return None
+    minutes = total_s / 60
+    ceiling = hard if hard is not None else high
+    if low is not None and minutes < low:
+        status = "under"
+    elif high is not None and minutes > high:
+        status = "over_hard" if ceiling is not None and minutes > ceiling else "over"
+    else:
+        status = "within"
+    return {"status": status, "minutes": round(minutes, 2), **{key: value for key, value in target.items() if value is not None}}
+
+
 def run(args):
     started = time.monotonic()
     document = json.loads(Path(args.edit).read_text(encoding="utf-8"))
@@ -258,12 +282,14 @@ def run(args):
     total = sum(row["kept_s"] for row in rows)
     result["brief"]["target_duration_s"] = round(total, 2)
     result["brief"]["order"] = None
+    check = length_check(total, edit_target_minutes(args.target_min, args.target_max, args.target_hard_max))
     summary = {
         "ok": True,
         "output": None if args.dry_run else args.out,
         "spans": rows,
         "duration_s": round(total, 2),
         "slots": len(video),
+        "length": check,
     }
     if not args.dry_run:
         out = Path(args.out)
@@ -279,7 +305,7 @@ def main(argv=None):
     args = parse_args(argv)
     try:
         summary = run(args)
-    except (SelectError, OSError, ValueError, yaml.YAMLError) as error:
+    except (SelectError, ConfigError, OSError, ValueError, yaml.YAMLError) as error:
         return report_error(error, EXIT_USAGE, args.json)
     if args.json:
         print(json.dumps(summary, ensure_ascii=False))
@@ -287,6 +313,10 @@ def main(argv=None):
         for row in summary["spans"]:
             print(f"{row['span']:3d} {row['in_s']:8.2f}-{row['out_s']:8.2f} {row['kept_s']:7.2f}s {row['label']}")
         print(f"total {summary['duration_s']:.1f} s in {summary['slots']} slots")
+        check = summary["length"]
+        if check:
+            wanted = f"{check.get('min', '-')}-{check.get('max', '-')} min"
+            print(f"length {check['minutes']} min, wanted {wanted}: {check['status']}")
     return EXIT_OK
 
 

@@ -95,3 +95,35 @@ def test_raw_keeps_what_the_rough_cut_removed(tmp_path):
         (pytest.approx(1.8), pytest.approx(10.8)),
         (pytest.approx(2.0), pytest.approx(11.0)),
     ]
+
+
+def test_length_check_reports_under_within_and_over():
+    target = {"min": 10.0, "max": 15.0, "hard_max": 18.0}
+    assert edit_select.length_check(5 * 60, target)["status"] == "under"
+    assert edit_select.length_check(12 * 60, target)["status"] == "within"
+    assert edit_select.length_check(16 * 60, target)["status"] == "over"
+    assert edit_select.length_check(19 * 60, target)["status"] == "over_hard"
+
+
+def test_length_check_is_off_without_a_target():
+    assert edit_select.length_check(600, {"min": None, "max": None, "hard_max": None}) is None
+
+
+def test_target_minutes_read_from_config_and_cli_wins():
+    from common.config import edit_target_minutes
+
+    config = {"edit": {"target_minutes": {"min": 10, "max": 15, "hard_max": 18}}}
+    assert edit_target_minutes(config=config) == {"min": 10.0, "max": 15.0, "hard_max": 18.0}
+    assert edit_target_minutes(cli_max=12, config=config)["max"] == 12.0
+    assert edit_target_minutes(config={}) == {"min": None, "max": None, "hard_max": None}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [{"min": 20, "max": 15}, {"max": 15, "hard_max": 12}, {"max": -1}, {"unknown": 3}, "ten", {"max": True}],
+)
+def test_target_minutes_validation_rejects_bad_values(value):
+    from common.config import ConfigError, _validate_target_minutes
+
+    with pytest.raises(ConfigError):
+        _validate_target_minutes(value)
