@@ -54,7 +54,7 @@ def test_export_summary(tmp_path, capsys):
     assert rc == 0
     assert summary["route"] == "json"
     assert summary["sequence"] == "Main"
-    assert summary["tracks"] == ["Graphics 1", "Camera 1", "Screen 1", "Audio 1"]
+    assert summary["tracks"] == ["Camera 1", "Screen 1", "Graphics 1", "Audio 1"]
     assert summary["slots_placed"] == 2
     assert summary["photos_placed"] == 1
     assert summary["overlays_placed"] == 1
@@ -424,7 +424,7 @@ def test_headless_open(tmp_path, capsys):
     )
     assert sequence.stdout.strip().startswith("{"), sequence.stdout + sequence.stderr
     block = json.loads(sequence.stdout)
-    assert [track["name"] for track in block["video"]] == ["Graphics 1", "Camera 1", "Screen 1"]
+    assert [track["name"] for track in block["video"]] == ["Camera 1", "Screen 1", "Graphics 1"]
     assert [track["name"] for track in block["audio"]] == ["Audio 1"]
     assert [marker["color"] for marker in block["markers"]] == ["Green", "Green", "Green", "Mango"]
 
@@ -459,3 +459,37 @@ def test_neighbouring_clips_never_overlap_by_a_tick():
     items = sorted(tracks["Screen 1"]["items"] or tracks["Camera 1"]["items"], key=lambda item: item["start"])
     assert len(items) == 400
     assert all(first["start"] + first["duration"] <= second["start"] for first, second in zip(items, items[1:]))
+
+
+def test_missing_probe_warns_that_the_project_would_render_black(tmp_path, monkeypatch):
+    media = tmp_path / "a.mp4"
+    media.write_bytes(b"x")
+    monkeypatch.setattr(ef, "probed_info", lambda path: None)
+    document = {"video": [{"id": "w1", "clip": "a.mp4", "in_s": 0.0, "out_s": 2.0}],
+                "sources": [{"file": "a.mp4", "path": str(media), "duration_s": 10.0}]}
+    options = {"sequence": "Main", "width": 1920, "height": 1080, "fps": 25.0, "screen": [],
+               "graphics_plan": None, "graphics_dir": None}
+    _project, summary = ef.build_project(document, options)
+    assert any("FILMCRAFT_CLI" in warning and "black" in warning for warning in summary["warnings"])
+
+
+def test_a_probe_with_video_facts_adds_no_warning(tmp_path, monkeypatch):
+    media = tmp_path / "a.mp4"
+    media.write_bytes(b"x")
+    monkeypatch.setattr(ef, "probed_info", lambda path: {"video": {"width": 1920}})
+    document = {"video": [{"id": "w1", "clip": "a.mp4", "in_s": 0.0, "out_s": 2.0}],
+                "sources": [{"file": "a.mp4", "path": str(media), "duration_s": 10.0}]}
+    options = {"sequence": "Main", "width": 1920, "height": 1080, "fps": 25.0, "screen": [],
+               "graphics_plan": None, "graphics_dir": None}
+    _project, summary = ef.build_project(document, options)
+    assert summary["warnings"] == []
+
+
+def test_graphics_track_is_the_last_video_track_so_it_stays_in_front():
+    options = {"sequence": "Main", "width": 1920, "height": 1080, "fps": 25.0, "screen": [],
+               "graphics_plan": None, "graphics_dir": None}
+    document = {"video": [{"id": "w1", "clip": "a.mp4", "in_s": 0.0, "out_s": 2.0}],
+                "sources": [{"file": "a.mp4", "path": "a.mp4", "duration_s": 10.0}]}
+    project, _summary = ef.build_project(document, options)
+    block = sequence_of(project)["kind"]["Sequence"]
+    assert [track["name"] for track in block["video_tracks"]][-1] == "Graphics 1"

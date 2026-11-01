@@ -393,6 +393,11 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
         if not path.is_file():
             missing_media.append(str(path))
             warnings.append(f"missing media: {path}")
+        elif not is_photo and "video" not in media_items[str(item_id)]["kind"]["Media"]["info"]:
+            warnings.append(
+                f"no stream facts for {path}: filmcraft-cli probe did not answer "
+                "(set FILMCRAFT_CLI or put filmcraft-cli on PATH); the project would render black"
+            )
 
     sequence_id = counter
     counter += 1
@@ -538,7 +543,7 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
     sequence_item = make_sequence_item(
         sequence_id, options["sequence"],
         sequence_settings(options["width"], options["height"], options["fps"]),
-        [graphics_track, camera_track, screen_track],
+        [camera_track, screen_track, graphics_track],
         [audio_track],
         markers,
     )
@@ -572,7 +577,7 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
 
     summary = {
         "sequence": options["sequence"],
-        "tracks": [GRAPHICS_TRACK, CAMERA_TRACK, SCREEN_TRACK, AUDIO_TRACK],
+        "tracks": [CAMERA_TRACK, SCREEN_TRACK, GRAPHICS_TRACK, AUDIO_TRACK],
         "slots_placed": slots_placed,
         "photos_placed": photos_placed,
         "overlays_placed": overlays_placed,
