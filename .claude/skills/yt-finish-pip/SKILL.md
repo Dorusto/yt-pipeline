@@ -45,6 +45,7 @@ yt finish_pip --sequence sequence.json --camera-dir camera/ --project project.fc
   (default `36`) is used over a full-screen explainer scene, a screen span whose
   screen item name matches `--small-over` (default `(?i)(explainer|explica|grafic|anim)`).
 - `--force` re-runs `matte.py` even when the matte output already exists.
+- `--no-matte` cuts each camera range as a plain rectangular 720p picture with ffmpeg (no sound, no background removal, no `matte.py`) and places it the same way, with the same name pattern. Use it when the owner wants the picture-in-picture with the background kept.
 - `--dry-run` prints the plan (spans, edge checks, camera ranges with their
   `matted`/`placed`/`keyframed` state, placements and keyframe poses) and writes
   nothing. `--json` prints one summary object.

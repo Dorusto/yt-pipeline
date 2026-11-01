@@ -105,6 +105,11 @@ def build_parser():
     parser.add_argument("--dry-run", action="store_true", help="print the plan and write nothing")
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
     parser.add_argument("--force", action="store_true", help="re-run matte.py even when the output exists")
+    parser.add_argument(
+        "--no-matte",
+        action="store_true",
+        help="cut each camera range as a plain rectangular picture with ffmpeg: no background removal, no matte.py",
+    )
     return parser
 
 
@@ -465,7 +470,7 @@ def span_scale(span, options):
     return options["scale_small"] if span["explainer"] else options["scale"]
 
 
-def set_param(clip, param, value, time_ticks):
+def set_param(clip, param, value, time_ticks, keyframe=True):
     return {
         "id": "effects.setParam",
         "params": {
@@ -474,9 +479,19 @@ def set_param(clip, param, value, time_ticks):
             "param": param,
             "value": value,
             "time": time_ticks,
-            "keyframe": True,
+            "keyframe": keyframe,
         },
     }
+
+
+def static_steps(pose, placement):
+    """Return the fixed final pose for a piece that is neither the entry nor the exit of its span."""
+    clip = placement["clip"]
+    start = placement.get("clip_start", placement["timeline_start"])
+    return [
+        set_param(clip, "scale", pose["scale"], start, keyframe=False),
+        set_param(clip, "position", pose["position"], start, keyframe=False),
+    ]
 
 
 def set_interpolation(clip, param, media_time, interpolation):
@@ -587,6 +602,10 @@ def build_animate_steps(spans, placements, options):
             steps.extend(entry_steps(span, pose, entry, settings))
         if exit_piece is not None and "clip" in exit_piece:
             steps.extend(exit_steps(span, pose, exit_piece, settings))
+        for piece in group:
+            if piece is entry or piece is exit_piece or "clip" not in piece:
+                continue
+            steps.extend(static_steps(pose, piece))
     return steps
 
 
@@ -671,6 +690,27 @@ def run_matte(source, start_ticks, end_ticks, out):
     if result.returncode != 0:
         detail = (result.stderr or "").strip().splitlines()
         raise FinishPipRuntimeError(f"matte.py failed for {source}: {detail[-1] if detail else 'unknown error'}")
+
+
+def run_plain_cut(source, start_ticks, end_ticks, out):
+    """Cut the source range into a plain 720p picture (no alpha, no sound) for the picture-in-picture."""
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    command = [
+        "ffmpeg", "-v", "error", "-y",
+        "-ss", f"{start_ticks / TICKS_PER_SECOND:.3f}",
+        "-to", f"{end_ticks / TICKS_PER_SECOND:.3f}",
+        "-i", str(source),
+        "-an", "-vf", "scale=-2:720",
+        "-c:v", "libx264", "-crf", "16", "-preset", "fast", "-pix_fmt", "yuv420p",
+        str(out),
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True)
+    except OSError as exc:
+        raise FinishPipRuntimeError(f"could not run ffmpeg: {exc}")
+    if result.returncode != 0:
+        detail = (result.stderr or "").strip().splitlines()
+        raise FinishPipRuntimeError(f"ffmpeg failed for {source}: {detail[-1] if detail else 'unknown error'}")
 
 
 def import_mattes(paths, bridge, project):
@@ -872,7 +912,8 @@ def run(sequence_path, camera_dir, options):
             warnings.append(f"missing camera source: {source_path}")
             entry["matted"] = False
             continue
-        run_matte(source_path, entry["start"], entry["end"], out)
+        cut = run_plain_cut if options.get("no_matte") else run_matte
+        cut(source_path, entry["start"], entry["end"], out)
         entry["matted"] = out.exists()
 
     needed = {placement["matte_out"] for placement in new_placements}
@@ -1004,6 +1045,7 @@ def main(argv=None):
         "dry_run": args.dry_run,
         "json": args.json,
         "force": args.force,
+        "no_matte": args.no_matte,
         "camera_dir": args.camera_dir,
     }
     try:
