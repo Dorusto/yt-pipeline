@@ -80,6 +80,8 @@ All scripts live in `scripts/` (see paths above for exact commands).
 | `kdenlive_from_fragments.py` | `fragments.yaml` | `.kdenlive` rough-cut project |
 | `srt_from_fragments.py` | `fragments.yaml` + raw SRTs | retimed `.srt` for the rough cut |
 | `rough_cut.py` | `sessions.yaml` (camera + optional screen + words JSON) | `edit.json` rough cut (silence, fillers, retakes cut) |
+| `edit_select.py` | Mode B `edit.json` + a YAML list of spoken spans + the words folder | `edit.json` with only the chosen spans, in the order of the list (`--dry-run` writes nothing) |
+| `obs_watch.py` | the OBS log | an alarm the moment OBS loses the screen capture (`--check` reads the log once) |
 | `notify.py` | message | POST to the project's ntfy topic |
 | `inbox.py` | watcher | inbox folder → project per day → `recap.py` |
 | `serve.py` | server | preview of the workspaces on the tailnet plus the shotlog page's expectations buttons (reachable by URL only), the Mode B Cuts-tab cut review, the Director tab's chat with the director, the read-only Costs page, the feedback/requests form, per-project delete and per-version delete, per-instance feature switches, the upload consent checkbox, the tab bar Recap / Director / Files / Cuts / Shorts (the explain and shotlog pages stay reachable by URL only), the poster cards and the shot-strip thumbnails |

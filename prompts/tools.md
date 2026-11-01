@@ -41,6 +41,7 @@ channel-specific.
 - `yt reframe` — a vertical crop path.
 - `yt mode_b` — the Mode B rough cut.
 - `yt rough_cut` — the rough-cut Kdenlive project.
+- `yt edit_select` — keep chosen spoken spans of a Mode B rough cut, in story order.
 
 ## Learn
 

@@ -28,6 +28,7 @@ EXCLUDE = {
     "kdenlive_from_fragments",
     "matte",
     "notify",
+    "obs_watch",
     "proxy",
     "publish_kit",
     "serve",

@@ -183,6 +183,27 @@ def load_words(path):
     return words
 
 
+def drop_invented_tail(words, pause_gap_s):
+    """Drop the closing group of words Whisper invents over the end silence.
+
+    Over a long silence at the end of a take Whisper writes a stock phrase whose
+    words pile up at the file end with no length. The group after the last
+    pause is invented when at least half of its words have no length. Returns
+    ``(words, dropped_count)``.
+    """
+    start = 0
+    for index in range(1, len(words)):
+        if words[index]["start"] - words[index - 1]["end"] > pause_gap_s:
+            start = index
+    group = words[start:]
+    if not group or start == 0:
+        return words, 0
+    empty = sum(1 for word in group if word["end"] - word["start"] <= 0.001)
+    if empty * 2 < len(group):
+        return words, 0
+    return words[:start], len(group)
+
+
 def normalize_token(text):
     """Lowercase a token and strip whitespace and punctuation from both ends."""
     stripped = text.strip()
@@ -391,7 +412,7 @@ def pause_removals(words, config, duration, warnings, camera):
         tail_start = words[-1]["end"] + handle
         if duration is not None and duration > tail_start:
             removals.append({"start": tail_start, "end": duration, "kind": "tail", "detail": None})
-        elif duration is None or duration < tail_start:
+        elif duration is None:
             warnings.append(f"no usable duration for '{Path(camera).name}': tail silence not cut")
     return removals
 
@@ -535,6 +556,9 @@ def process_session(session, config, warnings, state, camera_duration, review_ro
     camera = session["camera"]
     screen = session.get("screen")
     words = load_words(session["words"])
+    words, invented = drop_invented_tail(words, config["pause_gap_s"])
+    if invented:
+        warnings.append(f"dropped {invented} invented word(s) at the end of '{Path(camera).name}'")
     if not Path(camera).expanduser().is_file():
         warnings.append(f"missing media: {camera}")
     if screen and not Path(screen).expanduser().is_file():
