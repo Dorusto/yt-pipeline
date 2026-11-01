@@ -55,6 +55,27 @@ yt export_filmcraft edit.json --out project.fcproj \
 
 `--screen` names the screen source file (the OBS file without the `camera ` prefix does not contain the `screen` token, so pass it explicitly). The export reports `slots_placed` and `markers.green`; a pair contributes two slots and one marker. `--chapters chapters.json` adds one Green section marker per chapter (see below).
 
+## The review pause
+
+The flow stops after the FilmCraft export. The owner opens the project, picks between takes, cuts, moves and saves. Until the owner says the cut is final, do nothing that depends on it: no picture-in-picture, loudness pass, graphics, chapters, subtitles or publish kit. What does not depend on the cut (the thumbnail, title ideas) may be made during the pause. Afterwards `finish_pip.py`, `loudness.py` and `graphics.py` read the saved project, not the selection, and `export_filmcraft.py` is never run over it again: that would erase the owner's cuts.
+
+## Screen back under an edited cut (`place_screen.py`)
+
+The owner may delete everything on `Screen 1` and edit only `Camera 1`. `place_screen.py` then puts the screen capture back under every camera clip that is left.
+
+```bash
+yt place_screen project.fcproj --out project_screen.fcproj --dry-run
+yt place_screen project.fcproj --out project_screen.fcproj \
+  --skip "camera 2026-11-01 20-39-13" --json
+```
+
+- It reads the saved project and `sessions.yaml` (next to the project, or `--sessions`), and writes a new project. `--out` must not be the input; `Screen 1` must be empty, otherwise it stops.
+- Each screen clip has the camera clip's start and length, and reads the screen file at the camera position plus the session's `sync_offset_s`; a clip that starts before the screen file is trimmed.
+- `--skip CAMERA_STEM` (repeatable) keeps a session camera-only, for talking-head passages. A clip with a speed change is warned, not retimed.
+- `--json` reports `screen_clips`, `camera_only_clips`, `warnings`, `output`, `wall_time_s`, `llm_cost_usd`. Exit codes: `0` success, `2` input error (nothing is written).
+
+Run `export_filmcraft.py` with `FILMCRAFT_CLI` set (or `filmcraft-cli` on PATH); without the media probe it warns that the project would render black.
+
 ## Chapters (`chapters.py`)
 
 ```bash

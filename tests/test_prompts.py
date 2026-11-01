@@ -29,6 +29,7 @@ EXCLUDE = {
     "matte",
     "notify",
     "obs_watch",
+    "place_screen",
     "proxy",
     "publish_kit",
     "serve",

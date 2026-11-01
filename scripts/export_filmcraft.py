@@ -30,7 +30,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from common.constants import TICKS_PER_SECOND
+from common.constants import CAMERA_TRACK, SCREEN_TRACK, TICKS_PER_SECOND
 from common.filmcraft import DEFAULT_FRAME_RATE, frame_rate_fraction, resolve_cli
 from common.schema import SchemaError, validate_or_raise
 from common.timeline_words import slot_length
@@ -44,8 +44,6 @@ DEFAULT_HEIGHT = 1080
 DEFAULT_STILL_DURATION_S = 5.0
 MEDIA_LABEL = "Iris"
 SEQUENCE_LABEL = "Forest"
-CAMERA_TRACK = "Camera 1"
-SCREEN_TRACK = "Screen 1"
 AUDIO_TRACK = "Audio 1"
 GRAPHICS_TRACK = "Graphics 1"
 SCREEN_TOKEN = "screen"

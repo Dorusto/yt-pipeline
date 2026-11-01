@@ -112,14 +112,7 @@ examples below use that layout; the agent-side eval copy of the clip lives at
   --final-video final.mp4 --kit
 ```
 
-- The review pause. The flow stops after the project is exported: the owner
-  opens it in FilmCraft, picks between takes, cuts, moves, and saves. Nothing
-  that depends on the final cut is done before that: no picture-in-picture, no
-  loudness pass, no graphics, no chapters, no subtitles, no publish kit. After
-  the owner says the cut is final, `finish_pip.py`, `loudness.py` and
-  `graphics.py` read the saved project, not the selection, and a re-export
-  (`export_filmcraft.py`) is never run over it. What does not depend on the cut
-  (the thumbnail, title ideas) may be made during the pause.
+- The flow stops after the export for the owner's review in FilmCraft; the finishing tools start from the saved project. The rule is in `.claude/skills/yt-mode-b/SKILL.md` ("The review pause").
 - The kit is its own tool, `publish_kit.py`, so after changing only the
   thumbnail you can rebuild it alone without re-running the chain:
   `.venv/bin/python scripts/publish_kit.py --project <trip-folder> \
