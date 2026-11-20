@@ -80,7 +80,7 @@ All scripts live in `scripts/` (see paths above for exact commands).
 | `kdenlive_from_fragments.py` | `fragments.yaml` | `.kdenlive` rough-cut project |
 | `srt_from_fragments.py` | `fragments.yaml` + raw SRTs | retimed `.srt` for the rough cut |
 | `rough_cut.py` | `sessions.yaml` (camera + optional screen + words JSON) | `edit.json` rough cut (silence, fillers, retakes cut) |
-| `edit_select.py` | Mode B `edit.json` + a YAML list of spoken spans + the words folder | `edit.json` with only the chosen spans, in the order of the list (`--dry-run` writes nothing) |
+| `edit_select.py` | Mode B `edit.json` + a YAML list of spoken spans + the words folder; a camera slot is recognised by the session pairing — the `camera ` prefix or the second slot of a pair — so phone clips (`IMG_...`) work | `edit.json` with only the chosen spans, in the order of the list (`--dry-run` writes nothing) |
 | `place_screen.py` | an edited Mode B FilmCraft project (screen track emptied) + `sessions.yaml` | a new project with the screen clip back under every camera clip (`--skip` keeps a session camera-only, `--dry-run` writes nothing) |
 | `obs_watch.py` | the OBS log | an alarm the moment OBS loses the screen capture (`--check` reads the log once) |
 | `notify.py` | message | POST to the project's ntfy topic |

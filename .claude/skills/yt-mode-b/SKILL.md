@@ -44,7 +44,7 @@ When a session has a screen file and the manifest carries no `sync_offset_s`, `r
 
 ### Paired slots
 
-When a session has a screen file, each kept window becomes a pair of slots sharing one `id`: first the screen slot (camera window shifted by `sync_offset_s`), then the camera slot. `export_filmcraft.py` places the pair at one shared timeline start, with one audio clip per pair and one marker per pair.
+When a session has a screen file, each kept window becomes a pair of slots sharing one `id`: first the screen slot (camera window shifted by `sync_offset_s`), then the camera slot. `export_filmcraft.py` places the pair at one shared timeline start, with one audio clip per pair and one marker per pair. The camera angle is the second slot of a pair (or a slot whose clip carries the `camera ` prefix), so a phone session with no screen is a camera session too.
 
 ## FilmCraft export
 

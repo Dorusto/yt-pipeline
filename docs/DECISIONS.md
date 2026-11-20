@@ -4,6 +4,27 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-19] Phone clips are camera sessions (V040N lot n1)
+
+**Context:** A phone vlog's clips (`IMG_YYYYMMDD_HHMMSS.mp4`, talking + b-roll,
+no screen recording) went through `mode_b.py` → `edit_select.py`. `edit_select.py`
+`pair_windows()` only accepted a slot as the camera when its clip stem started
+with `camera `, so a `camera/IMG_...mp4` session was reported "not in the edit".
+
+**Decision:** One shared helper `scripts/common/sessions.py`
+`is_camera_slot(slot, document)`: a slot is a camera when its clip carries the
+`camera ` prefix or when it is not the first slot of a multi-slot group — the
+screen comes first in a pair. `edit_select.py` uses it; the `camera ` prefix
+keeps working.
+
+**Consequence:** Files touched — `scripts/common/sessions.py`,
+`scripts/edit_select.py`, `tests/test_common_sessions.py`,
+`tests/test_edit_select.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-mode-b/SKILL.md`, `CHANGELOG.md`. No schema change, no CLI
+change.
+
+---
+
 ## [2026-10-26] Length is a guide, the beat and the director win (V030 lot R9)
 
 **Context:** The editor held every shot to 2-5 s and moved a cut onto a beat

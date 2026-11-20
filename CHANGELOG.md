@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Mode B: a phone session (`IMG_...` clips, no screen) is a camera session in `edit_select.py`; the camera angle is recognised by the session pairing, not only by the `camera ` prefix.
+
 ## [0.3.0] - 2026-10-26
 
 ### Added

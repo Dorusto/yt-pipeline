@@ -49,6 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common.config import ConfigError, edit_target_minutes  # noqa: E402
 from common.errors import report_error  # noqa: E402
 from common.exit_codes import EXIT_OK, EXIT_USAGE  # noqa: E402
+from common.sessions import is_camera_slot  # noqa: E402
 from common.summary import summary_fields  # noqa: E402
 
 DEFAULT_MIN_PIECE_S = 0.3
@@ -177,10 +178,10 @@ def pair_windows(document):
         by_id.setdefault(slot["id"], []).append(slot)
     windows = {}
     for slots in by_id.values():
-        camera = next((slot for slot in slots if Path(slot["clip"]).stem.startswith("camera ")), None)
+        camera = next((slot for slot in slots if is_camera_slot(slot, document)), None)
         if camera is None:
             continue
-        screen = next((slot for slot in slots if slot is not camera), None)
+        screen = next((slot for slot in slots if slot is not camera and not is_camera_slot(slot, document)), None)
         windows.setdefault(Path(camera["clip"]).stem, []).append((camera, screen))
     for pairs in windows.values():
         pairs.sort(key=lambda pair: pair[0]["in_s"])
