@@ -279,6 +279,51 @@ def test_pair_marker_is_rose_when_a_member_is_flagged(tmp_path, capsys):
     assert markers[0]["comment"] == "centred cut"
 
 
+def test_camera_video_and_audio_share_a_link(tmp_path, capsys):
+    out = tmp_path / "pair.fcproj"
+    rc = ef.main([str(PAIR), "--out", str(out), "--screen", "2026-10-17 22-25-44.mp4", "--json"])
+    assert rc == 0
+    tracks = tracks_of(json.loads(out.read_text(encoding="utf-8")))
+    camera = tracks["Camera 1"]["items"][0]
+    audio = tracks["Audio 1"]["items"][0]
+    screen = tracks["Screen 1"]["items"][0]
+    assert camera["link"] is not None
+    assert camera["link"] == audio["link"]
+    assert screen["link"] is None
+
+
+def test_every_clip_carries_a_link_key(tmp_path, capsys):
+    overlays = make_overlay_dir(tmp_path)
+    rc, out, summary, err = run_export(tmp_path, capsys, extra=["--graphics-dir", str(overlays)])
+    assert rc == 0
+    tracks = tracks_of(json.loads(out.read_text(encoding="utf-8")))
+    clips = [clip for track in tracks.values() for clip in track["items"]]
+    assert clips
+    for clip in clips:
+        assert "link" in clip
+        assert clip["link"] is None or isinstance(clip["link"], int)
+
+
+def test_link_ids_are_unique_per_pair():
+    document = {
+        "video": [
+            {"id": "w1", "clip": "a.mp4", "in_s": 0.0, "out_s": 2.0},
+            {"id": "w2", "clip": "a.mp4", "in_s": 2.0, "out_s": 4.0},
+        ],
+        "sources": [{"file": "a.mp4", "path": "a.mp4", "duration_s": 10.0}],
+    }
+    options = {"sequence": "Main", "width": 1920, "height": 1080, "fps": 25.0, "screen": [],
+               "graphics_plan": None, "graphics_dir": None}
+    project, _summary = ef.build_project(document, options)
+    tracks = tracks_of(project)
+    camera = tracks["Camera 1"]["items"]
+    audio = tracks["Audio 1"]["items"]
+    assert len(camera) == 2 and len(audio) == 2
+    assert camera[0]["link"] == audio[0]["link"] is not None
+    assert camera[1]["link"] == audio[1]["link"] is not None
+    assert camera[0]["link"] != camera[1]["link"]
+
+
 def test_unique_ids_clip_starts_unchanged(tmp_path, capsys):
     rc, out, summary, err = run_export(tmp_path, capsys)
     assert rc == 0

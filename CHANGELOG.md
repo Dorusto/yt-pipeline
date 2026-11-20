@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- FilmCraft export: each video item and its matching audio item share a `link`, so moving one moves the other; screen slots stay unlinked from the camera audio.
 - FilmCraft export: the media facts come from `filmcraft-cli probe` when it is installed, else from ffprobe; when neither can read a clip the export stops with exit 2 and writes nothing (one line naming `FILMCRAFT_CLI`) instead of writing a project that would render black; `--allow-minimal-media` keeps the old behaviour.
 - Mode B: a phone session (`IMG_...` clips, no screen) is a camera session in `edit_select.py`; the camera angle is recognised by the session pairing, not only by the `camera ` prefix.
 

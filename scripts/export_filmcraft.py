@@ -411,6 +411,7 @@ def make_clip(clip_id, item_id, name, start_ticks, duration_ticks, source_in_tic
         "source_in": source_in_ticks,
         "speed": 1.0,
         "enabled": True,
+        "link": None,
         "effects": [],
     }
 
@@ -599,6 +600,7 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
         # From the rounded end, not the rounded length: neighbours never overlap by a tick.
         duration_ticks = seconds_to_ticks(group["start_s"] + group["length_s"]) - start_ticks
         first = group["slots"][0]
+        placed_video = []
         for entry in group["slots"]:
             slot = entry["slot"]
             if entry["kind"] == "photo":
@@ -620,9 +622,11 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
                     continue
                 source_in_ticks = seconds_to_ticks(slot["in_s"])
                 target = screen_track if is_screen_slot(slot, screen_names) else camera_track
-                target["items"].append(make_clip(counter, item_id, name, start_ticks, duration_ticks, source_in_ticks))
+                clip = make_clip(counter, item_id, name, start_ticks, duration_ticks, source_in_ticks)
+                target["items"].append(clip)
                 counter += 1
                 slots_placed += 1
+                placed_video.append((entry, clip))
                 flag = speed_flagged(slot)
                 if flag:
                     warnings.append(f"slot '{slot.get('id')}': {flag} exported at real time")
@@ -638,8 +642,15 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
             item_id = media_ids.get(name)
             if item_id is not None:
                 source_in_ticks = seconds_to_ticks(slot["in_s"])
-                audio_track["items"].append(make_clip(counter, item_id, name, start_ticks, duration_ticks, source_in_ticks))
+                audio_clip = make_clip(counter, item_id, name, start_ticks, duration_ticks, source_in_ticks)
                 counter += 1
+                audio_track["items"].append(audio_clip)
+                video_clip = next((clip for entry, clip in placed_video if entry is audio_member), None)
+                if video_clip is not None:
+                    link_id = counter
+                    counter += 1
+                    video_clip["link"] = link_id
+                    audio_clip["link"] = link_id
 
         for entry in group["slots"][1:]:
             if abs(slot_length(entry["slot"]) - group["length_s"]) > 1e-9:

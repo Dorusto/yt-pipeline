@@ -4,6 +4,24 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-19] The FilmCraft export links each picture to its sound (V040N lot n3)
+
+**Context:** In the phone vlog run every camera slot had a video item on
+`Camera 1` and an audio item on `Audio 1` with the same start and source, but
+`link` was `null`, so moving one left the other behind.
+
+**Decision:** Each video item and its matching audio item share one fresh link
+id allocated from the project's id counter; the shape is the real FilmCraft
+save's `clip.link` — an integer shared by the group, `null` when unlinked;
+screen slots stay unlinked from the camera audio.
+
+**Consequence:** Files touched — `scripts/export_filmcraft.py`,
+`tests/test_export_filmcraft.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-filmcraft/SKILL.md`, `CHANGELOG.md`. No schema change, no CLI
+change.
+
+---
+
 ## [2026-11-19] The FilmCraft export reads the media facts or stops (V040N lot n2)
 
 **Context:** In the phone vlog run the `filmcraft-cli` binary was missing, so
