@@ -4,6 +4,23 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] Hand-written chapters are accepted (V040N2 lot n8)
+
+**Context:** The FilmCraft export rejected a hand-written `chapters.json` without
+`generated_at` and without `summary` on each chapter — the schema required both.
+
+**Decision:** `generated_at` and each chapter's `summary` are optional in
+`schemas/chapters.schema.json`; a hand-written file needs only `start_s` +
+`title`; `chapters.py` keeps writing both; a chapter without a summary gets an
+empty marker comment.
+
+**Consequence:** Files touched — `schemas/chapters.schema.json`,
+`scripts/export_filmcraft.py`, `tests/test_export_filmcraft.py`, `docs/RULES.md`,
+`CHANGELOG.md`; `metadata.py` and `shorts_rank.py` already read only `start_s`
+and `title`.
+
+---
+
 ## [2026-11-19] Word ends are not clipped (V040N lot n6)
 
 **Context:** In the phone vlog run the default `handle_s` 0.12 clipped word ends

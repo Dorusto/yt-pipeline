@@ -718,7 +718,7 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
     for chapter in chapters or []:
         markers.append(make_marker(
             counter, seconds_to_ticks(chapter["start_s"]),
-            chapter["title"], chapter["summary"], GREEN,
+            chapter["title"], chapter.get("summary") or "", GREEN,
         ))
         counter += 1
 

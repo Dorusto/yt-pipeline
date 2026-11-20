@@ -391,6 +391,25 @@ def test_chapters_place_section_markers(tmp_path, capsys):
     assert sections[1]["comment"] == "Demo."
 
 
+def test_minimal_chapters_file_is_accepted(tmp_path, capsys):
+    path = tmp_path / "chapters.json"
+    path.write_text(json.dumps({
+        "schema_version": "0.1",
+        "tool": "hand",
+        "chapters": [
+            {"start_s": 0.0, "title": "Intro"},
+            {"start_s": 2.5, "title": "Demo"},
+        ],
+    }), encoding="utf-8")
+    rc, out, summary, err = run_export(tmp_path, capsys, extra=["--chapters", str(path)])
+    assert rc == 0
+    assert summary["markers"]["sections"] == 2
+    markers = markers_of(json.loads(out.read_text(encoding="utf-8")))
+    sections = [marker for marker in markers if marker["name"] in ("Intro", "Demo")]
+    assert [marker["name"] for marker in sections] == ["Intro", "Demo"]
+    assert all(marker["comment"] == "" for marker in sections)
+
+
 def test_chapter_markers_stay_on_by_default(tmp_path, capsys):
     chapters = write_chapters(tmp_path, [
         {"start_s": 0.0, "title": "Intro", "summary": "Start."},
