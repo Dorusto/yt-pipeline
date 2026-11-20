@@ -15,6 +15,12 @@ The kept length is compared with edit.target_minutes (min, max, hard_max) from
 the config or --target-min / --target-max / --target-hard-max, and reported as
 under, within, over or over_hard. It is advisory.
 
+When any span carries a chapter, the tool writes chapters.json (validated against
+schemas/chapters.schema.json) next to --out, or at --chapters-out: the first span
+carrying a new title starts that chapter, and each chapter's start_s is the kept
+length before it on the new timeline (after --min-piece-s drops). No chapter fields
+means no chapters file.
+
 Selection file (YAML):
   brief: what this edit is
   spans:
@@ -23,6 +29,7 @@ Selection file (YAML):
       from: the words that open the span
       to: the words that close it
       label: optional note for the decisions list
+      chapter: "Intro"                      # optional: starts a chapter at this span
       view: camera                          # optional: full-frame camera, no screen in this span
       raw: true                             # optional: keep the span uncut, ignoring the rough cut's removals
     - session: camera 2026-10-17 22-25-44
@@ -53,12 +60,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common.config import ConfigError, edit_target_minutes  # noqa: E402
 from common.errors import report_error  # noqa: E402
 from common.exit_codes import EXIT_OK, EXIT_USAGE  # noqa: E402
+from common.jsonio import now_iso  # noqa: E402
+from common.schema import SchemaError, validate_or_raise  # noqa: E402
 from common.sessions import is_camera_slot  # noqa: E402
 from common.summary import summary_fields  # noqa: E402
 
 DEFAULT_MIN_PIECE_S = 0.3
 DEFAULT_SPAN_PAD_IN_S = 0.25
 DEFAULT_SPAN_PAD_OUT_S = 0.45
+SCHEMA_VERSION = "0.1"
 SEARCH_BACK_S = 5.0
 TOOL = "scripts/edit_select.py"
 
@@ -77,6 +87,11 @@ def parse_args(argv):
     parser.add_argument("selection", help="the YAML list of spans")
     parser.add_argument("--words-dir", required=True, help="folder with <camera stem>_words.json files")
     parser.add_argument("--out", required=True, help="the edit.json to write")
+    parser.add_argument(
+        "--chapters-out",
+        default=None,
+        help="the chapters.json to write when the selection carries chapter fields (default: next to --out)",
+    )
     parser.add_argument(
         "--min-piece-s",
         type=float,
@@ -243,11 +258,21 @@ def clipped_slot(slot, slot_id, in_s, out_s, reason):
 
 
 def select(document, spans, words_dir, min_piece_s, span_pad_in_s, span_pad_out_s):
-    """Return (video, decisions, rows) for the spans, in the order of the list."""
+    """Return (video, decisions, rows, chapters) for the spans, in the order of the list."""
     windows = pair_windows(document)
     cache = {}
-    video, decisions, rows = [], [], []
+    video, decisions, rows, chapters = [], [], [], []
+    kept_before = 0.0
+    current_chapter = None
     for position, span in enumerate(spans, 1):
+        chapter = span.get("chapter")
+        if chapter is not None:
+            if not isinstance(chapter, str) or not chapter.strip():
+                raise SelectError(f"span {position}: chapter must be a non-empty string")
+            chapter = chapter.strip()
+            if chapter != current_chapter:
+                chapters.append({"start_s": round(kept_before, 3), "title": chapter})
+                current_chapter = chapter
         session, in_s, out_s = resolve_span(span, position, words_dir, cache, document, span_pad_in_s, span_pad_out_s)
         if session not in windows:
             raise SelectError(f"span {position}: session {session!r} is not in the edit")
@@ -286,7 +311,8 @@ def select(document, spans, words_dir, min_piece_s, span_pad_in_s, span_pad_out_
         rows.append(
             {"span": position, "session": session, "in_s": round(in_s, 2), "out_s": round(out_s, 2), "pieces": pieces, "kept_s": round(kept, 2), "label": label}
         )
-    return video, decisions, rows
+        kept_before += kept
+    return video, decisions, rows, chapters
 
 
 def length_check(total_s, target):
@@ -312,7 +338,7 @@ def run(args):
     spans = selection.get("spans")
     if not spans:
         raise SelectError(f"no spans in {args.selection}")
-    video, decisions, rows = select(document, spans, args.words_dir, args.min_piece_s, args.span_pad_in_s, args.span_pad_out_s)
+    video, decisions, rows, chapters = select(document, spans, args.words_dir, args.min_piece_s, args.span_pad_in_s, args.span_pad_out_s)
     used = {slot["clip"] for slot in video}
     result = copy.deepcopy(document)
     result["video"] = video
@@ -324,6 +350,20 @@ def run(args):
     result["brief"]["target_duration_s"] = round(total, 2)
     result["brief"]["order"] = None
     check = length_check(total, edit_target_minutes(args.target_min, args.target_max, args.target_hard_max))
+    chapters_path = None
+    chapters_document = None
+    if chapters:
+        chapters_path = Path(args.chapters_out) if args.chapters_out else Path(args.out).parent / "chapters.json"
+        chapters_document = {
+            "schema_version": SCHEMA_VERSION,
+            "generated_at": now_iso(),
+            "tool": TOOL,
+            "chapters": chapters,
+        }
+        try:
+            validate_or_raise(chapters_document, "chapters")
+        except SchemaError as exc:
+            raise SelectError(f"chapters do not match the schema: {exc}")
     summary = {
         "ok": True,
         "output": None if args.dry_run else args.out,
@@ -331,6 +371,8 @@ def run(args):
         "duration_s": round(total, 2),
         "slots": len(video),
         "length": check,
+        "chapters": chapters or None,
+        "chapters_out": None if chapters_path is None or args.dry_run else str(chapters_path),
     }
     if not args.dry_run:
         out = Path(args.out)
@@ -338,6 +380,11 @@ def run(args):
         temp = out.with_suffix(out.suffix + ".tmp")
         temp.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(temp, out)
+        if chapters_document is not None:
+            chapters_path.parent.mkdir(parents=True, exist_ok=True)
+            temp = chapters_path.with_suffix(chapters_path.suffix + ".tmp")
+            temp.write_text(json.dumps(chapters_document, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(temp, chapters_path)
     summary.update(summary_fields(started, 0.0))
     return summary
 
@@ -354,6 +401,13 @@ def main(argv=None):
         for row in summary["spans"]:
             print(f"{row['span']:3d} {row['in_s']:8.2f}-{row['out_s']:8.2f} {row['kept_s']:7.2f}s {row['label']}")
         print(f"total {summary['duration_s']:.1f} s in {summary['slots']} slots")
+        if summary["chapters"]:
+            for chapter in summary["chapters"]:
+                print(f"chapter {chapter['start_s']:8.2f} {chapter['title']}")
+            if summary["chapters_out"]:
+                print(f"chapters: {len(summary['chapters'])} -> {summary['chapters_out']}")
+            else:
+                print(f"chapters: {len(summary['chapters'])} (dry run)")
         check = summary["length"]
         if check:
             wanted = f"{check.get('min', '-')}-{check.get('max', '-')} min"

@@ -4,6 +4,28 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] edit_select writes the chapters of the new cut (V040N2 lot n9)
+
+**Context:** After `edit_select.py` the old `chapters.json` no longer matches the
+timeline; the chapter starts had to be recomputed by hand three times on the real
+vlog.
+
+**Decision:** A selection span may carry `chapter: "<title>"`; the first span
+carrying a new title starts that chapter, each chapter's `start_s` is the kept
+length before it on the new timeline after `--min-piece-s` drops, the first
+chapter starts at 0 when the first span carries a chapter; when any span carries
+a chapter the tool writes `chapters.json` validated against
+`schemas/chapters.schema.json` next to `--out`, or at `--chapters-out`; no
+chapter fields means no chapters file.
+
+**Consequence:** Files touched — `scripts/edit_select.py`,
+`tests/test_edit_select.py`, `docs/guides/tools.md`, `docs/RULES.md`,
+`CHANGELOG.md`; the file has the same shape `chapters.py` writes without
+`summary`, so `export_filmcraft.py --chapters`, `metadata.py --chapters` and
+`shorts_rank.py --chapters` read it unchanged.
+
+---
+
 ## [2026-11-20] Hand-written chapters are accepted (V040N2 lot n8)
 
 **Context:** The FilmCraft export rejected a hand-written `chapters.json` without

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Mode B rough cut: Whisper segments that are not speech are dropped as hallucinations — a stock phrase from the `hallucinations` list, a word in a script other than the session `language`, or a segment over the `hallucination_no_speech_prob` / `hallucination_avg_logprob` thresholds; each drop is a cut with reason `hallucination '...'` and a count in the summary.
+- Mode B: `edit_select.py` writes `chapters.json` for the new cut when a selection span carries `chapter: "<title>"` — the first span with a new title starts a chapter, each start is the kept length before it on the new timeline, and `--chapters-out` overrides the path next to `--out`.
 
 ### Changed
 

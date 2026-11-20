@@ -7,6 +7,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import edit_select  # noqa: E402
+from common.schema import validate_or_raise  # noqa: E402
 
 CAMERA = "camera 2026-01-01 10-00-00"
 SCREEN = "2026-01-01 10-00-00.mp4"
@@ -207,3 +208,73 @@ def test_target_minutes_validation_rejects_bad_values(value):
 
     with pytest.raises(ConfigError):
         _validate_target_minutes(value)
+
+
+def test_chapters_written_from_span_fields(tmp_path, capsys):
+    code, out = run(tmp_path, [
+        {"session": CAMERA, "from": "Bună ziua", "to": "test.", "chapter": "Intro"},
+        {"session": CAMERA, "from": "Altă frază", "to": "aici.", "chapter": "Demo"},
+    ], extra=["--json"])
+    assert code == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["chapters_out"] == str(out.parent / "chapters.json")
+    assert [chapter["title"] for chapter in summary["chapters"]] == ["Intro", "Demo"]
+    document = json.loads((out.parent / "chapters.json").read_text(encoding="utf-8"))
+    validate_or_raise(document, "chapters")
+    assert document["tool"] == "scripts/edit_select.py"
+    assert document["chapters"][0]["start_s"] == 0.0
+    assert document["chapters"][1]["start_s"] == pytest.approx(2.3)
+
+
+def test_same_chapter_title_is_one_chapter(tmp_path):
+    code, out = run(tmp_path, [
+        {"session": CAMERA, "from": "Bună ziua", "to": "test.", "chapter": "Intro"},
+        {"session": CAMERA, "from": "Altă frază", "to": "aici.", "chapter": "Intro"},
+    ])
+    assert code == 0
+    document = json.loads((out.parent / "chapters.json").read_text(encoding="utf-8"))
+    assert document["chapters"] == [{"start_s": 0.0, "title": "Intro"}]
+
+
+def test_chapter_on_a_later_span_starts_there(tmp_path):
+    code, out = run(tmp_path, [
+        {"session": CAMERA, "from": "Bună ziua", "to": "test."},
+        {"session": CAMERA, "from": "Altă frază", "to": "aici.", "chapter": "Demo"},
+    ])
+    assert code == 0
+    document = json.loads((out.parent / "chapters.json").read_text(encoding="utf-8"))
+    assert document["chapters"][0]["title"] == "Demo"
+    assert document["chapters"][0]["start_s"] == pytest.approx(2.3)
+
+
+def test_no_chapter_fields_no_chapters_file(tmp_path, capsys):
+    code, out = run(tmp_path, [{"session": CAMERA, "from": "Bună ziua", "to": "test."}],
+                    extra=["--json"])
+    assert code == 0
+    assert not (out.parent / "chapters.json").exists()
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["chapters"] is None and summary["chapters_out"] is None
+
+
+def test_chapters_out_flag(tmp_path):
+    target = tmp_path / "elsewhere" / "chapters.json"
+    code, out = run(tmp_path, [{"session": CAMERA, "from": "Bună ziua", "to": "test.", "chapter": "Intro"}],
+                    extra=["--chapters-out", str(target)])
+    assert code == 0
+    assert target.is_file()
+    assert not (out.parent / "chapters.json").exists()
+
+
+def test_chapter_title_too_long_is_exit_2(tmp_path):
+    code, out = run(tmp_path, [{"session": CAMERA, "from": "Bună ziua", "to": "test.", "chapter": "x" * 41}])
+    assert code == 2
+    assert not out.exists()
+    assert not (out.parent / "chapters.json").exists()
+
+
+def test_dry_run_writes_no_chapters(tmp_path):
+    code, out = run(tmp_path, [{"session": CAMERA, "from": "Bună ziua", "to": "test.", "chapter": "Intro"}],
+                    extra=["--dry-run"])
+    assert code == 0
+    assert not out.exists()
+    assert not (out.parent / "chapters.json").exists()
