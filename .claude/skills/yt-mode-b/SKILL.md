@@ -74,7 +74,7 @@ yt place_screen project.fcproj --out project_screen.fcproj \
 - `--skip CAMERA_STEM` (repeatable) keeps a session camera-only, for talking-head passages. A clip with a speed change is warned, not retimed.
 - `--json` reports `screen_clips`, `camera_only_clips`, `warnings`, `output`, `wall_time_s`, `llm_cost_usd`. Exit codes: `0` success, `2` input error (nothing is written).
 
-Run `export_filmcraft.py` with `FILMCRAFT_CLI` set (or `filmcraft-cli` on PATH); without the media probe it warns that the project would render black.
+`export_filmcraft.py` reads the media facts with `filmcraft-cli probe` when it is installed (or `filmcraft-cli` on PATH), else with ffprobe; when neither can read a clip the export stops with exit 2 and writes nothing (one line naming `FILMCRAFT_CLI`), and `--allow-minimal-media` keeps the old behaviour (one warning, the project would render black).
 
 ## Chapters (`chapters.py`)
 

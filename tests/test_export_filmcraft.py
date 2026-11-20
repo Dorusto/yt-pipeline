@@ -26,6 +26,34 @@ def make_overlay_dir(tmp_path, ids=("g1",)):
     return directory
 
 
+def make_video(path, color_tags=False):
+    command = [
+        "ffmpeg", "-y", "-v", "error",
+        "-f", "lavfi", "-i", "color=c=black:s=64x36:r=25:d=0.2",
+        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+    ]
+    if color_tags:
+        command += ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
+    command += ["-c:a", "aac", "-shortest", str(path)]
+    subprocess.run(command, check=True)
+    return path
+
+
+def write_minimal_edit(tmp_path, media):
+    document = json.loads(EDIT.read_text(encoding="utf-8"))
+    document["sources"] = [
+        {"file": "a.mp4", "path": str(media), "duration_s": 10.0, "media_type": "video"}
+    ]
+    document["video"] = [
+        {"id": "w1", "clip": "a.mp4", "in_s": 0.0, "out_s": 2.0, "score": 0.9, "reason": "hold"}
+    ]
+    document["graphics"] = []
+    path = tmp_path / "edit.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path
+
+
 def run_export(tmp_path, capsys, edit=EDIT, extra=None, out_name="out.fcproj"):
     out = tmp_path / out_name
     argv = [str(edit), "--out", str(out), "--json"] + (extra or [])
@@ -406,7 +434,7 @@ def test_out_refuses_a_directory(tmp_path, capsys):
 
 
 @needs_filmcraft
-def test_headless_open(tmp_path, capsys):
+def test_headless_open(tmp_path, capsys, monkeypatch):
     overlays = make_overlay_dir(tmp_path)
     rc, out, summary, err = run_export(tmp_path, capsys, extra=["--graphics-dir", str(overlays)])
     assert rc == 0
@@ -427,6 +455,20 @@ def test_headless_open(tmp_path, capsys):
     assert [track["name"] for track in block["video"]] == ["Camera 1", "Screen 1", "Graphics 1"]
     assert [track["name"] for track in block["audio"]] == ["Audio 1"]
     assert [marker["color"] for marker in block["markers"]] == ["Green", "Green", "Green", "Mango"]
+
+    video = make_video(tmp_path / "clip.mp4")
+    edit = write_minimal_edit(tmp_path, video)
+    fallback = tmp_path / "fallback.fcproj"
+    monkeypatch.setattr(ef, "resolve_cli", lambda required=True: str(tmp_path / "missing-cli"))
+    rc = ef.main([str(edit), "--out", str(fallback), "--json"])
+    assert rc == 0
+    capsys.readouterr()
+    fallback_project = subprocess.run(
+        [cli_path(), "inspect", "project", "--project", str(fallback)],
+        capture_output=True, text=True,
+    )
+    assert fallback_project.stdout.strip().startswith("{"), fallback_project.stdout + fallback_project.stderr
+    assert json.loads(fallback_project.stdout)["name"] == "Main"
 
 
 def test_media_item_takes_the_stream_facts_from_the_probe(tmp_path, monkeypatch):
@@ -469,8 +511,69 @@ def test_missing_probe_warns_that_the_project_would_render_black(tmp_path, monke
                 "sources": [{"file": "a.mp4", "path": str(media), "duration_s": 10.0}]}
     options = {"sequence": "Main", "width": 1920, "height": 1080, "fps": 25.0, "screen": [],
                "graphics_plan": None, "graphics_dir": None}
+    with pytest.raises(ef.ExportError):
+        ef.build_project(document, options)
+    options["allow_minimal_media"] = True
     _project, summary = ef.build_project(document, options)
-    assert any("FILMCRAFT_CLI" in warning and "black" in warning for warning in summary["warnings"])
+    black = [warning for warning in summary["warnings"] if "FILMCRAFT_CLI" in warning and "black" in warning]
+    assert len(black) == 1
+
+
+def test_ffprobe_info_reads_the_stream_facts(tmp_path, monkeypatch):
+    video = make_video(tmp_path / "clip.mp4")
+    monkeypatch.setattr(ef, "resolve_cli", lambda required=True: str(tmp_path / "missing-cli"))
+    info = ef.probed_info(video)
+    assert info["video"]["width"] == 64
+    assert info["video"]["height"] == 36
+    assert info["video"]["frame_rate"] == {"num": 25, "den": 1}
+    assert info["video"]["par"] == [1, 1]
+    assert info["video"]["codec"] == "H.264"
+    assert info["video"]["color"] == {"matrix": "Bt601", "transfer": "Bt709", "primaries": "Bt709", "range": "Limited"}
+    assert len(info["audio_streams"]) == 1
+    assert info["container"] == "MPEG-4"
+    assert info["duration"] > 0
+
+
+def test_ffprobe_info_maps_reported_color_tags(tmp_path):
+    video = make_video(tmp_path / "tagged.mp4", color_tags=True)
+    info = ef.ffprobe_info(video)
+    assert info["video"]["color"] == {"matrix": "Bt709", "transfer": "Bt709", "primaries": "Bt709", "range": "Limited"}
+
+
+def test_probed_info_falls_back_when_the_cli_has_no_video_facts(tmp_path, monkeypatch):
+    video = make_video(tmp_path / "clip.mp4")
+    cli = tmp_path / "filmcraft-cli"
+    cli.write_text("#!/usr/bin/env python3\nprint('{\"name\": \"x\"}')\n", encoding="utf-8")
+    cli.chmod(0o755)
+    monkeypatch.setattr(ef, "resolve_cli", lambda required=True: str(cli))
+    info = ef.probed_info(video)
+    assert info["video"]["width"] == 64
+
+
+def test_main_without_facts_is_exit_2_and_writes_nothing(tmp_path, capsys, monkeypatch):
+    media = tmp_path / "a.mp4"
+    media.write_bytes(b"x")
+    monkeypatch.setattr(ef, "probed_info", lambda path: None)
+    edit = write_minimal_edit(tmp_path, media)
+    out = tmp_path / "out.fcproj"
+    rc = ef.main([str(edit), "--out", str(out), "--json"])
+    assert rc == 2
+    assert not out.exists()
+    assert "FILMCRAFT_CLI" in capsys.readouterr().err
+
+
+def test_allow_minimal_media_writes_the_project(tmp_path, capsys, monkeypatch):
+    media = tmp_path / "a.mp4"
+    media.write_bytes(b"x")
+    monkeypatch.setattr(ef, "probed_info", lambda path: None)
+    edit = write_minimal_edit(tmp_path, media)
+    out = tmp_path / "out.fcproj"
+    rc = ef.main([str(edit), "--out", str(out), "--allow-minimal-media", "--json"])
+    assert rc == 0
+    assert out.is_file()
+    summary = json.loads(capsys.readouterr().out)
+    black = [warning for warning in summary["warnings"] if "black" in warning]
+    assert len(black) == 1
 
 
 def test_a_probe_with_video_facts_adds_no_warning(tmp_path, monkeypatch):

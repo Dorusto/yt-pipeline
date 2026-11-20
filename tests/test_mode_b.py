@@ -1,5 +1,7 @@
 import json
 import re
+import subprocess
+import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -18,6 +20,25 @@ REFERENCE_FCPROJ = "Second Brain.fcproj"
 REFERENCE_MEDIA = re.compile(r'"([^"]+\.(?:mp4|mov|mkv|m4v))"', re.IGNORECASE)
 
 
+def tiny_mp4_bytes():
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "tiny.mp4"
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-v", "error",
+                "-f", "lavfi", "-i", "color=c=black:s=64x36:r=25:d=0.2",
+                "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+                "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-shortest", str(path),
+            ],
+            check=True,
+        )
+        return path.read_bytes()
+
+
+TINY_MP4 = tiny_mp4_bytes()
+
+
 @pytest.fixture(autouse=True)
 def mock_llm_config(monkeypatch):
     monkeypatch.setenv("YT_CONFIG", str(MOCK_CONFIG))
@@ -25,7 +46,10 @@ def mock_llm_config(monkeypatch):
 
 def make_camera(folder, name):
     path = folder / name
-    path.write_bytes(b"")
+    if path.suffix.lower() in (".mp4", ".mov"):
+        path.write_bytes(TINY_MP4)
+    else:
+        path.write_bytes(b"")
     return path
 
 
@@ -285,6 +309,7 @@ def test_printed_project_path(tmp_path, capsys):
     folder = tmp_path / "obs"
     folder.mkdir()
     make_camera(folder, "camera 2026-10-17 22-25-44.mp4")
+    make_camera(folder, "2026-10-17 23-59-59.mp4")
     code, out, err = run_main([str(folder), "--backend", "mock"], capsys)
     assert code == 0
     lines = [line for line in out.splitlines() if line.strip()]
@@ -881,7 +906,7 @@ def test_unreadable_screen_never_loads_the_face_detector(tmp_path, monkeypatch):
     folder = tmp_path / "obs"
     camera_dir, screen_dir = make_subfolders(folder)
     make_camera(camera_dir, "camera 2026-09-29 20-58-37.mp4")
-    make_camera(screen_dir, "2026-09-29 20-58-35.mp4")
+    (screen_dir / "2026-09-29 20-58-35.mp4").write_bytes(b"")
 
     def boom(path):
         raise AssertionError("the face detector must not load")

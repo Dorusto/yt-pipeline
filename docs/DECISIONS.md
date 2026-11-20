@@ -4,6 +4,26 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-19] The FilmCraft export reads the media facts or stops (V040N lot n2)
+
+**Context:** In the phone vlog run the `filmcraft-cli` binary was missing, so
+`export_filmcraft.py` warned "the project would render black" for every clip and
+wrote the project anyway. The owner opened a project whose media items carried no
+stream facts.
+
+**Decision:** The media facts come from `filmcraft-cli probe` when it is
+installed, else from ffprobe. When neither can read a clip the export stops with
+exit 2, writes nothing and prints one line naming `FILMCRAFT_CLI`;
+`--allow-minimal-media` keeps the old behaviour with one aggregated warning.
+
+**Consequence:** Files touched — `scripts/export_filmcraft.py`,
+`tests/test_export_filmcraft.py`, `tests/test_mode_b.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-filmcraft/SKILL.md`, `.claude/skills/yt-mode-b/SKILL.md`,
+`CHANGELOG.md`. `mode_b.py` itself is unchanged — a failing export step stops the
+run with exit 2 as any step does.
+
+---
+
 ## [2026-11-19] Phone clips are camera sessions (V040N lot n1)
 
 **Context:** A phone vlog's clips (`IMG_YYYYMMDD_HHMMSS.mp4`, talking + b-roll,

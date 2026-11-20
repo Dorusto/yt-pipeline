@@ -29,7 +29,7 @@ def make_project(tmp_path, windows=((10.0, 14.0), (20.0, 23.0)), session_stem="c
         ],
     }
     options = {"sequence": "Main", "width": 1920, "height": 1080, "fps": 25.0, "screen": [SCREEN],
-               "graphics_plan": None, "graphics_dir": None}
+               "graphics_plan": None, "graphics_dir": None, "allow_minimal_media": True}
     project, _summary = ef.build_project(document, options)
     path = tmp_path / "project.fcproj"
     path.write_text(json.dumps(project), encoding="utf-8")
