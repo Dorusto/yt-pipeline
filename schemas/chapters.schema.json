@@ -2,11 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Dorusto/yt-pipeline/schemas/chapters.schema.json",
   "title": "chapters",
-  "description": "Topic chapters of an edit's kept transcript in timeline seconds, proposed by scripts/chapters.py. The chapter rules of prompts/metadata.md apply: the first chapter starts at 0, starts never decrease, titles are at most 40 characters and mark real topic changes. export_filmcraft.py places one section marker per chapter and the publish kit can take its chapters from this file instead of asking the model again.",
+  "description": "Topic chapters of an edit's kept transcript in timeline seconds, proposed by scripts/chapters.py. The chapter rules of prompts/metadata.md apply: the first chapter starts at 0, starts never decrease, titles are at most 40 characters and mark real topic changes. export_filmcraft.py places one section marker per chapter and the publish kit can take its chapters from this file instead of asking the model again. `generated_at` and each chapter's `summary` are optional, so a hand-written file needs only `start_s` and `title` per chapter; `chapters.py` writes both.",
   "type": "object",
   "required": [
     "schema_version",
-    "generated_at",
     "tool",
     "chapters"
   ],
@@ -34,8 +33,7 @@
         "type": "object",
         "required": [
           "start_s",
-          "title",
-          "summary"
+          "title"
         ],
         "additionalProperties": false,
         "properties": {

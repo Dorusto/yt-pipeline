@@ -4,6 +4,161 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] edit_select writes the chapters of the new cut (V040N2 lot n9)
+
+**Context:** After `edit_select.py` the old `chapters.json` no longer matches the
+timeline; the chapter starts had to be recomputed by hand three times on the real
+vlog.
+
+**Decision:** A selection span may carry `chapter: "<title>"`; the first span
+carrying a new title starts that chapter, each chapter's `start_s` is the kept
+length before it on the new timeline after `--min-piece-s` drops, the first
+chapter starts at 0 when the first span carries a chapter; when any span carries
+a chapter the tool writes `chapters.json` validated against
+`schemas/chapters.schema.json` next to `--out`, or at `--chapters-out`; no
+chapter fields means no chapters file.
+
+**Consequence:** Files touched — `scripts/edit_select.py`,
+`tests/test_edit_select.py`, `docs/guides/tools.md`, `docs/RULES.md`,
+`CHANGELOG.md`; the file has the same shape `chapters.py` writes without
+`summary`, so `export_filmcraft.py --chapters`, `metadata.py --chapters` and
+`shorts_rank.py --chapters` read it unchanged.
+
+---
+
+## [2026-11-20] Hand-written chapters are accepted (V040N2 lot n8)
+
+**Context:** The FilmCraft export rejected a hand-written `chapters.json` without
+`generated_at` and without `summary` on each chapter — the schema required both.
+
+**Decision:** `generated_at` and each chapter's `summary` are optional in
+`schemas/chapters.schema.json`; a hand-written file needs only `start_s` +
+`title`; `chapters.py` keeps writing both; a chapter without a summary gets an
+empty marker comment.
+
+**Consequence:** Files touched — `schemas/chapters.schema.json`,
+`scripts/export_filmcraft.py`, `tests/test_export_filmcraft.py`, `docs/RULES.md`,
+`CHANGELOG.md`; `metadata.py` and `shorts_rank.py` already read only `start_s`
+and `title`.
+
+---
+
+## [2026-11-19] Word ends are not clipped (V040N lot n6)
+
+**Context:** In the phone vlog run the default `handle_s` 0.12 clipped word ends
+("devreme" → "devrem'"), and `edit_select.py` cut a chosen span exactly at the
+first word's `start` and the last word's `end` ("Amsterdam" → "Amster'").
+
+**Decision:** The default `handle_s` is 0.3. `edit_select.py` pads a word-based
+span by `span_pad_in_s` 0.25 before the first word and `span_pad_out_s` 0.45
+after the last word, never past the neighbouring word (previous word end + 0.05 /
+next word start − 0.05) and never outside the clip; an explicit `in_s`/`out_s`
+span keeps its exact times.
+
+**Consequence:** Files touched — `scripts/rough_cut.py`,
+`scripts/rough_cut_config_example.yaml`, `scripts/edit_select.py`,
+`tests/test_rough_cut.py`, `tests/test_edit_select.py`, `docs/guides/tools.md`,
+`docs/RULES.md`, `.claude/skills/yt-mode-b/SKILL.md`, `CHANGELOG.md`; no schema
+change.
+
+---
+
+## [2026-11-19] Whisper hallucinations over noise are not speech (V040N lot n5)
+
+**Context:** In the phone vlog run, on noise/b-roll Whisper wrote text nobody
+said: "Muzica" 40×, the "thanks for watching" family 8× and mixed-script
+garbage. `rough_cut.py` kept them as speech, so b-roll noise landed in the cut.
+
+**Decision:** A Whisper segment is dropped when its whole normalised text
+matches the configurable `hallucinations` list, when it has a word in a script
+other than the session `language`, or when `no_speech_prob >= 0.6` and
+`avg_logprob <= -1.0` — Whisper's own skip rule. Each drop is a cut with reason
+`hallucination '...'`, a `cuts.hallucination` count and one warning per session.
+
+**Consequence:** Files touched — `scripts/rough_cut.py`,
+`scripts/rough_cut_config_example.yaml`, `tests/test_rough_cut_hallucinations.py`,
+`docs/guides/tools.md`, `docs/RULES.md`, `.claude/skills/yt-mode-b/SKILL.md`,
+`CHANGELOG.md`; no schema change, no CLI change.
+
+---
+
+## [2026-11-19] FilmCraft slot markers are off by default (V040N lot n4)
+
+**Context:** In the phone vlog run the export added one Green marker per used
+slot plus one per chapter. After the owner trimmed the cut, the slot markers
+pointed at nothing — 175 markers on a 15-minute cut.
+
+**Decision:** `--slot-markers` adds the Green slot markers, off by default;
+Rose redo markers and chapter markers stay on. The ripple-sequence-markers
+option is not in the `.fcproj` format — it is an application preference — so it
+is not set.
+
+**Consequence:** Files touched — `scripts/export_filmcraft.py`,
+`tests/test_export_filmcraft.py`, `docs/guides/tools.md`, `docs/RULES.md`,
+`.claude/skills/yt-filmcraft/SKILL.md`, `.claude/skills/yt-mode-b/SKILL.md`,
+`CHANGELOG.md`; `mode_b.py` unchanged; no schema change.
+
+---
+
+## [2026-11-19] The FilmCraft export links each picture to its sound (V040N lot n3)
+
+**Context:** In the phone vlog run every camera slot had a video item on
+`Camera 1` and an audio item on `Audio 1` with the same start and source, but
+`link` was `null`, so moving one left the other behind.
+
+**Decision:** Each video item and its matching audio item share one fresh link
+id allocated from the project's id counter; the shape is the real FilmCraft
+save's `clip.link` — an integer shared by the group, `null` when unlinked;
+screen slots stay unlinked from the camera audio.
+
+**Consequence:** Files touched — `scripts/export_filmcraft.py`,
+`tests/test_export_filmcraft.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-filmcraft/SKILL.md`, `CHANGELOG.md`. No schema change, no CLI
+change.
+
+---
+
+## [2026-11-19] The FilmCraft export reads the media facts or stops (V040N lot n2)
+
+**Context:** In the phone vlog run the `filmcraft-cli` binary was missing, so
+`export_filmcraft.py` warned "the project would render black" for every clip and
+wrote the project anyway. The owner opened a project whose media items carried no
+stream facts.
+
+**Decision:** The media facts come from `filmcraft-cli probe` when it is
+installed, else from ffprobe. When neither can read a clip the export stops with
+exit 2, writes nothing and prints one line naming `FILMCRAFT_CLI`;
+`--allow-minimal-media` keeps the old behaviour with one aggregated warning.
+
+**Consequence:** Files touched — `scripts/export_filmcraft.py`,
+`tests/test_export_filmcraft.py`, `tests/test_mode_b.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-filmcraft/SKILL.md`, `.claude/skills/yt-mode-b/SKILL.md`,
+`CHANGELOG.md`. `mode_b.py` itself is unchanged — a failing export step stops the
+run with exit 2 as any step does.
+
+---
+
+## [2026-11-19] Phone clips are camera sessions (V040N lot n1)
+
+**Context:** A phone vlog's clips (`IMG_YYYYMMDD_HHMMSS.mp4`, talking + b-roll,
+no screen recording) went through `mode_b.py` → `edit_select.py`. `edit_select.py`
+`pair_windows()` only accepted a slot as the camera when its clip stem started
+with `camera `, so a `camera/IMG_...mp4` session was reported "not in the edit".
+
+**Decision:** One shared helper `scripts/common/sessions.py`
+`is_camera_slot(slot, document)`: a slot is a camera when its clip carries the
+`camera ` prefix or when it is not the first slot of a multi-slot group — the
+screen comes first in a pair. `edit_select.py` uses it; the `camera ` prefix
+keeps working.
+
+**Consequence:** Files touched — `scripts/common/sessions.py`,
+`scripts/edit_select.py`, `tests/test_common_sessions.py`,
+`tests/test_edit_select.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-mode-b/SKILL.md`, `CHANGELOG.md`. No schema change, no CLI
+change.
+
+---
+
 ## [2026-10-26] Length is a guide, the beat and the director win (V030 lot R9)
 
 **Context:** The editor held every shot to 2-5 s and moved a cut onto a beat

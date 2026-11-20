@@ -95,7 +95,7 @@ def test_pause_cut_keeps_handle(tmp_path, capsys):
     code, out, summary = run_case(tmp_path, capsys, sessions)
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
-    assert windows_of(edit) == [(0.0, 1.02), (1.78, 3.02)]
+    assert windows_of(edit) == [(0.0, 1.2), (1.6, 3.2)]
     assert edit["video"][0]["reason"] == "start: session"
     assert edit["video"][1]["reason"] == "cut: pause 1.0 s"
     assert summary["cuts"]["pause"] == 1
@@ -108,7 +108,7 @@ def test_pause_below_threshold_kept(tmp_path, capsys):
     code, out, summary = run_case(tmp_path, capsys, sessions)
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
-    assert windows_of(edit) == [(0.0, 1.92)]
+    assert windows_of(edit) == [(0.0, 2.1)]
     assert summary["cuts"]["pause"] == 0
 
 
@@ -119,7 +119,7 @@ def test_filler_standalone_dropped(tmp_path, capsys):
     code, out, summary = run_case(tmp_path, capsys, sessions)
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
-    assert windows_of(edit) == [(0.2, 0.82)]
+    assert windows_of(edit) == [(0.2, 1.0)]
     assert rejected_of(edit)[0]["reason"] == "filler 'ă'"
 
 
@@ -130,7 +130,7 @@ def test_filler_single_deci_kept(tmp_path, capsys):
     code, out, summary = run_case(tmp_path, capsys, sessions)
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
-    assert windows_of(edit) == [(0.0, 1.42)]
+    assert windows_of(edit) == [(0.0, 1.6)]
     assert summary["cuts"]["filler"] == 0
 
 
@@ -141,7 +141,7 @@ def test_filler_repeated_deci_dropped(tmp_path, capsys):
     code, out, summary = run_case(tmp_path, capsys, sessions)
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
-    assert windows_of(edit) == [(0.0, 0.5), (1.1, 1.72)]
+    assert windows_of(edit) == [(0.0, 0.5), (1.1, 1.9)]
     assert summary["cuts"]["filler"] == 1
     assert rejected_of(edit)[0]["reason"] == "filler 'deci'"
 
@@ -150,10 +150,10 @@ def test_config_overrides_load(tmp_path, capsys):
     sessions = [{"camera": "/rec/cam.mp4", "words": [
         ("Bună", 0.0, 0.4), ("lume", 0.5, 0.9), ("Salut", 1.4, 1.8),
     ]}]
-    code, out, summary = run_case(tmp_path, capsys, sessions, config={"pause_gap_s": 0.3})
+    code, out, summary = run_case(tmp_path, capsys, sessions, config={"pause_gap_s": 0.3, "handle_s": 0.1})
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
-    assert windows_of(edit) == [(0.0, 1.02), (1.28, 1.92)]
+    assert windows_of(edit) == [(0.0, 1.0), (1.3, 1.9)]
     assert summary["cuts"]["pause"] == 1
 
 
@@ -166,7 +166,7 @@ def test_retake_last_take_kept(tmp_path, capsys):
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
     assert summary["cuts"]["retake"] == 1
-    assert windows_of(edit) == [(1.5, 3.62)]
+    assert windows_of(edit) == [(1.5, 3.8)]
     rejected = rejected_of(edit)
     assert rejected[0]["reason"] == "retake of w001"
     assert rejected[0]["window_in_s"] == 0.0 and rejected[0]["window_out_s"] == 1.5
@@ -399,7 +399,7 @@ def test_review_keep_keeps_the_pause(tmp_path, capsys):
                                   extra=["--review", str(review)])
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
-    assert windows_of(edit) == [(0.0, 3.02)]
+    assert windows_of(edit) == [(0.0, 3.2)]
     assert edit["video"][0]["reason"] == "kept by review"
     decision = next(row for row in edit["decisions"] if row["id"] == "c001")
     assert decision["status"] == "used"
@@ -417,7 +417,7 @@ def test_review_cut_changes_nothing(tmp_path, capsys):
                                   extra=["--review", str(review)])
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
-    assert windows_of(edit) == [(0.0, 1.02), (1.78, 3.02)]
+    assert windows_of(edit) == [(0.0, 1.2), (1.6, 3.2)]
     assert summary["review"] == {"keep": 0, "cut": 1, "ignored": 0}
 
 
@@ -430,7 +430,7 @@ def test_review_stale_row_warned_and_ignored(tmp_path, capsys):
                                   extra=["--review", str(review)])
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
-    assert windows_of(edit) == [(0.0, 1.02), (1.78, 3.02)]
+    assert windows_of(edit) == [(0.0, 1.2), (1.6, 3.2)]
     assert summary["review"] == {"keep": 0, "cut": 0, "ignored": 1}
     assert any("does not overlap" in warning for warning in summary["warnings"])
 

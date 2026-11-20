@@ -112,6 +112,7 @@ examples below use that layout; the agent-side eval copy of the clip lives at
   --final-video final.mp4 --kit
 ```
 
+- The flow stops after the export for the owner's review in FilmCraft; the finishing tools start from the saved project. The rule is in `.claude/skills/yt-mode-b/SKILL.md` ("The review pause").
 - The kit is its own tool, `publish_kit.py`, so after changing only the
   thumbnail you can rebuild it alone without re-running the chain:
   `.venv/bin/python scripts/publish_kit.py --project <trip-folder> \

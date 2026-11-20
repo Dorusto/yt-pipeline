@@ -5,32 +5,35 @@
 Usage:
     python3 scripts/export_filmcraft.py edit.json --out project.fcproj
         [--graphics-plan FILE] [--graphics-dir DIR] [--chapters FILE]
-        [--shorts-candidates FILE] [--sequence NAME] [--width W] [--height H]
-        [--fps N] [--screen FILE ...] [--json]
+        [--shorts-candidates FILE] [--slot-markers] [--sequence NAME]
+        [--width W] [--height H] [--fps N] [--screen FILE ...]
+        [--allow-minimal-media] [--json]
 
 The tool writes the project JSON directly (route ``json``), using the exact
 envelope, item, track and clip shapes a real FilmCraft save produces. Camera
 and screen video sit on their own tracks, each video slot's own audio on
 ``Audio 1``, photo slots as still clips on ``Camera 1`` and approved graphics
-overlays on ``Graphics 1`` above the picture. One marker per used slot carries
-its reason (Green), replaced by a Rose marker when the slot is flagged for a
-human check, plus one Mango marker per placed overlay. ``--chapters`` adds one
-Green section marker per chapter of a ``chapters.json``; ``--shorts-candidates``
-adds one Mango marker per top-3 candidate of a ``shorts_candidates.json``. Media
-is referenced by path, never embedded; a missing file is a warning, not an
-error. No model is called, so ``llm_cost_usd`` is always 0.0.
+overlays on ``Graphics 1`` above the picture. ``--slot-markers`` adds one Green
+marker per used slot carrying its reason (off by default); a slot flagged for a
+human check gets a Rose marker instead, plus one Mango marker per placed
+overlay. ``--chapters`` adds one Green section marker per chapter of a
+``chapters.json``; ``--shorts-candidates`` adds one Mango marker per top-3
+candidate of a ``shorts_candidates.json``. Media is referenced by path, never
+embedded; a missing file is a warning, not an error. No model is called, so
+``llm_cost_usd`` is always 0.0.
 """
 
 import argparse
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-from common.constants import TICKS_PER_SECOND
-from common.filmcraft import DEFAULT_FRAME_RATE, frame_rate_fraction
+from common.constants import CAMERA_TRACK, SCREEN_TRACK, TICKS_PER_SECOND
+from common.filmcraft import DEFAULT_FRAME_RATE, frame_rate_fraction, resolve_cli
 from common.schema import SchemaError, validate_or_raise
 from common.timeline_words import slot_length
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
@@ -43,8 +46,6 @@ DEFAULT_HEIGHT = 1080
 DEFAULT_STILL_DURATION_S = 5.0
 MEDIA_LABEL = "Iris"
 SEQUENCE_LABEL = "Forest"
-CAMERA_TRACK = "Camera 1"
-SCREEN_TRACK = "Screen 1"
 AUDIO_TRACK = "Audio 1"
 GRAPHICS_TRACK = "Graphics 1"
 SCREEN_TOKEN = "screen"
@@ -54,6 +55,39 @@ MANGO = "Mango"
 VIDEO_CONTAINER = "MPEG-4"
 STILL_CONTAINER = "Image"
 OVERLAY_CONTAINER = "QuickTime"
+CODEC_NAMES = {
+    "h264": "H.264",
+    "hevc": "HEVC",
+    "prores": "ProRes",
+    "dnxhd": "DNxHD",
+    "av1": "AV1",
+    "vp9": "VP9",
+    "mjpeg": "Motion JPEG",
+}
+PIXEL_FORMATS = {
+    "yuv420p": "YUV 4:2:0 8-bit",
+    "yuv422p": "YUV 4:2:2 8-bit",
+    "yuv444p": "YUV 4:4:4 8-bit",
+    "yuv420p10le": "YUV 4:2:0 10-bit",
+    "yuv422p10le": "YUV 4:2:2 10-bit",
+    "yuv444p10le": "YUV 4:4:4 10-bit",
+}
+ALPHA_PIXEL_FORMATS = {"rgba", "bgra", "argb", "abgr", "ya8", "ya16le", "ya16be"}
+COLOR_VALUES = {
+    "bt709": "Bt709",
+    "iec61966-2-4": "Bt709",
+    "bt601": "Bt601",
+    "smpte170m": "Bt601",
+    "bt2020nc": "Bt2020",
+    "bt2020c": "Bt2020",
+    "bt2020": "Bt2020",
+    "smpte2084": "Pq",
+    "arib-std-b67": "Hlg",
+    "tv": "Limited",
+    "limited": "Limited",
+    "pc": "Full",
+    "full": "Full",
+}
 
 PROJECT_SETTINGS = {
     "renderer": "FilmCraft GPU Acceleration (wgpu)",
@@ -167,7 +201,171 @@ def speed_flagged(slot):
     return None
 
 
+def probed_info(path):
+    """The media facts from ``filmcraft-cli probe``, else ffprobe, or None when neither reads the file.
+
+    Without the video stream facts the engine renders the clip as black frames.
+    """
+    if not Path(path).is_file():
+        return None
+    try:
+        result = subprocess.run([resolve_cli(required=False), "probe", str(path)], capture_output=True, text=True)
+    except OSError:
+        return ffprobe_info(path)
+    if result.returncode != 0:
+        return ffprobe_info(path)
+    try:
+        info = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return ffprobe_info(path)
+    if isinstance(info, dict) and "video" in info:
+        return info
+    return ffprobe_info(path)
+
+
+def _codec_name(codec_name):
+    if not codec_name:
+        return None
+    return CODEC_NAMES.get(codec_name, codec_name.upper())
+
+
+def _pixel_format(pix_fmt):
+    if not pix_fmt:
+        return None
+    return PIXEL_FORMATS.get(pix_fmt, pix_fmt)
+
+
+def _has_alpha(pix_fmt):
+    if not pix_fmt:
+        return False
+    return pix_fmt.startswith("yuva") or pix_fmt in ALPHA_PIXEL_FORMATS
+
+
+def _frame_rate_pair(value):
+    if not value:
+        return None
+    num, _, den = str(value).partition("/")
+    try:
+        num = int(num)
+        den = int(den)
+    except ValueError:
+        return None
+    if num <= 0 or den <= 0:
+        return None
+    return {"num": num, "den": den}
+
+
+def _aspect_pair(value):
+    if not value:
+        return [1, 1]
+    num, _, den = str(value).partition(":")
+    try:
+        num = int(num)
+        den = int(den)
+    except ValueError:
+        return [1, 1]
+    if num <= 0 or den <= 0:
+        return [1, 1]
+    return [num, den]
+
+
+def _int_or_none(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _color_block(stream, height):
+    matrix = COLOR_VALUES.get(stream.get("color_space")) or ("Bt601" if height <= 576 else "Bt709")
+    transfer = COLOR_VALUES.get(stream.get("color_transfer")) or "Bt709"
+    primaries = COLOR_VALUES.get(stream.get("color_primaries")) or "Bt709"
+    color_range = COLOR_VALUES.get(stream.get("color_range")) or "Limited"
+    return {"matrix": matrix, "transfer": transfer, "primaries": primaries, "range": color_range}
+
+
+def _container(format_name):
+    if not format_name:
+        return None
+    if "mp4" in format_name:
+        return "MPEG-4"
+    if "mov" in format_name:
+        return "QuickTime"
+    return format_name.split(",")[0]
+
+
+def ffprobe_info(path):
+    """The media facts from ffprobe in the ``filmcraft-cli probe`` shape, or None when it cannot read the file."""
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
+            capture_output=True, text=True,
+        )
+    except OSError:
+        return None
+    if result.returncode != 0:
+        return None
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(data, dict):
+        return None
+    streams = data.get("streams") or []
+    video = next((stream for stream in streams if stream.get("codec_type") == "video"), None)
+    if video is None:
+        return None
+    width = _int_or_none(video.get("width"))
+    height = _int_or_none(video.get("height"))
+    if not width or not height:
+        return None
+    fmt = data.get("format") or {}
+    info = {"name": Path(path).name, "kind": "Movie", "start_timecode": None}
+    duration = fmt.get("duration")
+    if duration is not None:
+        try:
+            info["duration"] = seconds_to_ticks(float(duration))
+        except (TypeError, ValueError):
+            pass
+    file_size = _int_or_none(fmt.get("size"))
+    if file_size is not None:
+        info["file_size"] = file_size
+    container = _container(fmt.get("format_name"))
+    if container is not None:
+        info["container"] = container
+    video_info = {
+        "width": width,
+        "height": height,
+        "frame_rate": _frame_rate_pair(video.get("avg_frame_rate")) or _frame_rate_pair(video.get("r_frame_rate")),
+        "par": _aspect_pair(video.get("sample_aspect_ratio")),
+        "codec": _codec_name(video.get("codec_name")),
+        "pixel_format": _pixel_format(video.get("pix_fmt")),
+        "has_alpha": _has_alpha(video.get("pix_fmt")),
+    }
+    bitrate = _int_or_none(video.get("bit_rate"))
+    if bitrate is not None:
+        video_info["bitrate"] = bitrate
+    video_info["color"] = _color_block(video, height)
+    info["video"] = video_info
+    audio_streams = []
+    for stream in streams:
+        if stream.get("codec_type") != "audio":
+            continue
+        audio_streams.append({
+            "sample_rate": _int_or_none(stream.get("sample_rate")),
+            "channels": _int_or_none(stream.get("channels")),
+            "codec": _codec_name(stream.get("codec_name")),
+            "bits_per_sample": _int_or_none(stream.get("bits_per_raw_sample")) or None,
+        })
+    info["audio_streams"] = audio_streams
+    return info
+
+
 def make_media_item(item_id, name, path, kind, duration_ticks, container):
+    info = {"name": name, "kind": kind, "duration": duration_ticks, "container": container}
+    if kind != "Still":
+        info.update(probed_info(path) or {})
+        info["name"] = name
     return {
         "id": item_id,
         "name": name,
@@ -175,7 +373,7 @@ def make_media_item(item_id, name, path, kind, duration_ticks, container):
         "kind": {
             "Media": {
                 "media": {"File": {"path": str(path)}},
-                "info": {"name": name, "kind": kind, "duration": duration_ticks, "container": container},
+                "info": info,
                 "interpret": {"frame_rate": None, "par": None, "ignore_alpha": False, "invert_alpha": False},
                 "markers": [],
                 "offline": False,
@@ -215,6 +413,7 @@ def make_clip(clip_id, item_id, name, start_ticks, duration_ticks, source_in_tic
         "source_in": source_in_ticks,
         "speed": 1.0,
         "enabled": True,
+        "link": None,
         "effects": [],
     }
 
@@ -343,6 +542,7 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
     screen_names = set(options["screen"] or [])
     warnings = []
     missing_media = []
+    missing_facts = []
 
     counter = 1
     media_items = {}
@@ -368,6 +568,19 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
         if not path.is_file():
             missing_media.append(str(path))
             warnings.append(f"missing media: {path}")
+        elif not is_photo and "video" not in media_items[str(item_id)]["kind"]["Media"]["info"]:
+            missing_facts.append(str(path))
+
+    if missing_facts:
+        if not options.get("allow_minimal_media"):
+            raise ExportError(
+                f"no media facts for {len(missing_facts)} clip(s) (first: '{missing_facts[0]}'): "
+                "set FILMCRAFT_CLI or put filmcraft-cli on PATH, or pass --allow-minimal-media to export anyway"
+            )
+        warnings.append(
+            f"no stream facts for {len(missing_facts)} clip(s): filmcraft-cli probe did not answer "
+            "(set FILMCRAFT_CLI or put filmcraft-cli on PATH); the project would render black"
+        )
 
     sequence_id = counter
     counter += 1
@@ -386,8 +599,10 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
 
     for group in timeline:
         start_ticks = seconds_to_ticks(group["start_s"])
-        duration_ticks = seconds_to_ticks(group["length_s"])
+        # From the rounded end, not the rounded length: neighbours never overlap by a tick.
+        duration_ticks = seconds_to_ticks(group["start_s"] + group["length_s"]) - start_ticks
         first = group["slots"][0]
+        placed_video = []
         for entry in group["slots"]:
             slot = entry["slot"]
             if entry["kind"] == "photo":
@@ -409,9 +624,11 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
                     continue
                 source_in_ticks = seconds_to_ticks(slot["in_s"])
                 target = screen_track if is_screen_slot(slot, screen_names) else camera_track
-                target["items"].append(make_clip(counter, item_id, name, start_ticks, duration_ticks, source_in_ticks))
+                clip = make_clip(counter, item_id, name, start_ticks, duration_ticks, source_in_ticks)
+                target["items"].append(clip)
                 counter += 1
                 slots_placed += 1
+                placed_video.append((entry, clip))
                 flag = speed_flagged(slot)
                 if flag:
                     warnings.append(f"slot '{slot.get('id')}': {flag} exported at real time")
@@ -427,8 +644,15 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
             item_id = media_ids.get(name)
             if item_id is not None:
                 source_in_ticks = seconds_to_ticks(slot["in_s"])
-                audio_track["items"].append(make_clip(counter, item_id, name, start_ticks, duration_ticks, source_in_ticks))
+                audio_clip = make_clip(counter, item_id, name, start_ticks, duration_ticks, source_in_ticks)
                 counter += 1
+                audio_track["items"].append(audio_clip)
+                video_clip = next((clip for entry, clip in placed_video if entry is audio_member), None)
+                if video_clip is not None:
+                    link_id = counter
+                    counter += 1
+                    video_clip["link"] = link_id
+                    audio_clip["link"] = link_id
 
         for entry in group["slots"][1:]:
             if abs(slot_length(entry["slot"]) - group["length_s"]) > 1e-9:
@@ -451,7 +675,7 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
                 break
         if flag:
             markers.append(make_marker(counter, start_ticks, f"redo {key}", flag, ROSE))
-        else:
+        elif options.get("slot_markers"):
             markers.append(make_marker(counter, start_ticks, str(key), reason, GREEN))
         counter += 1
 
@@ -494,7 +718,7 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
     for chapter in chapters or []:
         markers.append(make_marker(
             counter, seconds_to_ticks(chapter["start_s"]),
-            chapter["title"], chapter["summary"], GREEN,
+            chapter["title"], chapter.get("summary") or "", GREEN,
         ))
         counter += 1
 
@@ -512,7 +736,7 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
     sequence_item = make_sequence_item(
         sequence_id, options["sequence"],
         sequence_settings(options["width"], options["height"], options["fps"]),
-        [graphics_track, camera_track, screen_track],
+        [camera_track, screen_track, graphics_track],
         [audio_track],
         markers,
     )
@@ -546,7 +770,7 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
 
     summary = {
         "sequence": options["sequence"],
-        "tracks": [GRAPHICS_TRACK, CAMERA_TRACK, SCREEN_TRACK, AUDIO_TRACK],
+        "tracks": [CAMERA_TRACK, SCREEN_TRACK, GRAPHICS_TRACK, AUDIO_TRACK],
         "slots_placed": slots_placed,
         "photos_placed": photos_placed,
         "overlays_placed": overlays_placed,
@@ -618,11 +842,21 @@ def build_parser():
     parser.add_argument("--graphics-dir", help="folder holding <entry id>.mov rendered overlays")
     parser.add_argument("--chapters", help="chapters.json; one Green section marker per chapter")
     parser.add_argument("--shorts-candidates", help="shorts_candidates.json; one Mango marker per top-3 candidate")
+    parser.add_argument(
+        "--slot-markers",
+        action="store_true",
+        help="add one Green marker per used slot with its reason (off by default)",
+    )
     parser.add_argument("--sequence", default=DEFAULT_SEQUENCE, help=f"sequence name (default {DEFAULT_SEQUENCE})")
     parser.add_argument("--width", type=int, default=DEFAULT_WIDTH, help=f"frame width (default {DEFAULT_WIDTH})")
     parser.add_argument("--height", type=int, default=DEFAULT_HEIGHT, help=f"frame height (default {DEFAULT_HEIGHT})")
     parser.add_argument("--fps", type=float, default=DEFAULT_FRAME_RATE, help=f"frame rate (default {DEFAULT_FRAME_RATE:g})")
     parser.add_argument("--screen", action="append", default=[], help="source file name to treat as screen (repeatable)")
+    parser.add_argument(
+        "--allow-minimal-media",
+        action="store_true",
+        help="export even when no media facts could be read (the project would render black)",
+    )
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
     return parser
 
@@ -639,6 +873,8 @@ def main(argv=None):
         "graphics_dir": args.graphics_dir,
         "chapters": args.chapters,
         "shorts_candidates": args.shorts_candidates,
+        "slot_markers": args.slot_markers,
+        "allow_minimal_media": args.allow_minimal_media,
     }
     try:
         summary = run(args.edit, args.out, options)

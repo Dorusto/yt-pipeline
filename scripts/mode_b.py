@@ -75,6 +75,8 @@ CAMERA_PREFIX = "camera "
 BACKENDS = ("whisper", "mock")
 SCREEN_DIR_CANDIDATES = ("ecran", "screen")
 CHECK_SAMPLES = 8
+FROZEN_FRAC = 0.8
+FROZEN_DIFF = 0.2
 FACE_FRAME_FRAC = 0.6
 SIMILARITY_THRESHOLD = 0.85
 SIMILARITY_MATCH_WINDOW_S = 2.0
@@ -505,6 +507,17 @@ def screen_camera_similarity(screen_frames, camera_frames):
     return sum(scores) / len(scores)
 
 
+def frozen_fraction(frames):
+    """Share of neighbouring sampled frames that are the same picture."""
+    if len(frames) < 2:
+        return 0.0
+    same = sum(
+        1 for (_, first), (_, second) in zip(frames, frames[1:])
+        if first.shape == second.shape and float(np.mean(cv2.absdiff(first, second))) < FROZEN_DIFF
+    )
+    return same / (len(frames) - 1)
+
+
 def screen_camera_check(session, get_detector):
     """Return a suspect record when the screen file looks like a camera recording, else None.
 
@@ -520,6 +533,10 @@ def screen_camera_check(session, get_detector):
     detector = get_detector()
     reasons = []
     detail = []
+    frozen = frozen_fraction(screen_frames)
+    if frozen >= FROZEN_FRAC:
+        reasons.append("frozen_screen")
+        detail.append(f"{frozen:.0%} of the sampled frames are identical: the capture likely froze")
     if detector is not None:
         hits = sum(1 for _, frame in screen_frames if detect_faces(detector, frame))
         if hits / len(screen_frames) >= FACE_FRAME_FRAC:
@@ -543,6 +560,12 @@ def screen_camera_check(session, get_detector):
         "reason": "+".join(reasons),
         "detail": "; ".join(detail),
     }
+
+
+def screen_warning(suspect):
+    if suspect["reason"] == "frozen_screen":
+        return f"screen file '{suspect['screen']}' looks FROZEN: {suspect['detail']}"
+    return f"screen file '{suspect['screen']}' looks like a CAMERA recording: {suspect['detail']}"
 
 
 def run_screen_checks(sessions, warnings, state=None):
@@ -572,7 +595,7 @@ def run_screen_checks(sessions, warnings, state=None):
         suspect = screen_camera_check(session, get_detector)
         if suspect is not None:
             warnings.append(
-                f"screen file '{suspect['screen']}' looks like a CAMERA recording: {suspect['detail']}"
+                screen_warning(suspect)
             )
             suspects.append(suspect)
     if state["error"] is not None:

@@ -93,6 +93,11 @@ class FakeRun:
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_bytes(b"")
             return subprocess.CompletedProcess(command, 0, "", "")
+        if command and command[0] == "ffmpeg":
+            out = Path(command[-1])
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(b"")
+            return subprocess.CompletedProcess(command, 0, "", "")
         if "import" in command:
             return subprocess.CompletedProcess(
                 command, 0, json.dumps({"errors": [], "items": self.import_items}), ""
@@ -100,6 +105,9 @@ class FakeRun:
         if "inspect" in command:
             return subprocess.CompletedProcess(command, 0, json.dumps(self.inspect), "")
         return subprocess.CompletedProcess(command, 0, "", "")
+
+    def plain_calls(self):
+        return [call for call in self.calls if call and call[0] == "ffmpeg"]
 
     def matte_calls(self):
         return [call for call in self.calls if "matte.py" in " ".join(str(part) for part in call)]
@@ -1214,3 +1222,47 @@ def test_smoke_keyframes_land_on_the_clip(tmp_path):
     assert scale[5]["time"] == pytest.approx(fp.media_time(placement, 4 * T), abs=frame)
     assert scale[0]["interp"] == "EaseOut"
     assert scale[5]["interp"] == "EaseIn"
+
+
+def test_no_matte_cuts_a_plain_picture_and_never_runs_matte(tmp_path, capsys, monkeypatch):
+    sequence = make_sequence(
+        [screen_item(11, 3, "2026-09-01 10-00-00.mp4", 2, 5)],
+        [camera_item(9, 1, "camera 2026-09-01 10-00-00.mp4", 0, 10, source_in_s=0)],
+    )
+    fake = FakeRun(import_items=[48])
+    rc, summary, captured = run_main(
+        tmp_path, capsys, sequence, ["camera 2026-09-01 10-00-00.mp4"],
+        extra=["--json", "--no-matte"], monkeypatch=monkeypatch, fake=fake,
+    )
+    assert rc == 0
+    assert fake.matte_calls() == []
+    calls = fake.plain_calls()
+    assert len(calls) == 1
+    argv = calls[0]
+    assert "-an" in argv
+    assert argv[argv.index("-ss") + 1] == "1.500" and argv[argv.index("-to") + 1] == "5.500"
+    assert summary["ranges"][0]["matted"] is True
+    assert fp.is_matte_export(argv[-1])
+
+
+def test_pieces_between_entry_and_exit_get_the_final_pose(tmp_path):
+    settings = {"width": 1920, "height": 1080, "fps": 25.0}
+    options = {"settings": settings, "scale": 45.0, "scale_small": 36.0}
+    span = {"start": 0, "end": 39 * T, "explainer": False}
+    placements = []
+    for index in range(4):
+        placements.append({
+            "span": span, "clip": 100 + index, "clip_start": index * 10 * T, "source_in": 0,
+            "timeline_start": index * 10 * T, "timeline_end": (index + 1) * 10 * T - (T if index == 3 else 0),
+        })
+    steps = fp.build_animate_steps([span], placements, options)
+    by_clip = {}
+    for step in steps:
+        if step["id"] == "effects.setParam":
+            by_clip.setdefault(step["params"]["clip"], []).append(step)
+    pose = fp.final_pose(settings, 45.0)
+    for clip in (101, 102):
+        assert [step["params"]["keyframe"] for step in by_clip[clip]] == [False, False]
+        assert by_clip[clip][0]["params"]["value"] == 45.0
+        assert by_clip[clip][1]["params"]["value"] == pose["position"]
+    assert any(step["params"]["keyframe"] for step in by_clip[100])

@@ -44,8 +44,20 @@ from common.errors import report_error
 TOOL = "scripts/rough_cut.py"
 SCHEMA_VERSION = "0.1"
 SENTENCE_ENDINGS = (".", "!", "?", "…")
-RUN_PRIORITY = {"retake": 0, "filler": 1, "pause": 2, "lead-in": 3, "tail": 4}
-CUT_KINDS = ("pause", "filler", "retake")
+RUN_PRIORITY = {"hallucination": 0, "retake": 0, "filler": 1, "pause": 2, "lead-in": 3, "tail": 4}
+CUT_KINDS = ("pause", "filler", "retake", "hallucination")
+LANGUAGE_SCRIPTS = {
+    "ro": "LATIN", "en": "LATIN", "fr": "LATIN", "de": "LATIN", "es": "LATIN",
+    "it": "LATIN", "pt": "LATIN",
+    "ru": "CYRILLIC", "uk": "CYRILLIC", "bg": "CYRILLIC", "sr": "CYRILLIC",
+    "el": "GREEK",
+    "he": "HEBREW",
+    "ar": "ARABIC", "fa": "ARABIC",
+    "zh": "CJK", "ja": "CJK",
+    "ko": "HANGUL",
+    "th": "THAI",
+    "hi": "DEVANAGARI",
+}
 AUDIO_SYNC_SAMPLE_RATE = 16000
 AUDIO_SYNC_MAX_S = 60.0
 AUDIO_SYNC_MAX_LAG_S = 5.0
@@ -53,7 +65,7 @@ AUDIO_SYNC_MIN_CONFIDENCE = 0.2
 
 DEFAULT_CONFIG = {
     "pause_gap_s": 0.6,
-    "handle_s": 0.12,
+    "handle_s": 0.3,
     "retake_window_s": 60.0,
     "retake_similarity": 0.75,
     "retake_min_words": 3,
@@ -62,6 +74,21 @@ DEFAULT_CONFIG = {
         "always": ["ă", "îî", "ăă", "ăăă", "ok"],
         "repeated": ["deci", "practic"],
     },
+    "language": "ro",
+    "hallucinations": [
+        "Să vă mulțumim pentru vizionare!",
+        "Mulțumit pentru vizionare",
+        "Mulțumim pentru vizionare",
+        "Vă mulțumim pentru vizionare",
+        "Thanks for watching!",
+        "Thank you for watching",
+        "Muzica",
+        "Music",
+        "Subtitrare",
+        "Subtitrări",
+    ],
+    "hallucination_no_speech_prob": 0.6,
+    "hallucination_avg_logprob": -1.0,
 }
 
 
@@ -102,9 +129,12 @@ def load_cut_config(path=None):
     if not isinstance(data, dict):
         raise RoughCutError(f"config '{path}': root must be a mapping")
     for key in ("pause_gap_s", "handle_s", "retake_window_s", "retake_similarity",
-                "retake_min_words", "repeat_window_s"):
+                "retake_min_words", "repeat_window_s", "language",
+                "hallucination_no_speech_prob", "hallucination_avg_logprob"):
         if key in data:
             config[key] = data[key]
+    if "hallucinations" in data:
+        config["hallucinations"] = list(data["hallucinations"])
     if "fillers" in data:
         fillers = data["fillers"]
         if not isinstance(fillers, dict):
@@ -158,8 +188,8 @@ def review_for_run(review_rows, run_id, run):
     return None
 
 
-def load_words(path):
-    """Load ``segments[].words[]`` in time order, skipping empty word strings."""
+def load_segments(path):
+    """Load the Whisper segments in file order with their words and speech metadata."""
     try:
         data = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -168,8 +198,9 @@ def load_words(path):
         raise RoughCutError(f"cannot read words '{path}': not valid JSON ({exc})")
     except OSError as exc:
         raise RoughCutError(f"cannot read words '{path}': {exc}")
-    words = []
-    for segment in data.get("segments") or []:
+    segments = []
+    for index, segment in enumerate(data.get("segments") or []):
+        words = []
         for word in segment.get("words") or []:
             text = str(word.get("word", "")).strip()
             if not text:
@@ -179,8 +210,50 @@ def load_words(path):
             if not is_number(start) or not is_number(end):
                 raise RoughCutError(f"words '{path}': a word entry has no numeric start/end")
             words.append({"text": text, "start": float(start), "end": float(end)})
+        text = segment.get("text")
+        segments.append({
+            "index": index,
+            "text": text if isinstance(text, str) else "",
+            "no_speech_prob": float(segment["no_speech_prob"]) if is_number(segment.get("no_speech_prob")) else None,
+            "avg_logprob": float(segment["avg_logprob"]) if is_number(segment.get("avg_logprob")) else None,
+            "words": words,
+        })
+    return segments
+
+
+def segment_words(segments):
+    """Flatten the segments' words into one list sorted by ``(start, end)``."""
+    words = []
+    for segment in segments:
+        words.extend(segment["words"])
     words.sort(key=lambda word: (word["start"], word["end"]))
     return words
+
+
+def load_words(path):
+    """Load ``segments[].words[]`` in time order, skipping empty word strings."""
+    return segment_words(load_segments(path))
+
+
+def drop_invented_tail(words, pause_gap_s):
+    """Drop the closing group of words Whisper invents over the end silence.
+
+    Over a long silence at the end of a take Whisper writes a stock phrase whose
+    words pile up at the file end with no length. The group after the last
+    pause is invented when at least half of its words have no length. Returns
+    ``(words, dropped_count)``.
+    """
+    start = 0
+    for index in range(1, len(words)):
+        if words[index]["start"] - words[index - 1]["end"] > pause_gap_s:
+            start = index
+    group = words[start:]
+    if not group or start == 0:
+        return words, 0
+    empty = sum(1 for word in group if word["end"] - word["start"] <= 0.001)
+    if empty * 2 < len(group):
+        return words, 0
+    return words[:start], len(group)
 
 
 def normalize_token(text):
@@ -191,6 +264,24 @@ def normalize_token(text):
     while stripped and unicodedata.category(stripped[-1]).startswith("P"):
         stripped = stripped[:-1]
     return stripped.lower()
+
+
+def normalise_text(text):
+    """Lower-case, drop diacritics and punctuation and collapse the spaces."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    without_marks = "".join(char for char in decomposed if not unicodedata.combining(char))
+    without_punctuation = "".join(
+        char for char in without_marks if not unicodedata.category(char).startswith("P")
+    )
+    return " ".join(without_punctuation.lower().split())
+
+
+def number_or_none(value):
+    """ffprobe writes its numbers as strings in JSON."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def probe_media(path):
@@ -212,8 +303,8 @@ def probe_media(path):
     fmt = data.get("format") or {}
     duration = fmt.get("duration")
     start_time = fmt.get("start_time")
-    duration_s = float(duration) if is_number(duration) else None
-    start_time_s = float(start_time) if is_number(start_time) else 0.0
+    duration_s = number_or_none(duration)
+    start_time_s = number_or_none(start_time) or 0.0
     return duration_s, start_time_s
 
 
@@ -350,6 +441,10 @@ def split_sentences(words, pause_gap_s):
     return sentences
 
 
+# A filler word after one of these is part of the sentence: "nu e ok" keeps its "ok".
+FILLER_MEANT_AFTER = {"e", "este", "nu", "foarte", "destul", "suficient", "mai"}
+
+
 def filler_tokens(config):
     always = {normalize_token(token) for token in config["fillers"]["always"]}
     repeated = {normalize_token(token) for token in config["fillers"]["repeated"]}
@@ -379,7 +474,7 @@ def pause_removals(words, config, duration, warnings, camera):
         tail_start = words[-1]["end"] + handle
         if duration is not None and duration > tail_start:
             removals.append({"start": tail_start, "end": duration, "kind": "tail", "detail": None})
-        elif duration is None or duration < tail_start:
+        elif duration is None:
             warnings.append(f"no usable duration for '{Path(camera).name}': tail silence not cut")
     return removals
 
@@ -388,10 +483,12 @@ def filler_removals(words, config):
     """Return the spans of standalone and repeated filler words to remove."""
     always, repeated = filler_tokens(config)
     removals = []
+    previous = None
     for word in words:
         token = normalize_token(word["text"])
-        if token in always:
+        if token in always and previous not in FILLER_MEANT_AFTER:
             removals.append({"start": word["start"], "end": word["end"], "kind": "filler", "detail": token})
+        previous = token
     occurrences = {}
     for index, word in enumerate(words):
         token = normalize_token(word["text"])
@@ -416,6 +513,48 @@ def filler_removals(words, config):
                  "kind": "filler", "detail": token}
                 for member in cluster
             )
+    return removals
+
+
+def has_other_script(word, script):
+    """True when the word has a letter whose Unicode name is not in ``script``."""
+    for char in word:
+        if not unicodedata.category(char).startswith("L"):
+            continue
+        if not unicodedata.name(char, "").startswith(script):
+            return True
+    return False
+
+
+def hallucination_removals(segments, config, warnings, camera):
+    """Return the spans of Whisper segments that are not speech."""
+    phrases = {normalise_text(phrase) for phrase in config.get("hallucinations", [])}
+    script = LANGUAGE_SCRIPTS.get(str(config.get("language", "ro")).lower())
+    no_speech_prob = config.get("hallucination_no_speech_prob", 0.6)
+    avg_logprob = config.get("hallucination_avg_logprob", -1.0)
+    removals = []
+    for segment in segments:
+        words = segment["words"]
+        if not words:
+            continue
+        text = segment["text"] or " ".join(word["text"] for word in words)
+        normalised = normalise_text(text)
+        if normalised in phrases:
+            detail = normalised
+        elif script is not None and any(has_other_script(word["text"], script) for word in words):
+            detail = "other script"
+        elif (is_number(segment["no_speech_prob"]) and is_number(segment["avg_logprob"])
+              and segment["no_speech_prob"] >= no_speech_prob
+              and segment["avg_logprob"] <= avg_logprob):
+            detail = "no speech"
+        else:
+            continue
+        removals.append({
+            "start": words[0]["start"],
+            "end": words[-1]["end"],
+            "kind": "hallucination",
+            "detail": detail,
+        })
     return removals
 
 
@@ -480,6 +619,9 @@ def run_kind(run):
 
 def run_reason(run, kept_take_ids):
     kind = run_kind(run)
+    if kind == "hallucination":
+        span = next(span for span in run["spans"] if span["kind"] == "hallucination")
+        return f"hallucination '{span['detail']}'"
     if kind == "retake":
         span = next(span for span in run["spans"] if span["kind"] == "retake")
         take_id = kept_take_ids.get(span["detail"])
@@ -520,7 +662,11 @@ def process_session(session, config, warnings, state, camera_duration, review_ro
     """Cut one session and return its slots, decisions and counts."""
     camera = session["camera"]
     screen = session.get("screen")
-    words = load_words(session["words"])
+    segments = load_segments(session["words"])
+    words = segment_words(segments)
+    words, invented = drop_invented_tail(words, config["pause_gap_s"])
+    if invented:
+        warnings.append(f"dropped {invented} invented word(s) at the end of '{Path(camera).name}'")
     if not Path(camera).expanduser().is_file():
         warnings.append(f"missing media: {camera}")
     if screen and not Path(screen).expanduser().is_file():
@@ -532,6 +678,12 @@ def process_session(session, config, warnings, state, camera_duration, review_ro
     spans.extend(filler_removals(words, config))
     retake_spans, retake_map = retake_removals(words, sentences, config)
     spans.extend(retake_spans)
+    hallucination_spans = hallucination_removals(segments, config, warnings, camera)
+    spans.extend(hallucination_spans)
+    if hallucination_spans:
+        warnings.append(
+            f"dropped {len(hallucination_spans)} hallucination segment(s) in '{Path(camera).name}'"
+        )
     merged = merge_spans(spans)
 
     review_rows = review_rows or []

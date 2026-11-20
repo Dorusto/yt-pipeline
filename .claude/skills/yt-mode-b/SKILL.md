@@ -28,15 +28,16 @@ yt rough_cut sessions.yaml --out edit.json \
 - `--config` overrides the cut rules; without it the built-in defaults apply (the committed `scripts/rough_cut_config_example.yaml` ships them).
 - `--review FILE` reads the phone cut review `cut_review.yaml` (written by `serve.py` from the Cuts tab). A row with `action: keep` whose `id` matches a cut run and whose `window_in_s`/`window_out_s` overlaps that run keeps the material in: the run is not removed, the kept windows merge across it, the absorbing window's `reason` becomes `kept by review`, and the run's `decisions[]` entry becomes `status: used` / `reason: kept by review` with the absorbing window's slot id. A row with `action: cut` changes nothing (the run is cut as usual). A row whose window does not overlap any run is warned and ignored. Run ids (`c001`, `c002`, …) are assigned before the review is applied, so a keep never shifts the ids of later cuts.
 - `--llm` (off by default) runs one `director` pass over the kept transcript and writes extra-cut proposals to `<out-dir>/rough_cut_proposals.json` for human approval. The proposals are listed in the `--json` summary and are **never** applied to `edit.json`.
-- `--json` reports `outputs` (`edit`, `proposals`), `sessions`, `windows`, `slots`, `words_read`, `words_kept`, `cuts` (`pause`/`filler`/`retake`), `review` (`keep`/`cut`/`ignored`), `warnings`, `wall_time_s`, `llm_cost_usd`.
+- `--json` reports `outputs` (`edit`, `proposals`), `sessions`, `windows`, `slots`, `words_read`, `words_kept`, `cuts` (`pause`/`filler`/`retake`/`hallucination`), `review` (`keep`/`cut`/`ignored`), `warnings`, `wall_time_s`, `llm_cost_usd`.
 - Exit codes: `0` success, `2` user error (missing/invalid manifest, missing words JSON, bad config, LLM budget reached). Errors print `[error] <message>` on stderr and write nothing.
 
 ### Cut rules
 
-- **Pause cuts**: a gap between words longer than `pause_gap_s` is cut, keeping `handle_s` on each side so words are not clipped. The silence before the first word and after the last word is cut too (the tail needs the media duration; a missing duration is a warning).
+- **Pause cuts**: a gap between words longer than `pause_gap_s` is cut, keeping `handle_s` (0.3 s by default) on each side so words are not clipped. The silence before the first word and after the last word is cut too (the tail needs the media duration; a missing duration is a warning).
 - **Filler cuts**: a token in `fillers.always` is dropped whenever it stands alone; a token in `fillers.repeated` is dropped only when it repeats within `repeat_window_s` (a stutter). Isolated occurrences are kept.
 - **Retake cuts**: a sentence restarted by a later sentence within `retake_window_s` (normalised-word prefix similarity `>= retake_similarity`, at least `retake_min_words`) is cut, so the last take survives. Chains work naturally.
-- Every kept window carries a reason (`start: session`, `cut: pause 1.2 s`, `cut: filler 'deci'`, `cut: retake of w007`); every merged cut run gets a `decisions[]` entry with its reason.
+- **Hallucination cuts**: a Whisper segment that is not speech is dropped — its whole normalised text matches the `hallucinations` list, it has a word in a script other than the session `language`, or `no_speech_prob`/`avg_logprob` cross the `hallucination_no_speech_prob`/`hallucination_avg_logprob` thresholds. The kept window's reason is `cut: hallucination 'muzica'` and the summary counts them in `cuts.hallucination`.
+- Every kept window carries a reason (`start: session`, `cut: pause 1.2 s`, `cut: filler 'deci'`, `cut: retake of w007`, `cut: hallucination 'muzica'`); every merged cut run gets a `decisions[]` entry with its reason.
 
 ### Camera → screen sync
 
@@ -44,7 +45,7 @@ When a session has a screen file and the manifest carries no `sync_offset_s`, `r
 
 ### Paired slots
 
-When a session has a screen file, each kept window becomes a pair of slots sharing one `id`: first the screen slot (camera window shifted by `sync_offset_s`), then the camera slot. `export_filmcraft.py` places the pair at one shared timeline start, with one audio clip per pair and one marker per pair.
+When a session has a screen file, each kept window becomes a pair of slots sharing one `id`: first the screen slot (camera window shifted by `sync_offset_s`), then the camera slot. `export_filmcraft.py` places the pair at one shared timeline start, with one audio clip per pair and, with `--slot-markers`, one marker per pair. The camera angle is the second slot of a pair (or a slot whose clip carries the `camera ` prefix), so a phone session with no screen is a camera session too.
 
 ## FilmCraft export
 
@@ -53,7 +54,28 @@ yt export_filmcraft edit.json --out project.fcproj \
   --screen "2026-10-17 22-25-44.mp4" --json
 ```
 
-`--screen` names the screen source file (the OBS file without the `camera ` prefix does not contain the `screen` token, so pass it explicitly). The export reports `slots_placed` and `markers.green`; a pair contributes two slots and one marker. `--chapters chapters.json` adds one Green section marker per chapter (see below).
+`--screen` names the screen source file (the OBS file without the `camera ` prefix does not contain the `screen` token, so pass it explicitly). The export reports `slots_placed` and `markers.green`; a pair contributes two slots and, with `--slot-markers`, one marker. `--chapters chapters.json` adds one Green section marker per chapter (see below).
+
+## The review pause
+
+The flow stops after the FilmCraft export. The owner opens the project, picks between takes, cuts, moves and saves. Until the owner says the cut is final, do nothing that depends on it: no picture-in-picture, loudness pass, graphics, chapters, subtitles or publish kit. What does not depend on the cut (the thumbnail, title ideas) may be made during the pause. Takes: the selection keeps one variant per passage. If the owner says a passage is not right, look for another take of it in the other sessions and import that take on a separate, disabled track under the picture so the owner can swap it in; if there is none, go on with the one that exists. Do not lay two takes of one passage one after the other. Afterwards `finish_pip.py`, `loudness.py` and `graphics.py` read the saved project, not the selection, and `export_filmcraft.py` is never run over it again: that would erase the owner's cuts.
+
+## Screen back under an edited cut (`place_screen.py`)
+
+The owner may delete everything on `Screen 1` and edit only `Camera 1`. `place_screen.py` then puts the screen capture back under every camera clip that is left.
+
+```bash
+yt place_screen project.fcproj --out project_screen.fcproj --dry-run
+yt place_screen project.fcproj --out project_screen.fcproj \
+  --skip "camera 2026-11-01 20-39-13" --json
+```
+
+- It reads the saved project and `sessions.yaml` (next to the project, or `--sessions`), and writes a new project. `--out` must not be the input; `Screen 1` must be empty, otherwise it stops.
+- Each screen clip has the camera clip's start and length, and reads the screen file at the camera position plus the session's `sync_offset_s`; a clip that starts before the screen file is trimmed.
+- `--skip CAMERA_STEM` (repeatable) keeps a session camera-only, for talking-head passages. A clip with a speed change is warned, not retimed.
+- `--json` reports `screen_clips`, `camera_only_clips`, `warnings`, `output`, `wall_time_s`, `llm_cost_usd`. Exit codes: `0` success, `2` input error (nothing is written).
+
+`export_filmcraft.py` reads the media facts with `filmcraft-cli probe` when it is installed (or `filmcraft-cli` on PATH), else with ffprobe; when neither can read a clip the export stops with exit 2 and writes nothing (one line naming `FILMCRAFT_CLI`), and `--allow-minimal-media` keeps the old behaviour (one warning, the project would render black).
 
 ## Chapters (`chapters.py`)
 

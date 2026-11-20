@@ -399,6 +399,8 @@ def map_words(groups, words_map, single_file, strict=False):
                         "word": word["word"],
                         "start": round(word["start"] + shift, 3),
                         "end": round(word["end"] + shift, 3),
+                        "source": words_file.name,
+                        "source_s": word["start"],
                     })
                     group["kept_words"] += 1
             if not matched:

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Mode B rough cut: Whisper segments that are not speech are dropped as hallucinations — a stock phrase from the `hallucinations` list, a word in a script other than the session `language`, or a segment over the `hallucination_no_speech_prob` / `hallucination_avg_logprob` thresholds; each drop is a cut with reason `hallucination '...'` and a count in the summary.
+- Mode B: `edit_select.py` writes `chapters.json` for the new cut when a selection span carries `chapter: "<title>"` — the first span with a new title starts a chapter, each start is the kept length before it on the new timeline, and `--chapters-out` overrides the path next to `--out`.
+
+### Changed
+
+- FilmCraft export: `chapters.json` accepts hand-written files — `generated_at` and each chapter's `summary` are optional, so `start_s` + `title` per chapter is enough; a chapter without a summary gets an empty marker comment.
+- FilmCraft export: slot markers are off by default (`--slot-markers` adds them); Rose redo markers and chapter markers stay on.
+
+### Fixed
+
+- FilmCraft export: each video item and its matching audio item share a `link`, so moving one moves the other; screen slots stay unlinked from the camera audio.
+- FilmCraft export: the media facts come from `filmcraft-cli probe` when it is installed, else from ffprobe; when neither can read a clip the export stops with exit 2 and writes nothing (one line naming `FILMCRAFT_CLI`) instead of writing a project that would render black; `--allow-minimal-media` keeps the old behaviour.
+- Mode B: a phone session (`IMG_...` clips, no screen) is a camera session in `edit_select.py`; the camera angle is recognised by the session pairing, not only by the `camera ` prefix.
+- Mode B: the pause handle is 0.3 s by default (word ends are not clipped) and `edit_select.py` pads every word-based span by `--span-pad-in-s`/`--span-pad-out-s` (0.25/0.45 s), never past the neighbouring word and never outside the clip.
+
 ## [0.3.0] - 2026-10-26
 
 ### Added
