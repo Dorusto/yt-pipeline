@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- FilmCraft export: slot markers are off by default (`--slot-markers` adds them); Rose redo markers and chapter markers stay on.
+
 ### Fixed
 
 - FilmCraft export: each video item and its matching audio item share a `link`, so moving one moves the other; screen slots stay unlinked from the camera audio.

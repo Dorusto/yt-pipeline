@@ -4,6 +4,24 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-19] FilmCraft slot markers are off by default (V040N lot n4)
+
+**Context:** In the phone vlog run the export added one Green marker per used
+slot plus one per chapter. After the owner trimmed the cut, the slot markers
+pointed at nothing — 175 markers on a 15-minute cut.
+
+**Decision:** `--slot-markers` adds the Green slot markers, off by default;
+Rose redo markers and chapter markers stay on. The ripple-sequence-markers
+option is not in the `.fcproj` format — it is an application preference — so it
+is not set.
+
+**Consequence:** Files touched — `scripts/export_filmcraft.py`,
+`tests/test_export_filmcraft.py`, `docs/guides/tools.md`, `docs/RULES.md`,
+`.claude/skills/yt-filmcraft/SKILL.md`, `.claude/skills/yt-mode-b/SKILL.md`,
+`CHANGELOG.md`; `mode_b.py` unchanged; no schema change.
+
+---
+
 ## [2026-11-19] The FilmCraft export links each picture to its sound (V040N lot n3)
 
 **Context:** In the phone vlog run every camera slot had a video item on

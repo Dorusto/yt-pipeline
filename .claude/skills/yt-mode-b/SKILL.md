@@ -44,7 +44,7 @@ When a session has a screen file and the manifest carries no `sync_offset_s`, `r
 
 ### Paired slots
 
-When a session has a screen file, each kept window becomes a pair of slots sharing one `id`: first the screen slot (camera window shifted by `sync_offset_s`), then the camera slot. `export_filmcraft.py` places the pair at one shared timeline start, with one audio clip per pair and one marker per pair. The camera angle is the second slot of a pair (or a slot whose clip carries the `camera ` prefix), so a phone session with no screen is a camera session too.
+When a session has a screen file, each kept window becomes a pair of slots sharing one `id`: first the screen slot (camera window shifted by `sync_offset_s`), then the camera slot. `export_filmcraft.py` places the pair at one shared timeline start, with one audio clip per pair and, with `--slot-markers`, one marker per pair. The camera angle is the second slot of a pair (or a slot whose clip carries the `camera ` prefix), so a phone session with no screen is a camera session too.
 
 ## FilmCraft export
 
@@ -53,7 +53,7 @@ yt export_filmcraft edit.json --out project.fcproj \
   --screen "2026-10-17 22-25-44.mp4" --json
 ```
 
-`--screen` names the screen source file (the OBS file without the `camera ` prefix does not contain the `screen` token, so pass it explicitly). The export reports `slots_placed` and `markers.green`; a pair contributes two slots and one marker. `--chapters chapters.json` adds one Green section marker per chapter (see below).
+`--screen` names the screen source file (the OBS file without the `camera ` prefix does not contain the `screen` token, so pass it explicitly). The export reports `slots_placed` and `markers.green`; a pair contributes two slots and, with `--slot-markers`, one marker. `--chapters chapters.json` adds one Green section marker per chapter (see below).
 
 ## The review pause
 

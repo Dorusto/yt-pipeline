@@ -5,20 +5,22 @@
 Usage:
     python3 scripts/export_filmcraft.py edit.json --out project.fcproj
         [--graphics-plan FILE] [--graphics-dir DIR] [--chapters FILE]
-        [--shorts-candidates FILE] [--sequence NAME] [--width W] [--height H]
-        [--fps N] [--screen FILE ...] [--allow-minimal-media] [--json]
+        [--shorts-candidates FILE] [--slot-markers] [--sequence NAME]
+        [--width W] [--height H] [--fps N] [--screen FILE ...]
+        [--allow-minimal-media] [--json]
 
 The tool writes the project JSON directly (route ``json``), using the exact
 envelope, item, track and clip shapes a real FilmCraft save produces. Camera
 and screen video sit on their own tracks, each video slot's own audio on
 ``Audio 1``, photo slots as still clips on ``Camera 1`` and approved graphics
-overlays on ``Graphics 1`` above the picture. One marker per used slot carries
-its reason (Green), replaced by a Rose marker when the slot is flagged for a
-human check, plus one Mango marker per placed overlay. ``--chapters`` adds one
-Green section marker per chapter of a ``chapters.json``; ``--shorts-candidates``
-adds one Mango marker per top-3 candidate of a ``shorts_candidates.json``. Media
-is referenced by path, never embedded; a missing file is a warning, not an
-error. No model is called, so ``llm_cost_usd`` is always 0.0.
+overlays on ``Graphics 1`` above the picture. ``--slot-markers`` adds one Green
+marker per used slot carrying its reason (off by default); a slot flagged for a
+human check gets a Rose marker instead, plus one Mango marker per placed
+overlay. ``--chapters`` adds one Green section marker per chapter of a
+``chapters.json``; ``--shorts-candidates`` adds one Mango marker per top-3
+candidate of a ``shorts_candidates.json``. Media is referenced by path, never
+embedded; a missing file is a warning, not an error. No model is called, so
+``llm_cost_usd`` is always 0.0.
 """
 
 import argparse
@@ -673,7 +675,7 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
                 break
         if flag:
             markers.append(make_marker(counter, start_ticks, f"redo {key}", flag, ROSE))
-        else:
+        elif options.get("slot_markers"):
             markers.append(make_marker(counter, start_ticks, str(key), reason, GREEN))
         counter += 1
 
@@ -840,6 +842,11 @@ def build_parser():
     parser.add_argument("--graphics-dir", help="folder holding <entry id>.mov rendered overlays")
     parser.add_argument("--chapters", help="chapters.json; one Green section marker per chapter")
     parser.add_argument("--shorts-candidates", help="shorts_candidates.json; one Mango marker per top-3 candidate")
+    parser.add_argument(
+        "--slot-markers",
+        action="store_true",
+        help="add one Green marker per used slot with its reason (off by default)",
+    )
     parser.add_argument("--sequence", default=DEFAULT_SEQUENCE, help=f"sequence name (default {DEFAULT_SEQUENCE})")
     parser.add_argument("--width", type=int, default=DEFAULT_WIDTH, help=f"frame width (default {DEFAULT_WIDTH})")
     parser.add_argument("--height", type=int, default=DEFAULT_HEIGHT, help=f"frame height (default {DEFAULT_HEIGHT})")
@@ -866,6 +873,7 @@ def main(argv=None):
         "graphics_dir": args.graphics_dir,
         "chapters": args.chapters,
         "shorts_candidates": args.shorts_candidates,
+        "slot_markers": args.slot_markers,
         "allow_minimal_media": args.allow_minimal_media,
     }
     try:

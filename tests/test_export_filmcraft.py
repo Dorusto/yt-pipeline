@@ -78,7 +78,9 @@ def markers_of(project):
 
 def test_export_summary(tmp_path, capsys):
     overlays = make_overlay_dir(tmp_path)
-    rc, out, summary, err = run_export(tmp_path, capsys, extra=["--graphics-dir", str(overlays)])
+    rc, out, summary, err = run_export(
+        tmp_path, capsys, extra=["--graphics-dir", str(overlays), "--slot-markers"]
+    )
     assert rc == 0
     assert summary["route"] == "json"
     assert summary["sequence"] == "Main"
@@ -117,7 +119,7 @@ def test_export_envelope_and_layout(tmp_path, capsys):
 
 
 def test_markers_carry_reasons(tmp_path, capsys):
-    rc, out, summary, err = run_export(tmp_path, capsys)
+    rc, out, summary, err = run_export(tmp_path, capsys, extra=["--slot-markers"])
     assert rc == 0
     markers = markers_of(json.loads(out.read_text(encoding="utf-8")))
     green = [marker for marker in markers if marker["color"] == "Green"]
@@ -127,6 +129,22 @@ def test_markers_carry_reasons(tmp_path, capsys):
     assert green[1]["start"] == 2 * TICKS
     assert green[2]["start"] == 5 * TICKS
     assert all(marker["kind"] == "Comment" and marker["duration"] == 0 for marker in markers)
+
+
+def test_slot_markers_are_off_by_default(tmp_path, capsys):
+    rc, out, summary, err = run_export(tmp_path, capsys)
+    assert rc == 0
+    assert summary["markers"] == {"green": 0, "rose": 0, "mango": 0}
+    assert markers_of(json.loads(out.read_text(encoding="utf-8"))) == []
+
+
+def test_slot_markers_flag_adds_the_green_markers(tmp_path, capsys):
+    rc, out, summary, err = run_export(tmp_path, capsys, extra=["--slot-markers"])
+    assert rc == 0
+    assert summary["markers"] == {"green": 3, "rose": 0, "mango": 0}
+    markers = markers_of(json.loads(out.read_text(encoding="utf-8")))
+    green = [marker for marker in markers if marker["color"] == "Green"]
+    assert [marker["name"] for marker in green] == ["0071/s2", "0072/p1", "0073/s1"]
 
 
 def test_photo_item_is_still(tmp_path, capsys):
@@ -172,7 +190,7 @@ def test_speed_ramp_warns_and_marks_rose(tmp_path, capsys):
     path.write_text(json.dumps(edit), encoding="utf-8")
     rc, out, summary, err = run_export(tmp_path, capsys, edit=path)
     assert rc == 0
-    assert summary["markers"] == {"green": 2, "rose": 1, "mango": 0}
+    assert summary["markers"] == {"green": 0, "rose": 1, "mango": 0}
     assert any("speed 1.2" in warning for warning in summary["warnings"])
     rose = [marker for marker in markers_of(json.loads(out.read_text(encoding="utf-8"))) if marker["color"] == "Rose"]
     assert rose[0]["name"] == "redo 0071/s2"
@@ -245,7 +263,7 @@ def test_sequence_settings_flags(tmp_path, capsys):
 
 def test_pair_slots_share_one_start(tmp_path, capsys):
     out = tmp_path / "pair.fcproj"
-    rc = ef.main([str(PAIR), "--out", str(out), "--screen", "2026-10-17 22-25-44.mp4", "--json"])
+    rc = ef.main([str(PAIR), "--out", str(out), "--screen", "2026-10-17 22-25-44.mp4", "--slot-markers", "--json"])
     assert rc == 0
     project = json.loads(out.read_text(encoding="utf-8"))
     tracks = tracks_of(project)
@@ -373,6 +391,17 @@ def test_chapters_place_section_markers(tmp_path, capsys):
     assert sections[1]["comment"] == "Demo."
 
 
+def test_chapter_markers_stay_on_by_default(tmp_path, capsys):
+    chapters = write_chapters(tmp_path, [
+        {"start_s": 0.0, "title": "Intro", "summary": "Start."},
+        {"start_s": 2.5, "title": "Demo", "summary": "Demo."},
+    ])
+    rc, out, summary, err = run_export(tmp_path, capsys, extra=["--chapters", str(chapters)])
+    assert rc == 0
+    assert summary["markers"]["sections"] == 2
+    assert summary["markers"]["green"] == 2
+
+
 def test_without_chapters_no_sections_key(tmp_path, capsys):
     rc, out, summary, err = run_export(tmp_path, capsys)
     assert rc == 0
@@ -481,7 +510,9 @@ def test_out_refuses_a_directory(tmp_path, capsys):
 @needs_filmcraft
 def test_headless_open(tmp_path, capsys, monkeypatch):
     overlays = make_overlay_dir(tmp_path)
-    rc, out, summary, err = run_export(tmp_path, capsys, extra=["--graphics-dir", str(overlays)])
+    rc, out, summary, err = run_export(
+        tmp_path, capsys, extra=["--graphics-dir", str(overlays), "--slot-markers"]
+    )
     assert rc == 0
     project = subprocess.run(
         [cli_path(), "inspect", "project", "--project", str(out)],
