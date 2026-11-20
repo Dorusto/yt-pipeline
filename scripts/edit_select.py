@@ -7,6 +7,10 @@ spoken, or by seconds, and the output keeps only the rough cut's windows inside 
 spans, in the order of the list, with the screen and camera pairs intact. No model
 call: the choice is made by whoever writes the selection file.
 
+A word-based span (from/to) is padded by --span-pad-in-s before the first word and
+--span-pad-out-s after the last word, never past the neighbouring word and never
+outside the clip; an in_s/out_s span and a raw span keep their exact times.
+
 The kept length is compared with edit.target_minutes (min, max, hard_max) from
 the config or --target-min / --target-max / --target-hard-max, and reported as
 under, within, over or over_hard. It is advisory.
@@ -53,6 +57,8 @@ from common.sessions import is_camera_slot  # noqa: E402
 from common.summary import summary_fields  # noqa: E402
 
 DEFAULT_MIN_PIECE_S = 0.3
+DEFAULT_SPAN_PAD_IN_S = 0.25
+DEFAULT_SPAN_PAD_OUT_S = 0.45
 SEARCH_BACK_S = 5.0
 TOOL = "scripts/edit_select.py"
 
@@ -76,6 +82,18 @@ def parse_args(argv):
         type=float,
         default=DEFAULT_MIN_PIECE_S,
         help=f"drop kept pieces shorter than this (default {DEFAULT_MIN_PIECE_S})",
+    )
+    parser.add_argument(
+        "--span-pad-in-s",
+        type=float,
+        default=DEFAULT_SPAN_PAD_IN_S,
+        help=f"seconds kept before a word-based span's first word (default {DEFAULT_SPAN_PAD_IN_S})",
+    )
+    parser.add_argument(
+        "--span-pad-out-s",
+        type=float,
+        default=DEFAULT_SPAN_PAD_OUT_S,
+        help=f"seconds kept after a word-based span's last word (default {DEFAULT_SPAN_PAD_OUT_S})",
     )
     parser.add_argument("--target-min", type=float, help="shortest wanted clip in minutes (default: edit.target_minutes.min in the config)")
     parser.add_argument("--target-max", type=float, help="longest wanted clip in minutes (default: edit.target_minutes.max)")
@@ -146,7 +164,18 @@ def find_phrase(words, tokens, after_s):
     return None
 
 
-def resolve_span(span, position, words_dir, cache):
+def source_duration(document, session):
+    """Return the session camera source's duration in seconds, or None."""
+    for source in (document or {}).get("sources") or []:
+        if Path(str(source.get("file", ""))).stem == session:
+            value = source.get("duration_s")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return float(value)
+            return None
+    return None
+
+
+def resolve_span(span, position, words_dir, cache, document, span_pad_in_s, span_pad_out_s):
     """Return (session, in_s, out_s) for one span of the selection."""
     label = f"span {position}"
     session = span.get("session")
@@ -166,6 +195,17 @@ def resolve_span(span, position, words_dir, cache):
         if closing is None:
             raise SelectError(f"{label}: closing words not found: {span['to']!r}")
         in_s, out_s = words[opening[0]]["start"], words[closing[1]]["end"]
+        if not span.get("raw"):
+            in_s = in_s - span_pad_in_s
+            if opening[0] > 0:
+                in_s = max(in_s, words[opening[0] - 1]["end"] + 0.05)
+            in_s = max(0.0, in_s)
+            out_s = out_s + span_pad_out_s
+            if closing[1] + 1 < len(words):
+                out_s = min(out_s, words[closing[1] + 1]["start"] - 0.05)
+            duration = source_duration(document, session)
+            if duration is not None:
+                out_s = min(out_s, duration)
     if out_s <= in_s:
         raise SelectError(f"{label}: ends before it starts ({in_s:.2f} to {out_s:.2f})")
     return session, in_s, out_s
@@ -202,13 +242,13 @@ def clipped_slot(slot, slot_id, in_s, out_s, reason):
     return piece
 
 
-def select(document, spans, words_dir, min_piece_s):
+def select(document, spans, words_dir, min_piece_s, span_pad_in_s, span_pad_out_s):
     """Return (video, decisions, rows) for the spans, in the order of the list."""
     windows = pair_windows(document)
     cache = {}
     video, decisions, rows = [], [], []
     for position, span in enumerate(spans, 1):
-        session, in_s, out_s = resolve_span(span, position, words_dir, cache)
+        session, in_s, out_s = resolve_span(span, position, words_dir, cache, document, span_pad_in_s, span_pad_out_s)
         if session not in windows:
             raise SelectError(f"span {position}: session {session!r} is not in the edit")
         label = span.get("label") or f"span {position}"
@@ -272,7 +312,7 @@ def run(args):
     spans = selection.get("spans")
     if not spans:
         raise SelectError(f"no spans in {args.selection}")
-    video, decisions, rows = select(document, spans, args.words_dir, args.min_piece_s)
+    video, decisions, rows = select(document, spans, args.words_dir, args.min_piece_s, args.span_pad_in_s, args.span_pad_out_s)
     used = {slot["clip"] for slot in video}
     result = copy.deepcopy(document)
     result["video"] = video

@@ -4,6 +4,26 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-19] Word ends are not clipped (V040N lot n6)
+
+**Context:** In the phone vlog run the default `handle_s` 0.12 clipped word ends
+("devreme" → "devrem'"), and `edit_select.py` cut a chosen span exactly at the
+first word's `start` and the last word's `end` ("Amsterdam" → "Amster'").
+
+**Decision:** The default `handle_s` is 0.3. `edit_select.py` pads a word-based
+span by `span_pad_in_s` 0.25 before the first word and `span_pad_out_s` 0.45
+after the last word, never past the neighbouring word (previous word end + 0.05 /
+next word start − 0.05) and never outside the clip; an explicit `in_s`/`out_s`
+span keeps its exact times.
+
+**Consequence:** Files touched — `scripts/rough_cut.py`,
+`scripts/rough_cut_config_example.yaml`, `scripts/edit_select.py`,
+`tests/test_rough_cut.py`, `tests/test_edit_select.py`, `docs/guides/tools.md`,
+`docs/RULES.md`, `.claude/skills/yt-mode-b/SKILL.md`, `CHANGELOG.md`; no schema
+change.
+
+---
+
 ## [2026-11-19] Whisper hallucinations over noise are not speech (V040N lot n5)
 
 **Context:** In the phone vlog run, on noise/b-roll Whisper wrote text nobody

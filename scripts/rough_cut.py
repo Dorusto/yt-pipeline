@@ -65,7 +65,7 @@ AUDIO_SYNC_MIN_CONFIDENCE = 0.2
 
 DEFAULT_CONFIG = {
     "pause_gap_s": 0.6,
-    "handle_s": 0.12,
+    "handle_s": 0.3,
     "retake_window_s": 60.0,
     "retake_similarity": 0.75,
     "retake_min_words": 3,

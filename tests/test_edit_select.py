@@ -65,8 +65,8 @@ def test_spans_keep_the_list_order_and_the_pairs(tmp_path):
     assert code == 0
     video = json.loads(out.read_text(encoding="utf-8"))["video"]
     assert [slot["clip"] for slot in video] == [SCREEN, f"{CAMERA}.mp4"] * 2
-    assert video[1]["in_s"] == 10.0 and video[3]["in_s"] == 2.0 and video[3]["out_s"] == 3.3
-    assert video[2]["in_s"] == pytest.approx(1.8)
+    assert video[1]["in_s"] == 10.0 and video[3]["in_s"] == 1.95 and video[3]["out_s"] == 3.3
+    assert video[2]["in_s"] == pytest.approx(1.75)
     assert video[0]["id"] == video[1]["id"] != video[2]["id"]
 
 
@@ -82,7 +82,55 @@ def test_phone_clips_without_a_screen_resolve_as_camera_sessions(tmp_path, capsy
     assert "not in the edit" not in capsys.readouterr().err
     video = json.loads(out.read_text(encoding="utf-8"))["video"]
     assert [slot["clip"] for slot in video] == [f"{PHONE}.mp4"]
-    assert video[0]["in_s"] == 2.0 and video[0]["out_s"] == 3.3
+    assert video[0]["in_s"] == 1.95 and video[0]["out_s"] == 3.3
+
+
+def test_span_pads_are_applied_and_limited_by_the_neighbours(tmp_path):
+    code, out = run(tmp_path, [{"session": CAMERA, "from": "acesta e", "to": "test"}])
+    assert code == 0
+    decisions = json.loads(out.read_text(encoding="utf-8"))["decisions"]
+    assert decisions[0]["window_in_s"] == 1.95
+    assert decisions[0]["window_out_s"] == 3.75
+
+
+def test_span_pads_stop_at_the_next_word(tmp_path):
+    words = [("acesta", 2.0, 2.4), ("e", 2.5, 2.6), ("test.", 2.9, 3.3), ("Altă", 3.4, 3.8)]
+    words_dir = tmp_path / "words"
+    words_dir.mkdir()
+    (words_dir / f"{CAMERA}_words.json").write_text(json.dumps(
+        {"segments": [{"words": [{"word": w, "start": a, "end": b} for w, a, b in words]}]}), encoding="utf-8")
+    document = {"sources": [{"file": f"{CAMERA}.mp4"}]}
+    session, _, out_s = edit_select.resolve_span(
+        {"session": CAMERA, "from": "acesta e", "to": "test"}, 1, words_dir, {}, document,
+        edit_select.DEFAULT_SPAN_PAD_IN_S, edit_select.DEFAULT_SPAN_PAD_OUT_S)
+    assert session == CAMERA
+    assert out_s == 3.35
+
+
+def test_span_pad_flags_override_the_defaults(tmp_path):
+    code, out = run(tmp_path, [{"session": CAMERA, "from": "acesta e", "to": "test"}],
+                    extra=["--span-pad-in-s", "0", "--span-pad-out-s", "0"])
+    assert code == 0
+    decisions = json.loads(out.read_text(encoding="utf-8"))["decisions"]
+    assert decisions[0]["window_in_s"] == 2.0
+    assert decisions[0]["window_out_s"] == 3.3
+
+
+def test_span_pad_never_leaves_the_clip(tmp_path):
+    words = [("Bună", 0.1, 0.5), ("ziua", 0.6, 1.0), ("test.", 3.0, 3.4)]
+    words_dir = tmp_path / "words"
+    words_dir.mkdir()
+    (words_dir / f"{CAMERA}_words.json").write_text(json.dumps(
+        {"segments": [{"words": [{"word": w, "start": a, "end": b} for w, a, b in words]}]}), encoding="utf-8")
+    document = {"sources": [{"file": f"{CAMERA}.mp4", "duration_s": 3.5}]}
+    _, in_s, _ = edit_select.resolve_span(
+        {"session": CAMERA, "from": "buna", "to": "ziua"}, 1, words_dir, {}, document,
+        edit_select.DEFAULT_SPAN_PAD_IN_S, edit_select.DEFAULT_SPAN_PAD_OUT_S)
+    assert in_s == 0.0
+    _, _, out_s = edit_select.resolve_span(
+        {"session": CAMERA, "from": "test", "to": "test"}, 2, words_dir, {}, document,
+        edit_select.DEFAULT_SPAN_PAD_IN_S, edit_select.DEFAULT_SPAN_PAD_OUT_S)
+    assert out_s == 3.5
 
 
 def test_short_pieces_and_unused_sources_are_dropped(tmp_path):

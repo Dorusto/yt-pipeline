@@ -33,7 +33,7 @@ yt rough_cut sessions.yaml --out edit.json \
 
 ### Cut rules
 
-- **Pause cuts**: a gap between words longer than `pause_gap_s` is cut, keeping `handle_s` on each side so words are not clipped. The silence before the first word and after the last word is cut too (the tail needs the media duration; a missing duration is a warning).
+- **Pause cuts**: a gap between words longer than `pause_gap_s` is cut, keeping `handle_s` (0.3 s by default) on each side so words are not clipped. The silence before the first word and after the last word is cut too (the tail needs the media duration; a missing duration is a warning).
 - **Filler cuts**: a token in `fillers.always` is dropped whenever it stands alone; a token in `fillers.repeated` is dropped only when it repeats within `repeat_window_s` (a stutter). Isolated occurrences are kept.
 - **Retake cuts**: a sentence restarted by a later sentence within `retake_window_s` (normalised-word prefix similarity `>= retake_similarity`, at least `retake_min_words`) is cut, so the last take survives. Chains work naturally.
 - **Hallucination cuts**: a Whisper segment that is not speech is dropped — its whole normalised text matches the `hallucinations` list, it has a word in a script other than the session `language`, or `no_speech_prob`/`avg_logprob` cross the `hallucination_no_speech_prob`/`hallucination_avg_logprob` thresholds. The kept window's reason is `cut: hallucination 'muzica'` and the summary counts them in `cuts.hallucination`.
