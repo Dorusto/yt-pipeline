@@ -15,3 +15,17 @@ repeat_window_s: 3.0    # a "repeated" filler is dropped when the same token app
 fillers:
   always: ["ă", "îî", "ăă", "ăăă", "ok"]  # dropped whenever the token stands alone
   repeated: ["deci", "practic"]        # dropped only when repeated (stutter)
+language: ro            # session language; a word in another script marks the segment a hallucination
+hallucinations:         # matched on the whole normalised segment text, so a sentence that merely contains "muzica" is kept
+  - "Să vă mulțumim pentru vizionare!"
+  - "Mulțumit pentru vizionare"
+  - "Mulțumim pentru vizionare"
+  - "Vă mulțumim pentru vizionare"
+  - "Thanks for watching!"
+  - "Thank you for watching"
+  - "Muzica"
+  - "Music"
+  - "Subtitrare"
+  - "Subtitrări"
+hallucination_no_speech_prob: 0.6  # with avg_logprob <= the next value, Whisper's own skip rule
+hallucination_avg_logprob: -1.0

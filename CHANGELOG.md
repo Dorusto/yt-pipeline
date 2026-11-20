@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Mode B rough cut: Whisper segments that are not speech are dropped as hallucinations — a stock phrase from the `hallucinations` list, a word in a script other than the session `language`, or a segment over the `hallucination_no_speech_prob` / `hallucination_avg_logprob` thresholds; each drop is a cut with reason `hallucination '...'` and a count in the summary.
+
 ### Changed
 
 - FilmCraft export: slot markers are off by default (`--slot-markers` adds them); Rose redo markers and chapter markers stay on.

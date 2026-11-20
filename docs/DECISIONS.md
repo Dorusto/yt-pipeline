@@ -4,6 +4,25 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-19] Whisper hallucinations over noise are not speech (V040N lot n5)
+
+**Context:** In the phone vlog run, on noise/b-roll Whisper wrote text nobody
+said: "Muzica" 40×, the "thanks for watching" family 8× and mixed-script
+garbage. `rough_cut.py` kept them as speech, so b-roll noise landed in the cut.
+
+**Decision:** A Whisper segment is dropped when its whole normalised text
+matches the configurable `hallucinations` list, when it has a word in a script
+other than the session `language`, or when `no_speech_prob >= 0.6` and
+`avg_logprob <= -1.0` — Whisper's own skip rule. Each drop is a cut with reason
+`hallucination '...'`, a `cuts.hallucination` count and one warning per session.
+
+**Consequence:** Files touched — `scripts/rough_cut.py`,
+`scripts/rough_cut_config_example.yaml`, `tests/test_rough_cut_hallucinations.py`,
+`docs/guides/tools.md`, `docs/RULES.md`, `.claude/skills/yt-mode-b/SKILL.md`,
+`CHANGELOG.md`; no schema change, no CLI change.
+
+---
+
 ## [2026-11-19] FilmCraft slot markers are off by default (V040N lot n4)
 
 **Context:** In the phone vlog run the export added one Green marker per used

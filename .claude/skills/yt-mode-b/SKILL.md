@@ -28,7 +28,7 @@ yt rough_cut sessions.yaml --out edit.json \
 - `--config` overrides the cut rules; without it the built-in defaults apply (the committed `scripts/rough_cut_config_example.yaml` ships them).
 - `--review FILE` reads the phone cut review `cut_review.yaml` (written by `serve.py` from the Cuts tab). A row with `action: keep` whose `id` matches a cut run and whose `window_in_s`/`window_out_s` overlaps that run keeps the material in: the run is not removed, the kept windows merge across it, the absorbing window's `reason` becomes `kept by review`, and the run's `decisions[]` entry becomes `status: used` / `reason: kept by review` with the absorbing window's slot id. A row with `action: cut` changes nothing (the run is cut as usual). A row whose window does not overlap any run is warned and ignored. Run ids (`c001`, `c002`, …) are assigned before the review is applied, so a keep never shifts the ids of later cuts.
 - `--llm` (off by default) runs one `director` pass over the kept transcript and writes extra-cut proposals to `<out-dir>/rough_cut_proposals.json` for human approval. The proposals are listed in the `--json` summary and are **never** applied to `edit.json`.
-- `--json` reports `outputs` (`edit`, `proposals`), `sessions`, `windows`, `slots`, `words_read`, `words_kept`, `cuts` (`pause`/`filler`/`retake`), `review` (`keep`/`cut`/`ignored`), `warnings`, `wall_time_s`, `llm_cost_usd`.
+- `--json` reports `outputs` (`edit`, `proposals`), `sessions`, `windows`, `slots`, `words_read`, `words_kept`, `cuts` (`pause`/`filler`/`retake`/`hallucination`), `review` (`keep`/`cut`/`ignored`), `warnings`, `wall_time_s`, `llm_cost_usd`.
 - Exit codes: `0` success, `2` user error (missing/invalid manifest, missing words JSON, bad config, LLM budget reached). Errors print `[error] <message>` on stderr and write nothing.
 
 ### Cut rules
@@ -36,7 +36,8 @@ yt rough_cut sessions.yaml --out edit.json \
 - **Pause cuts**: a gap between words longer than `pause_gap_s` is cut, keeping `handle_s` on each side so words are not clipped. The silence before the first word and after the last word is cut too (the tail needs the media duration; a missing duration is a warning).
 - **Filler cuts**: a token in `fillers.always` is dropped whenever it stands alone; a token in `fillers.repeated` is dropped only when it repeats within `repeat_window_s` (a stutter). Isolated occurrences are kept.
 - **Retake cuts**: a sentence restarted by a later sentence within `retake_window_s` (normalised-word prefix similarity `>= retake_similarity`, at least `retake_min_words`) is cut, so the last take survives. Chains work naturally.
-- Every kept window carries a reason (`start: session`, `cut: pause 1.2 s`, `cut: filler 'deci'`, `cut: retake of w007`); every merged cut run gets a `decisions[]` entry with its reason.
+- **Hallucination cuts**: a Whisper segment that is not speech is dropped — its whole normalised text matches the `hallucinations` list, it has a word in a script other than the session `language`, or `no_speech_prob`/`avg_logprob` cross the `hallucination_no_speech_prob`/`hallucination_avg_logprob` thresholds. The kept window's reason is `cut: hallucination 'muzica'` and the summary counts them in `cuts.hallucination`.
+- Every kept window carries a reason (`start: session`, `cut: pause 1.2 s`, `cut: filler 'deci'`, `cut: retake of w007`, `cut: hallucination 'muzica'`); every merged cut run gets a `decisions[]` entry with its reason.
 
 ### Camera → screen sync
 
