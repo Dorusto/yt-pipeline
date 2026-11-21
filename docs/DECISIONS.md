@@ -28,6 +28,30 @@ schema change, no CLI change.
 
 ---
 
+## [2026-11-21] Pause handles are computed on the words that survive the other cuts (V040Q lot Q1 n2)
+
+**Context:** `pause_removals()` computed the 0.3 s handle from the neighbours of
+every gap using all words, including words another rule removes later
+(hallucination, filler, retake). The removed word's span was cut, but the handle
+kept next to it stayed, and `kept_windows()` returned it as a window with no
+kept word. On a real phone vlog 50 of 187 windows were exactly 0.3 s with no
+word.
+
+**Decision:** `process_session()` computes the filler, retake and hallucination
+removals first, then runs `pause_removals()` on the words that remain after
+those removals (a word is covered when a span contains it within 1e-9 s), and
+merges the pause spans with the other removals. The filler, retake and
+hallucination detection itself still runs on the full word list, and
+`pause_removals()` keeps its signature; the lead-in and tail are now computed
+from the first/last kept word.
+
+**Consequence:** Files touched — `scripts/rough_cut.py`,
+`tests/test_rough_cut_hallucinations.py`, `tests/test_rough_cut.py` (the retake
+window now starts at the first kept word's handle), `docs/guides/tools.md`,
+`CHANGELOG.md`; no schema change, no CLI change.
+
+---
+
 ## [2026-11-20] subs_from_export builds the SRT from the exported audio itself (V040P lot n2b)
 
 **Context:** The publish chain could only build the timeline subtitles from
