@@ -4,6 +4,179 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] subs_from_export builds the SRT from the exported audio itself (V040P lot n2b)
+
+**Context:** The publish chain could only build the timeline subtitles from
+per-source Whisper word JSONs mapped onto an edit (`subs_from_edit.py`); a
+finished export with no per-source words had no way to get a Romanian `.srt`
+and a timeline `_words.json`, and the raw Whisper output carries stock phrases
+("Muzica", "Vă mulțumim pentru vizionare"), loops and words the owner wants
+gone.
+
+**Decision:** New `scripts/subs_from_export.py INPUT [--out-dir DIR] [--name
+NAME] [--drop-range START-END ...] [--stock-phrases FILE] [--backend
+{whisper,mock}] [--model MODEL] [--language LANG] [--json]`. A `.json` input is
+a Whisper result JSON; any other input is transcribed with the shared backend
+(`whisper` extracts a 16 kHz wav and runs with `condition_on_previous_text=False`,
+`mock` is offline). The stock phrases are the built-in defaults plus
+`subs.stock_phrases` in the config plus the lines of `--stock-phrases FILE`,
+normalised and matched whole-word; a segment is dropped as `stock_phrase` when
+the phrases cover every word, as `loop` when it has at least 4 words and the
+highest repeated n-gram share (n = 1, 2, 3) reaches 0.5 (loop is tested first),
+and every word whose midpoint lies in a `--drop-range` is dropped as
+`drop_range`. The kept words are packed with `attach_hyphen_suffixes`,
+`build_cues` and `build_srt` from `common.subs` into `<name>_RO.srt` and the
+flat `<name>_words.json`. Exit 0 on success, `EXIT_USAGE` (2) on a missing
+input, an invalid JSON or one without a `segments` list, an unknown
+`--backend`, a bad `--drop-range`, a missing `--stock-phrases` file, an output
+path that would overwrite the input (checked before the config load and any
+transcription) or a missing/broken config, `EXIT_RUNTIME` (3) on a
+transcription failure. No model call; `llm_cost_usd` is always 0.0.
+
+**Consequence:** Files touched — `scripts/subs_from_export.py`,
+`scripts/common/config.py` (the `subs` section), `config.yaml.example`,
+`tests/test_subs_from_export.py`, `tests/test_config.py`, `tests/test_prompts.py`
+(the tool joins the non-director-facing exclude list), `docs/guides/tools.md`,
+`CHANGELOG.md`; no schema change, no change to `subs_from_edit.py` or
+`transcribe.py`.
+
+---
+
+## [2026-11-20] check_export checks a finished export before upload (V040P lot n1)
+
+**Context:** A finished export could be uploaded with the sequence In/Out marks
+still trimming it, with a duration that does not match the sequence, or with a
+file that does not decode; nothing checked the export against the project before
+upload.
+
+**Decision:** New `scripts/check_export.py PROJECT.fcproj VIDEO [--sequence NAME]
+[--json]` reads the project (read-only) and the video and reports three checks:
+`in_out_range` (a set `mark_in`/`mark_out` must cover the whole sequence within
+0.5 s; no range set passes), `duration` (the ffprobe duration against the
+sequence duration, tolerance 0.5 s) and `decode` (a full
+`ffmpeg -v error -i VIDEO -f null -`, any error line or non-zero exit fails).
+The sequence duration is the furthest clip end over every video and audio track
+(ticks / `TICKS_PER_SECOND`), enabled or not. Exit 0 when all checks pass,
+`EXIT_ATTENTION` (1) when any fails, `EXIT_USAGE` (2) on a missing or unreadable
+project or video, an unknown `--sequence` or a non-numeric `mark_in`/`mark_out`,
+`EXIT_RUNTIME` (3) when `ffmpeg` or `ffprobe` is missing from PATH. No model
+call; `llm_cost_usd` is always 0.0.
+
+**Consequence:** Files touched — `scripts/check_export.py`,
+`tests/test_check_export.py`, `tests/test_prompts.py` (the tool joins the
+non-director-facing exclude list), `docs/guides/tools.md`, `CHANGELOG.md`; no
+schema change, no change to `export_filmcraft.py` and no FilmCraft CLI call.
+
+---
+
+## [2026-11-20] chapters readers accept a numeric schema_version (V040P lot n3b)
+
+**Context:** A hand-written `chapters.json` with `"schema_version": 1` (a number)
+failed schema validation in every reader, because `schemas/chapters.schema.json`
+requires a string; the three readers (`export_filmcraft.py`, `metadata.py`,
+`shorts_rank.py`) each carried their own copy of the read-and-validate code.
+
+**Decision:** New `scripts/common/chapters.py` holds the shared reader:
+`read_chapters(path)` reads the file, requires a JSON object, rejects a
+`schema_version` that is a bool or neither a string nor a number with
+`schema_version must be a string (a number is accepted), got <type name>`,
+normalises an integral number (`1` or `1.0`) to `"1"` and a non-integral number
+to `str(value)`, then validates against `schemas/chapters.schema.json`. The three
+readers keep their names and error types and wrap `ChaptersFileError` into
+`ExportError`/`MetadataError`/`ShortsRankError`. No schema change; the writers
+(`chapters.py`, `edit_select.py`) are untouched.
+
+**Consequence:** Files touched — `scripts/common/chapters.py`,
+`scripts/export_filmcraft.py`, `scripts/metadata.py`, `scripts/shorts_rank.py`,
+`tests/test_common_chapters.py`, `tests/test_export_filmcraft.py`,
+`tests/test_metadata.py`, `tests/test_shorts_rank.py`, `docs/guides/tools.md`,
+`CHANGELOG.md`; no schema change.
+
+---
+
+## [2026-11-20] fcproj_markers --chapters rebuilds chapters.json from the project markers (V040P lot n3a)
+
+**Context:** After a trim in FilmCraft the old `chapters.json` no longer matches
+the timeline; the chapter list had to be rebuilt by hand, and the project already
+carries the chapters as sequence-level chapter/section markers.
+
+**Decision:** `fcproj_markers.py --chapters PATH` writes a `chapters.json`
+(`schema_version`, `tool`, `chapters`, no `generated_at`/`summary`) from the
+sequence-level markers whose `kind` is `chapter` or `section` (case-insensitive),
+sorted by time; each chapter is `start_s` rounded to 0.1 s plus the stripped
+marker name. The first chapter is forced to 0 only when it starts within 1 s of
+0, an empty name is skipped and a title over 40 characters is truncated to 40
+(rstrip), each with a warning; no chapter markers means no file and a warning.
+The document is validated against `schemas/chapters.schema.json` before the
+atomic write. The `--json` summary gains `chapters`, `chapters_output` and
+`warnings`; warnings print as `warning: ...` on stderr in human mode and the exit
+code stays 0. Without the flag nothing changes.
+
+**Consequence:** Files touched — `scripts/fcproj_markers.py`,
+`tests/test_fcproj_markers.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-filmcraft/SKILL.md`, `CHANGELOG.md`; no schema change. The
+file has the same shape `chapters.py` and `edit_select.py` write, so
+`export_filmcraft.py --chapters`, `metadata.py --chapters` and
+`publish.py --chapters` read it unchanged.
+
+---
+
+## [2026-11-20] metadata --omit leaves fixed sentences out (V040P lot n4)
+
+**Context:** `metadata.py` always added the subscribe line and the channel's
+closing sentence to both descriptions; a clip that should not ask for a
+subscribe or thank members had no way to leave them out.
+
+**Decision:** `--omit PART[,PART]` (comma-separated and repeatable) and the same
+list as `metadata.omit` in the config leave the named parts (`subscribe`,
+`closing`, `members`) out of both the RO and the EN description. `--omit`
+replaces the config list; with neither set nothing is omitted. An unknown part
+is a usage error naming the valid parts; an unknown name in `metadata.omit` is a
+`ConfigError` naming the key. The model prompt and the model call are untouched.
+
+**Consequence:** Files touched — `scripts/metadata.py`,
+`scripts/common/config.py`, `config.yaml.example`, `tests/test_metadata.py`,
+`tests/test_config.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-publish/SKILL.md`, `CHANGELOG.md`; no schema change.
+
+---
+
+## [2026-11-20] "ok" is dropped only as a hesitation between pauses (V040P lot n6)
+
+**Context:** `rough_cut.py` treated `ok` as an always-filler, so a sentence
+opener ("ok, deci...") was cut even when the sentence continued right after it.
+
+**Decision:** `ok` leaves `fillers.always`; a word whose normalised token is `ok`
+is dropped as a filler only when it is a hesitation — a pause before it (no
+previous word or a gap over `pause_gap_s`) and a pause after it (no next word or
+a gap over `pause_gap_s`). Otherwise it is kept. The cut reason stays
+`filler 'ok'` and the cut counts under `cuts.filler`; `FILLER_MEANT_AFTER` stays
+for the other always-fillers.
+
+**Consequence:** Files touched — `scripts/rough_cut.py`,
+`scripts/rough_cut_config_example.yaml`, `tests/test_rough_cut.py`,
+`tests/test_rough_cut_meant_filler.py`, `docs/guides/tools.md`, `docs/RULES.md`,
+`.claude/skills/yt-mode-b/SKILL.md`, `CHANGELOG.md`; no schema change.
+
+---
+
+## [2026-11-20] Pixabay licence certificates count as sidecars (V040P lot n5)
+
+**Context:** `music_pick.py` recognised only `<stem>.license`/`.licence`
+sidecars and a library `LICENSE`; a real library holds the Pixabay certificate
+as `<stem>-license.txt`, so every track was reported as `missing`.
+
+**Decision:** `licence_for` also accepts `<stem>-license.txt` and
+`<stem>-licence.txt` as a `sidecar` (case-insensitive on the file name, as
+before); the library-level names, the scoring, the choice file and the flags are
+unchanged.
+
+**Consequence:** Files touched — `scripts/music_pick.py`,
+`tests/test_music_pick.py`, `docs/guides/user-guide.md`,
+`.claude/skills/yt-music-pick/SKILL.md`, `CHANGELOG.md`; no schema change.
+
+---
+
 ## [2026-11-20] edit_select writes the chapters of the new cut (V040N2 lot n9)
 
 **Context:** After `edit_select.py` the old `chapters.json` no longer matches the

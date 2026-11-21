@@ -388,18 +388,19 @@ See `docs/ARCHITECTURE.md` for how the generated Kdenlive/MLT XML is structured,
 
 ### Timeline markers (fcproj_markers.py)
 
-`fcproj_markers.py` reads the sequence-level markers of a FilmCraft `.fcproj` project (read-only) and writes two files next to it: `markers.json` in the shape `graphics_plan.py --markers` already consumes, and `todo.md` holding only the Rose markers — the redo list outside the editor. FilmCraft need not be installed. Skill: `yt-filmcraft`.
+`fcproj_markers.py` reads the sequence-level markers of a FilmCraft `.fcproj` project (read-only) and writes two files next to it: `markers.json` in the shape `graphics_plan.py --markers` already consumes, and `todo.md` holding only the Rose markers — the redo list outside the editor. With `--chapters` it also rebuilds `chapters.json` from the sequence-level chapter/section markers, so the chapter list survives a trim in the editor. FilmCraft need not be installed. Skill: `yt-filmcraft`.
 
 ```bash
 .venv/bin/python scripts/fcproj_markers.py project.fcproj --json
 .venv/bin/python scripts/fcproj_markers.py project.fcproj --sequence Main --out markers.json --todo todo.md
+.venv/bin/python scripts/fcproj_markers.py project.fcproj --chapters chapters.json
 ```
 
 | Script | Input | Output |
 |:---|:---|:---|
-| `fcproj_markers.py` | `.fcproj` project | `markers.json` (all markers) + `todo.md` (Rose markers) |
+| `fcproj_markers.py` | `.fcproj` project | `markers.json` (all markers) + `todo.md` (Rose markers) + `chapters.json` (with `--chapters`) |
 
-`--sequence` is required when the project has more than one sequence. Each marker carries `time_s` (ticks / 254016000000), `timecode` (`HH:MM:SS:FF` at the sequence frame rate), `name`, `comment`, `colour` and `kind`, sorted by time. Clip-level markers are counted and reported as `clip_markers_ignored`, never mapped. `--json` reports `output`, `todo`, `sequence`, `markers`, `rose`, `clip_markers_ignored`, `wall_time_s`, `llm_cost_usd`.
+`--sequence` is required when the project has more than one sequence. Each marker carries `time_s` (ticks / 254016000000), `timecode` (`HH:MM:SS:FF` at the sequence frame rate), `name`, `comment`, `colour` and `kind`, sorted by time. Clip-level markers are counted and reported as `clip_markers_ignored`, never mapped. `--chapters PATH` writes a `chapters.json` (`schema_version`, `tool`, `chapters`, no `generated_at`/`summary`) from the markers whose `kind` is `chapter` or `section` (case-insensitive), sorted by time: each chapter is `start_s` rounded to 0.1 s plus the stripped marker name; the first chapter is forced to 0 when it starts within 1 s of 0, an empty name is skipped and a title over 40 characters is truncated to 40, each with a warning; no chapter markers means no file and a warning. The file is validated against `schemas/chapters.schema.json` before writing. `--json` reports `output`, `todo`, `sequence`, `markers`, `rose`, `clip_markers_ignored`, `chapters`, `chapters_output`, `warnings`, `wall_time_s`, `llm_cost_usd`.
 
 ### FilmCraft export (export_filmcraft.py)
 
@@ -415,13 +416,13 @@ See `docs/ARCHITECTURE.md` for how the generated Kdenlive/MLT XML is structured,
 |:---|:---|:---|
 | `export_filmcraft.py` | `edit.json` (+ optional `graphics_plan.json` + overlays) | `.fcproj` project (atomic replace, re-run safe) |
 
-Video slots go on `Camera 1`, screen slots on `Screen 1`, each video slot's audio on `Audio 1`, overlays on `Graphics 1` above the picture. Each video item and its matching audio item share a `link` (moving one moves the other); screen slots stay unlinked from the camera audio. Slot markers are off by default: `--slot-markers` adds one Green marker per used slot carrying its reason; a slot flagged for a human check (`centred` or a speed ramp) gets a Rose "to redo" marker by default; each placed overlay gets a Mango marker; chapter markers stay on by default. Missing media is a warning (the project opens with offline media), photo slots export as stills with a "Ken Burns not exported" warning and speed ramps export at real time with a warning. The media facts come from `filmcraft-cli probe` when it is installed (`$FILMCRAFT_CLI` or PATH), else from ffprobe; when neither can read a clip the export stops with exit 2 and writes nothing (one line naming `FILMCRAFT_CLI`), and `--allow-minimal-media` keeps the old behaviour (one warning, the project would render black). `--json` reports the placed counts, marker counts, missing media and warnings.
+Video slots go on `Camera 1`, screen slots on `Screen 1`, each video slot's audio on `Audio 1`, overlays on `Graphics 1` above the picture. Each video item and its matching audio item share a `link` (moving one moves the other); screen slots stay unlinked from the camera audio. Slot markers are off by default: `--slot-markers` adds one Green marker per used slot carrying its reason; a slot flagged for a human check (`centred` or a speed ramp) gets a Rose "to redo" marker by default; each placed overlay gets a Mango marker; chapter markers stay on by default. `--chapters` takes a `chapters.json` (validated against `schemas/chapters.schema.json`) and places one Green section marker per chapter; a hand-written file may carry a numeric `schema_version` (`1` or `1.0`), read as `"1"`. Missing media is a warning (the project opens with offline media), photo slots export as stills with a "Ken Burns not exported" warning and speed ramps export at real time with a warning. The media facts come from `filmcraft-cli probe` when it is installed (`$FILMCRAFT_CLI` or PATH), else from ffprobe; when neither can read a clip the export stops with exit 2 and writes nothing (one line naming `FILMCRAFT_CLI`), and `--allow-minimal-media` keeps the old behaviour (one warning, the project would render black). `--json` reports the placed counts, marker counts, missing media and warnings.
 
 Consecutive video slots sharing the same `id` are two angles of one cut window: they are placed at one shared timeline start, with one audio clip per pair and, with `--slot-markers`, one marker per pair. This is how a Mode B rough cut (below) opens with the screen and the camera cut identically.
 
 ### Mode B rough cut (rough_cut.py)
 
-`rough_cut.py` turns one or more talking-head + screen recording sessions into an `edit.json` rough cut: silence/pause gaps cut, standalone Romanian filler words dropped, restarted sentences (retakes) removed, every cut carrying a reason. The output opens through `export_filmcraft.py` with the screen on `Screen 1` and the camera on `Camera 1`, the same cuts on both, ready for a human edit. Skill: `yt-mode-b`.
+`rough_cut.py` turns one or more talking-head + screen recording sessions into an `edit.json` rough cut: silence/pause gaps cut, standalone Romanian filler words dropped (`ok` only as a hesitation between two pauses, never when it opens a sentence that continues within `pause_gap_s`), restarted sentences (retakes) removed, every cut carrying a reason. The output opens through `export_filmcraft.py` with the screen on `Screen 1` and the camera on `Camera 1`, the same cuts on both, ready for a human edit. Skill: `yt-mode-b`.
 
 ```bash
 .venv/bin/python scripts/mode_b.py FOLDER --json
@@ -446,6 +447,37 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 ---
 
 ## Publish
+
+### Export check (check_export.py)
+
+`check_export.py` checks a finished export from the editor before upload: the sequence In/Out marks in the `.fcproj` cover the whole sequence, the video duration matches the sequence duration within 0.5 s, and the file decodes without errors. It reads the project and the video only, calls no model (`llm_cost_usd` is always `0.0`) and has no skill.
+
+```bash
+.venv/bin/python scripts/check_export.py project.fcproj final.mp4 [--sequence NAME] [--json]
+```
+
+- `--sequence` is required when the project has more than one sequence; an unknown name lists the sequences found.
+- The sequence duration is the furthest clip end over every video and audio track (ticks / `TICKS_PER_SECOND`), enabled or not; a missing `start`/`duration` counts as 0.
+- `in_out_range` passes when no range is set or the set range covers the whole sequence within 0.5 s; `duration` compares the ffprobe duration with the sequence duration (tolerance 0.5 s); `decode` runs a full `ffmpeg -v error -i VIDEO -f null -` and fails on any error line or a non-zero exit.
+- Exit codes: `0` all checks pass, `1` a check failed, `2` a missing or unreadable project or video, an unknown `--sequence` or a non-numeric `mark_in`/`mark_out`, `3` `ffmpeg` or `ffprobe` missing from PATH.
+
+### Subs from export (subs_from_export.py)
+
+`subs_from_export.py` builds the Romanian `.srt` and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON): it transcribes the media with the shared Whisper backend, drops stock phrases, looping segments and every word inside the given ranges, then packs the kept words into cues with the same helpers `subs_from_edit.py` uses. It calls no model service (`llm_cost_usd` is always `0.0`) and has no skill.
+
+```bash
+.venv/bin/python scripts/subs_from_export.py INPUT [--out-dir DIR] [--name NAME] \
+  [--drop-range START-END ...] [--stock-phrases FILE] [--backend {whisper,mock}] \
+  [--model MODEL] [--language LANG] [--json]
+```
+
+- `INPUT` ending in `.json` is a Whisper result JSON (`segments[].words[]` with `word`/`start`/`end`); any other input is a media file transcribed with the shared backend — `--backend whisper` extracts a 16 kHz wav with ffmpeg and runs Whisper with `condition_on_previous_text=False`, `--backend mock` is deterministic and offline.
+- The stock phrases are the built-in defaults plus `subs.stock_phrases` in the config plus the lines of `--stock-phrases FILE` (one phrase per line; blank lines and `#` lines are ignored); every phrase is normalised (lower-case, no diacritics or punctuation) and matched whole-word. A segment is dropped as `stock_phrase` when the phrases cover all of its words.
+- A segment is dropped as `loop` when it has at least 4 words and the share of repeated word n-grams (n = 1, 2 and 3) reaches 0.5; a repeated stock phrase is reported as `loop`.
+- `--drop-range START-END` (repeatable, seconds on the timeline) drops every word whose midpoint lies in `[START, END)`.
+- Outputs: `<out-dir>/<name>_RO.srt` and `<out-dir>/<name>_words.json` (the flat `[{word, start, end}]` list `subs_from_edit.py` writes). `--out-dir` defaults to the input's parent and `--name` to the input stem without a trailing `_words`.
+- The tool refuses to write an output onto the input file: when the resolved `<name>_RO.srt` or `<name>_words.json` is the input itself, it stops with a usage error naming `--out-dir` and `--name` before loading the config or transcribing.
+- Exit codes: `0` success, `2` a missing input, an invalid JSON or one without a `segments` list, an unknown `--backend`, a bad `--drop-range`, a missing `--stock-phrases` file or a missing/broken config, `3` a transcription failure (ffmpeg or Whisper).
 
 ### Publish kit (publish_kit.py)
 
@@ -479,11 +511,12 @@ The `verify` step compares the corrected `<name>_RO.srt` with the final video al
 ```bash
 .venv/bin/python scripts/metadata.py SRT --context CONTEXT.md [--title TITLE] \
   [--chapters chapters.json] [--previous-url URL] [--repo-url URL] \
-  [--out-dir DIR] [--name NAME] [--prompt PATH] [--json]
+  [--out-dir DIR] [--name NAME] [--prompt PATH] [--omit PART[,PART]] [--json]
 ```
 
 - `--title` is the chosen title the human already picked; the model gets it in a `## Chosen title` section and uses it verbatim as the first title.
-- `--chapters` takes a `chapters.json` (validated against `schemas/chapters.schema.json`) and uses its chapters instead of the model's.
+- `--chapters` takes a `chapters.json` (validated against `schemas/chapters.schema.json`) and uses its chapters instead of the model's; a hand-written file may carry a numeric `schema_version` (`1` or `1.0`), read as `"1"`.
+- `--omit` leaves the named description parts out of both descriptions; the parts are `subscribe`, `closing` and `members`, comma-separated and repeatable. `metadata.omit` in the config is the same list; `--omit` replaces it, and with neither set nothing is omitted. An unknown part is a usage error naming the valid parts; an unknown name in `metadata.omit` is a config error naming the key.
 - The channel's fixed wording comes from `channel.fixed` in the config, one string per language: `members_sentence` (with `{members}` filled from `channel.members`) and `closing` are inserted verbatim, the RO description getting the RO string and the EN description the EN one. A missing part, a missing language or an empty string leaves that part out — never replaced by built-in text. `channel.members` is required only when a `members_sentence` string contains the `{members}` placeholder; a channel that does not thank members in the description runs without it.
 - The channel's own style instructions come from `channel.style` in the config, one non-empty string per part (`title_style`, `description_order`, `pinned_comment_voice`). The tool hands the present parts to the model in a `## Style` section, one line per part; a missing part is left out — never replaced by built-in text. `thumbnail_formula` stays in `channel.fixed`. The `channel.style.description_order` list sets the order of the description parts (`intro`, `github`, `members`, `previous`, `subscribe`, `promo`, `closing`); an unknown name is a config error; unset keeps the default order.
 - A chapter may carry `title_en`; when at least one does, the draft adds a `## Chapters (EN)` section and `metadata.json` keeps `title_en` per chapter.

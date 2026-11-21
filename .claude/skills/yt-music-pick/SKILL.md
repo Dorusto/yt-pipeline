@@ -71,9 +71,10 @@ The `--json` summary (and `music_choice.json`) is one object: `status`,
 
 - The library is read only: a track is never moved, renamed or rewritten, and
   no tool downloads music.
-- Licence file status per track: a `<stem>.license` / `<stem>.licence` (or
-  `<file>.license` / `<file>.licence`) sidecar counts as `sidecar`, else the
-  library's `LICENSE` / `LICENCE` / `LICENSE.txt` / `LICENCE.txt` / `COPYING`
-  file counts as `library`, else `missing`.
+- Licence file status per track: a `<stem>.license` / `<stem>.licence` /
+  `<stem>-license.txt` / `<stem>-licence.txt` (or `<file>.license` /
+  `<file>.licence`) sidecar counts as `sidecar`, else the library's `LICENSE` /
+  `LICENCE` / `LICENSE.txt` / `LICENCE.txt` / `COPYING` file counts as
+  `library`, else `missing`.
 - For the whole pipeline in one command use `recap.py --music auto`
   (`yt-recap`); this tool is the decision step it calls.

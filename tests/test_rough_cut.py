@@ -146,6 +146,28 @@ def test_filler_repeated_deci_dropped(tmp_path, capsys):
     assert rejected_of(edit)[0]["reason"] == "filler 'deci'"
 
 
+def test_ok_hesitation_dropped(tmp_path, capsys):
+    sessions = [{"camera": "/rec/cam.mp4", "words": [
+        ("Bună", 0.0, 0.4), ("ok", 1.2, 1.4), ("lume", 2.2, 2.6),
+    ]}]
+    code, out, summary = run_case(tmp_path, capsys, sessions)
+    assert code == 0
+    edit = json.loads(out.read_text(encoding="utf-8"))
+    assert summary["cuts"]["filler"] == 1
+    assert any(decision["reason"] == "filler 'ok'" for decision in rejected_of(edit))
+
+
+def test_ok_sentence_opener_kept(tmp_path, capsys):
+    sessions = [{"camera": "/rec/cam.mp4", "words": [
+        ("Bună", 0.0, 0.4), ("ok", 1.2, 1.4), ("lume", 1.5, 1.9),
+    ]}]
+    code, out, summary = run_case(tmp_path, capsys, sessions)
+    assert code == 0
+    edit = json.loads(out.read_text(encoding="utf-8"))
+    assert summary["cuts"]["filler"] == 0
+    assert any(start <= 1.2 and end >= 1.4 for start, end in windows_of(edit))
+
+
 def test_config_overrides_load(tmp_path, capsys):
     sessions = [{"camera": "/rec/cam.mp4", "words": [
         ("Bună", 0.0, 0.4), ("lume", 0.5, 0.9), ("Salut", 1.4, 1.8),

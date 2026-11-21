@@ -32,6 +32,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from common.chapters import ChaptersFileError, read_chapters
 from common.constants import CAMERA_TRACK, SCREEN_TRACK, TICKS_PER_SECOND
 from common.filmcraft import DEFAULT_FRAME_RATE, frame_rate_fraction, resolve_cli
 from common.schema import SchemaError, validate_or_raise
@@ -134,12 +135,10 @@ def load_edit(path):
 
 def load_chapters(path):
     """Load and validate a chapters.json; return its chapter list."""
-    document = load_json(path)
     try:
-        validate_or_raise(document, "chapters")
-    except SchemaError as exc:
+        return read_chapters(path)["chapters"]
+    except ChaptersFileError as exc:
         raise ExportError(f"invalid chapters '{path}': {exc}")
-    return document["chapters"]
 
 
 def load_shorts_candidates(path):

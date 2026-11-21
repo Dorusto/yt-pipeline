@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Subs from export: `subs_from_export.py` builds the Romanian `.srt` and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON) — stock phrases (built-in plus `subs.stock_phrases` plus `--stock-phrases FILE`), looping segments and every word inside a `--drop-range` are dropped, and the kept words are packed with the same cue helpers `subs_from_edit.py` uses.
+- Export check: `check_export.py` checks a finished export before upload — the sequence In/Out marks cover the whole sequence, the video duration matches the sequence duration within 0.5 s and the file decodes without errors; exit 1 when a check fails.
+- FilmCraft markers: `fcproj_markers.py --chapters PATH` rebuilds `chapters.json` from the sequence-level chapter/section markers (first chapter snapped to 0 within 1 s, empty names skipped, titles over 40 characters truncated, each with a warning), so the chapter list survives a trim in the editor.
+- Metadata draft: `--omit PART[,PART]` (comma-separated and repeatable) and `metadata.omit` in the config leave the named description parts (`subscribe`, `closing`, `members`) out of both the RO and the EN description; `--omit` replaces the config list and with neither set nothing is omitted.
 - Mode B rough cut: Whisper segments that are not speech are dropped as hallucinations — a stock phrase from the `hallucinations` list, a word in a script other than the session `language`, or a segment over the `hallucination_no_speech_prob` / `hallucination_avg_logprob` thresholds; each drop is a cut with reason `hallucination '...'` and a count in the summary.
 - Mode B: `edit_select.py` writes `chapters.json` for the new cut when a selection span carries `chapter: "<title>"` — the first span with a new title starts a chapter, each start is the kept length before it on the new timeline, and `--chapters-out` overrides the path next to `--out`.
 
@@ -19,10 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Chapters: a hand-written `chapters.json` with a numeric `schema_version` (`1` or `1.0`) loads in the FilmCraft export, the metadata draft and the Shorts ranking; a value that is neither a string nor a number fails with an error naming the expected type.
 - FilmCraft export: each video item and its matching audio item share a `link`, so moving one moves the other; screen slots stay unlinked from the camera audio.
 - FilmCraft export: the media facts come from `filmcraft-cli probe` when it is installed, else from ffprobe; when neither can read a clip the export stops with exit 2 and writes nothing (one line naming `FILMCRAFT_CLI`) instead of writing a project that would render black; `--allow-minimal-media` keeps the old behaviour.
 - Mode B: a phone session (`IMG_...` clips, no screen) is a camera session in `edit_select.py`; the camera angle is recognised by the session pairing, not only by the `camera ` prefix.
 - Mode B: the pause handle is 0.3 s by default (word ends are not clipped) and `edit_select.py` pads every word-based span by `--span-pad-in-s`/`--span-pad-out-s` (0.25/0.45 s), never past the neighbouring word and never outside the clip.
+- Music pick: a Pixabay-style `<stem>-license.txt` / `<stem>-licence.txt` certificate counts as a sidecar licence, so a real library's tracks are not reported as `missing`.
+- Mode B rough cut: `ok` is dropped only as a hesitation between two pauses, never when it opens a sentence that continues within `pause_gap_s`.
 
 ## [0.3.0] - 2026-10-26
 

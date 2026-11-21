@@ -38,6 +38,7 @@ from common.llm import LLMError, make_client
 from common.media import parse_stamp
 from common.timeline_words import word_in_window
 from common.schema import SchemaError, validate_or_raise
+from common.text import normalise_text
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
@@ -71,7 +72,7 @@ DEFAULT_CONFIG = {
     "retake_min_words": 3,
     "repeat_window_s": 3.0,
     "fillers": {
-        "always": ["ă", "îî", "ăă", "ăăă", "ok"],
+        "always": ["ă", "îî", "ăă", "ăăă"],
         "repeated": ["deci", "practic"],
     },
     "language": "ro",
@@ -266,16 +267,6 @@ def normalize_token(text):
     return stripped.lower()
 
 
-def normalise_text(text):
-    """Lower-case, drop diacritics and punctuation and collapse the spaces."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    without_marks = "".join(char for char in decomposed if not unicodedata.combining(char))
-    without_punctuation = "".join(
-        char for char in without_marks if not unicodedata.category(char).startswith("P")
-    )
-    return " ".join(without_punctuation.lower().split())
-
-
 def number_or_none(value):
     """ffprobe writes its numbers as strings in JSON."""
     try:
@@ -443,6 +434,17 @@ def split_sentences(words, pause_gap_s):
 
 # A filler word after one of these is part of the sentence: "nu e ok" keeps its "ok".
 FILLER_MEANT_AFTER = {"e", "este", "nu", "foarte", "destul", "suficient", "mai"}
+HESITATION_FILLER = "ok"
+
+
+def is_hesitation(words, index, pause_gap_s):
+    """True when the word at ``index`` stands alone between two pauses."""
+    word = words[index]
+    if index > 0 and word["start"] - words[index - 1]["end"] <= pause_gap_s:
+        return False
+    if index + 1 < len(words) and words[index + 1]["start"] - word["end"] <= pause_gap_s:
+        return False
+    return True
 
 
 def filler_tokens(config):
@@ -482,11 +484,14 @@ def pause_removals(words, config, duration, warnings, camera):
 def filler_removals(words, config):
     """Return the spans of standalone and repeated filler words to remove."""
     always, repeated = filler_tokens(config)
+    gap = config["pause_gap_s"]
     removals = []
     previous = None
-    for word in words:
+    for index, word in enumerate(words):
         token = normalize_token(word["text"])
         if token in always and previous not in FILLER_MEANT_AFTER:
+            removals.append({"start": word["start"], "end": word["end"], "kind": "filler", "detail": token})
+        elif token == HESITATION_FILLER and is_hesitation(words, index, gap):
             removals.append({"start": word["start"], "end": word["end"], "kind": "filler", "detail": token})
         previous = token
     occurrences = {}

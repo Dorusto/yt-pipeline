@@ -35,6 +35,7 @@ from common.errors import report_error
 TOOL = "scripts/music_pick.py"
 AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".flac", ".ogg"}
 LICENCE_SIDECAR_SUFFIXES = (".license", ".licence")
+LICENCE_SIDECAR_STEM_SUFFIXES = ("-license.txt", "-licence.txt")
 LICENCE_LIBRARY_NAMES = ("license", "licence", "license.txt", "licence.txt", "copying")
 CACHE_DIR_NAME = ".yt-beats"
 BEATS_SCRIPT = Path(__file__).resolve().parent / "beats.py"
@@ -145,6 +146,7 @@ def licence_for(track, entries):
     """The licence file of one track: a sidecar, else the library's licence file."""
     names = {f"{track.stem}{suffix}" for suffix in LICENCE_SIDECAR_SUFFIXES}
     names |= {f"{track.name}{suffix}" for suffix in LICENCE_SIDECAR_SUFFIXES}
+    names |= {f"{track.stem}{suffix}" for suffix in LICENCE_SIDECAR_STEM_SUFFIXES}
     for name in sorted(names):
         found = entries.get(name.lower())
         if found is not None:

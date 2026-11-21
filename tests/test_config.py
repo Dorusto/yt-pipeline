@@ -191,6 +191,21 @@ def test_transcribe_section_validated():
         assert "transcribe.model" in str(exc.value)
 
 
+def test_subs_section_validated(tmp_path):
+    loaded = config.load_config(
+        write_config(tmp_path, with_value("subs", {"stock_phrases": ["muzica", "subscribe"]}))
+    )
+    assert loaded["subs"]["stock_phrases"] == ["muzica", "subscribe"]
+    assert config._validate(with_value("subs", {}))["subs"] == {}
+    with pytest.raises(config.ConfigError) as exc:
+        config._validate(with_value("subs", "nope"))
+    assert "subs" in str(exc.value)
+    for bad in ({"stock_phrases": "muzica"}, {"stock_phrases": [5]}, {"stock_phrases": [""]}):
+        with pytest.raises(config.ConfigError) as exc:
+            config._validate(with_value("subs", bad))
+        assert "subs.stock_phrases" in str(exc.value)
+
+
 def test_no_music_library_message_names_the_flag():
     for flag in ("--library", "--music-dir"):
         message = config.no_music_library_message(flag)
@@ -587,6 +602,21 @@ def test_recap_meta_section_validated(tmp_path):
         assert "recap.meta" in str(exc.value)
     with pytest.raises(config.ConfigError):
         config.load_config(write_config(tmp_path, with_value("recap", "nope")))
+
+
+def test_metadata_section_validated(tmp_path):
+    loaded = config.load_config(
+        write_config(tmp_path, with_value("metadata", {"omit": ["subscribe", "closing"]}))
+    )
+    assert loaded["metadata"]["omit"] == ["subscribe", "closing"]
+    assert config.load_config(write_config(tmp_path, with_value("metadata", {})))["metadata"] == {}
+    with pytest.raises(config.ConfigError) as exc:
+        config.load_config(write_config(tmp_path, with_value("metadata", "nope")))
+    assert "metadata" in str(exc.value)
+    for bad in ({"omit": "subscribe"}, {"omit": ["bogus"]}, {"omit": [5]}):
+        with pytest.raises(config.ConfigError) as exc:
+            config.load_config(write_config(tmp_path, with_value("metadata", bad)))
+        assert "metadata.omit" in str(exc.value)
 
 
 def test_recap_meta_enabled_flag_wins():

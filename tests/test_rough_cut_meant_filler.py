@@ -16,4 +16,9 @@ def test_ok_inside_a_sentence_stays():
 
 
 def test_a_standalone_ok_goes():
-    assert removed(["bun", "ok", "mergem"]) == ["ok"]
+    words = [
+        {"text": "bun", "start": 0.0, "end": 0.5},
+        {"text": "ok", "start": 1.2, "end": 1.7},
+        {"text": "mergem", "start": 2.4, "end": 2.9},
+    ]
+    assert [item["detail"] for item in rough_cut.filler_removals(words, rough_cut.load_cut_config())] == ["ok"]

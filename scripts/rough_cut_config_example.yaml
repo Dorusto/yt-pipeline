@@ -13,7 +13,7 @@ retake_similarity: 0.75 # minimum normalised-word prefix similarity of a restart
 retake_min_words: 3     # shorter sentences are never retake triggers
 repeat_window_s: 3.0    # a "repeated" filler is dropped when the same token appears >= 2x within this window
 fillers:
-  always: ["ă", "îî", "ăă", "ăăă", "ok"]  # dropped whenever the token stands alone
+  always: ["ă", "îî", "ăă", "ăăă"]  # dropped whenever the token stands alone
   repeated: ["deci", "practic"]        # dropped only when repeated (stutter)
 language: ro            # session language; a word in another script marks the segment a hallucination
 hallucinations:         # matched on the whole normalised segment text, so a sentence that merely contains "muzica" is kept

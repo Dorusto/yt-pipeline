@@ -16,19 +16,22 @@ always `0.0`.
 Reads the sequence-level markers of a `.fcproj` project (read-only) and writes two
 files next to it: `markers.json` in the shape `graphics_plan.py --markers` already
 consumes, and `todo.md` holding only the Rose markers — the redo list outside the
-editor.
+editor. With `--chapters` it also rebuilds `chapters.json` from the sequence-level
+chapter/section markers, so the chapter list survives a trim in the editor.
 
 ```bash
 yt fcproj_markers project.fcproj --json
 yt fcproj_markers project.fcproj --sequence Main \
   --out markers.json --todo todo.md
+yt fcproj_markers project.fcproj --chapters chapters.json
 ```
 
 - `--sequence` is required when the project has more than one sequence item; otherwise the only one is used.
 - `--out` (default `<project dir>/markers.json`) is an object with `schema_version`, `source`, `sequence` and a `markers` array. Each marker carries `time_s` (ticks / 254016000000, rounded to milliseconds), `timecode` (`HH:MM:SS:FF` at the sequence frame rate), `name`, `comment`, `colour` (the file's `color` label as written) and `kind`. All markers, every colour, sorted by `time_s`.
 - `--todo` (default `<project dir>/todo.md`) is rewritten every run (re-run safe): one `- [ ] HH:MM:SS:FF (s s) — name: comment` line per Rose marker, or a one-line note when there are none.
+- `--chapters PATH` writes a `chapters.json` (`schema_version`, `tool`, `chapters`, no `generated_at`/`summary`) from the markers whose `kind` is `chapter` or `section` (case-insensitive), sorted by time; each chapter is `start_s` rounded to 0.1 s plus the stripped marker name. The first chapter is forced to 0 when it starts within 1 s of 0, an empty name is skipped and a title over 40 characters is truncated to 40, each with a warning; no chapter markers means no file and a warning. The file is validated against `schemas/chapters.schema.json` before writing.
 - Clip-level markers (`timeline clip .markers`) are out of scope: they are counted and reported as `clip_markers_ignored`, never mapped.
-- `--json` reports `output`, `todo`, `sequence`, `markers`, `rose`, `clip_markers_ignored`, `wall_time_s`, `llm_cost_usd`.
+- `--json` reports `output`, `todo`, `sequence`, `markers`, `rose`, `clip_markers_ignored`, `chapters`, `chapters_output`, `warnings`, `wall_time_s`, `llm_cost_usd`.
 - Exit codes: `0`, `2` user error (missing file, not a FilmCraft project, unknown `--sequence`, no sequence, bad marker shape), `3` runtime failure (ffmpeg or `filmcraft-cli` failing, missing binary).
 
 ## Loudness (`loudness.py`)

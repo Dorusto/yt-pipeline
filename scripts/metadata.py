@@ -14,7 +14,8 @@ chapter source of truth) instead of the model answer.
 Usage:
     python3 metadata.py SRT --context CONTEXT.md [--title TITLE]
         [--chapters chapters.json] [--previous-url URL] [--repo-url URL]
-        [--out-dir DIR] [--name NAME] [--prompt PATH] [--json]
+        [--out-dir DIR] [--name NAME] [--prompt PATH] [--omit PART[,PART]]
+        [--json]
 """
 
 import argparse
@@ -23,6 +24,7 @@ import sys
 import time
 from pathlib import Path
 
+from common.chapters import ChaptersFileError, read_chapters
 from common.channel import (
     DESCRIPTION_PARTS,
     description_order,
@@ -32,9 +34,8 @@ from common.channel import (
     style_section,
     style_strings,
 )
-from common.config import ConfigError, load_config
+from common.config import METADATA_OMIT_PARTS, ConfigError, load_config
 from common.llm import LLMError, make_client
-from common.schema import SchemaError, validate_or_raise
 from common.srt import format_clock, format_transcript, parse_srt
 from common.text import read_text
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
@@ -224,21 +225,10 @@ def validate_chapters(chapters, srt_end):
 
 def load_chapters_file(path):
     """Read a ``chapters.json``, validate it against the schema and return model-shaped chapters."""
-    resolved = Path(path).expanduser()
     try:
-        text = resolved.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        raise MetadataError(f"chapters file not found: {resolved}")
-    except OSError as exc:
-        raise MetadataError(f"cannot read chapters file '{resolved}': {exc}")
-    try:
-        document = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise MetadataError(f"chapters file '{resolved}' is not valid JSON: {exc}")
-    try:
-        validate_or_raise(document, "chapters")
-    except SchemaError as exc:
-        raise MetadataError(f"chapters file '{resolved}' is not valid chapters.json: {exc}")
+        document = read_chapters(path)
+    except ChaptersFileError as exc:
+        raise MetadataError(str(exc))
     return [
         {"timestamp": format_clock(chapter["start_s"]), "title": chapter["title"]}
         for chapter in document["chapters"]
@@ -257,11 +247,42 @@ def fill_members(fixed, members):
     return filled
 
 
-def build_description(fields, lang, fixed, previous_url, order=None):
+def resolve_omit(cli_values, config):
+    """The description parts to leave out: ``--omit`` when given, else ``metadata.omit``, else none."""
+    if cli_values is not None:
+        names = []
+        for value in cli_values:
+            names.extend(part.strip() for part in value.split(",") if part.strip())
+        for name in names:
+            if name not in METADATA_OMIT_PARTS:
+                raise MetadataError(
+                    f"--omit part must be one of: {', '.join(METADATA_OMIT_PARTS)}"
+                )
+        return tuple(dict.fromkeys(names))
+    section = config.get("metadata")
+    if not isinstance(section, dict):
+        return ()
+    names = section.get("omit")
+    if not names:
+        return ()
+    if not isinstance(names, list):
+        raise ConfigError("metadata.omit must be a list")
+    for name in names:
+        if name not in METADATA_OMIT_PARTS:
+            raise ConfigError(
+                f"metadata.omit contains unknown part '{name}'; valid parts: "
+                f"{', '.join(METADATA_OMIT_PARTS)}"
+            )
+    return tuple(names)
+
+
+def build_description(fields, lang, fixed, previous_url, order=None, omit=()):
     if order is None:
         order = DESCRIPTION_PARTS
     paragraphs = []
     for part in order:
+        if part in omit:
+            continue
         if part == "intro":
             paragraphs.append(fields["intro"][lang])
         elif part == "github":
@@ -333,6 +354,7 @@ def run(
     prompt_path=None,
     chapters_path=None,
     title=None,
+    omit=None,
 ):
     """Build the draft and return the ``--json`` summary; raise ``MetadataError`` on bad input."""
     started = time.monotonic()
@@ -346,6 +368,7 @@ def run(
         raise MetadataError("--title must be a non-empty string")
 
     config = load_config()
+    omit_parts = resolve_omit(omit, config)
     fixed = fixed_strings(config)
     style = style_strings(config)
     order = description_order(style)
@@ -388,8 +411,8 @@ def run(
         file_chapters if file_chapters is not None else fields["chapters"], srt_end
     )
 
-    ro_description = build_description(fields, "ro", fixed, previous_url, order)
-    en_description = build_description(fields, "en", fixed, previous_url, order)
+    ro_description = build_description(fields, "ro", fixed, previous_url, order, omit_parts)
+    en_description = build_description(fields, "en", fixed, previous_url, order, omit_parts)
 
     output_name = name or srt_path.stem
     out_path = Path(out_dir).expanduser() if out_dir else srt_path.parent
@@ -460,6 +483,16 @@ def build_parser():
     parser.add_argument("--out-dir", default=None, help="output folder (default: the SRT's parent)")
     parser.add_argument("--name", default=None, help="draft name (default: the SRT stem)")
     parser.add_argument("--prompt", default=None, help="alternative prompt file")
+    parser.add_argument(
+        "--omit",
+        action="append",
+        default=None,
+        metavar="PART[,PART]",
+        help=(
+            "description parts to leave out, comma-separated and repeatable "
+            f"({', '.join(METADATA_OMIT_PARTS)}); overrides metadata.omit"
+        ),
+    )
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
     return parser
 
@@ -477,6 +510,7 @@ def main(argv=None):
             prompt_path=args.prompt,
             chapters_path=args.chapters,
             title=args.title,
+            omit=args.omit,
         )
     except (MetadataRuntimeError, LLMError) as exc:
         return report_error(exc, EXIT_RUNTIME, args.json)

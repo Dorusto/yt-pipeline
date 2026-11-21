@@ -197,11 +197,11 @@ def first_face_candidate_id(edit, words):
     )
 
 
-def write_chapters(tmp_path, chapters):
+def write_chapters(tmp_path, chapters, schema_version="0.1"):
     path = tmp_path / "chapters.json"
     path.write_text(
         json.dumps({
-            "schema_version": "0.1",
+            "schema_version": schema_version,
             "generated_at": "2026-10-21T00:00:00+00:00",
             "tool": "scripts/chapters.py",
             "chapters": chapters,
@@ -290,6 +290,20 @@ def test_with_chapters_fields_are_filled(tmp_path, monkeypatch, capsys):
     document = json.loads((tmp_path / "shorts_candidates.json").read_text(encoding="utf-8"))
     validate_or_raise(document, "shorts_candidates")
     assert all(candidate["chapter_start_s"] is not None for candidate in document["candidates"])
+    assert all(candidate["chapter_title"] in ("Intro", "Demo") for candidate in document["candidates"])
+
+
+def test_numeric_schema_version_chapters_load(tmp_path, monkeypatch, capsys):
+    edit, words = long_fixture(tmp_path)
+    chapters = write_chapters(tmp_path, [
+        {"start_s": 0.0, "title": "Intro", "summary": "Start."},
+        {"start_s": 50.0, "title": "Demo", "summary": "Demo."},
+    ], schema_version=1)
+    client = AutoScoreClient()
+    code = run_main(tmp_path, monkeypatch, client, edit, words, extra=["--chapters", str(chapters), "--json"])
+    assert code == 0
+    document = json.loads((tmp_path / "shorts_candidates.json").read_text(encoding="utf-8"))
+    validate_or_raise(document, "shorts_candidates")
     assert all(candidate["chapter_title"] in ("Intro", "Demo") for candidate in document["candidates"])
 
 
