@@ -678,13 +678,20 @@ def process_session(session, config, warnings, state, camera_duration, review_ro
         warnings.append(f"missing media: {screen}")
 
     sentences = split_sentences(words, config["pause_gap_s"])
-    spans = []
-    spans.extend(pause_removals(words, config, camera_duration, warnings, camera))
-    spans.extend(filler_removals(words, config))
+    filler_spans = filler_removals(words, config)
     retake_spans, retake_map = retake_removals(words, sentences, config)
-    spans.extend(retake_spans)
     hallucination_spans = hallucination_removals(segments, config, warnings, camera)
-    spans.extend(hallucination_spans)
+    removed_spans = filler_spans + retake_spans + hallucination_spans
+    kept_words = [
+        word
+        for word in words
+        if not any(
+            span["start"] - 1e-9 <= word["start"] and word["end"] <= span["end"] + 1e-9
+            for span in removed_spans
+        )
+    ]
+    spans = pause_removals(kept_words, config, camera_duration, warnings, camera)
+    spans.extend(removed_spans)
     if hallucination_spans:
         warnings.append(
             f"dropped {len(hallucination_spans)} hallucination segment(s) in '{Path(camera).name}'"

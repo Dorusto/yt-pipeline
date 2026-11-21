@@ -153,6 +153,31 @@ def test_crop_filter_from_path_rejects_other_crop_sizes():
         sg.crop_filter_from_path(record)
 
 
+def test_piecewise_expression_shifts_absolute_times_by_the_segment_start():
+    points = [
+        {"t_s": 644.5, "x": 851, "y": 0},
+        {"t_s": 645.0, "x": 900, "y": 0},
+    ]
+    assert (
+        sg.piecewise_expression(points, "x", start=644.5)
+        == "if(lt(t,0.500),851.00+(t-0.000)*98.0000,900.00)"
+    )
+
+
+def test_crop_filter_from_path_uses_segment_relative_times():
+    record = {
+        "crop_w": 608,
+        "crop_h": 1080,
+        "points": [
+            {"t_s": 644.5, "x": 851, "y": 0},
+            {"t_s": 645.0, "x": 900, "y": 0},
+        ],
+    }
+    crop = sg.crop_filter_from_path(record, start=644.5)
+    assert "851.00+(t-0.000)" in crop
+    assert "644.5" not in crop
+
+
 def test_simplify_points_keeps_the_ends():
     points = [{"t_s": float(i), "x": i, "y": 0} for i in range(120)]
     simplified = sg.simplify_points(points, max_points=40)

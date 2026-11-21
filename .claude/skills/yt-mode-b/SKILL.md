@@ -33,7 +33,7 @@ yt rough_cut sessions.yaml --out edit.json \
 
 ### Cut rules
 
-- **Pause cuts**: a gap between words longer than `pause_gap_s` is cut, keeping `handle_s` (0.3 s by default) on each side so words are not clipped. The silence before the first word and after the last word is cut too (the tail needs the media duration; a missing duration is a warning).
+- **Pause cuts**: a gap between words longer than `pause_gap_s` is cut, keeping `handle_s` (0.3 s by default) on each side so words are not clipped. The handles are computed on the words that survive the filler, retake and hallucination cuts, so a removed word's handle is not left as a window with no kept word. The silence before the first word and after the last word is cut too (the tail needs the media duration; a missing duration is a warning).
 - **Filler cuts**: a token in `fillers.always` is dropped whenever it stands alone; `ok` is dropped only as a hesitation between two pauses (never when it opens a sentence that continues within `pause_gap_s`); a token in `fillers.repeated` is dropped only when it repeats within `repeat_window_s` (a stutter). Isolated occurrences are kept.
 - **Retake cuts**: a sentence restarted by a later sentence within `retake_window_s` (normalised-word prefix similarity `>= retake_similarity`, at least `retake_min_words`) is cut, so the last take survives. Chains work naturally.
 - **Hallucination cuts**: a Whisper segment that is not speech is dropped — its whole normalised text matches the `hallucinations` list, it has a word in a script other than the session `language`, or `no_speech_prob`/`avg_logprob` cross the `hallucination_no_speech_prob`/`hallucination_avg_logprob` thresholds. The kept window's reason is `cut: hallucination 'muzica'` and the summary counts them in `cuts.hallucination`.
@@ -159,10 +159,13 @@ station CLIs as subprocesses and imports none of them.
 
 - **Folder layouts.** The subfolder layout has a `camera/` folder and an
   `ecran/` (or `screen/`) folder; the flat layout keeps the camera and screen
-  files directly in `FOLDER` (camera files start with `camera `, screen files
-  carry a `YYYY-MM-DD HH-MM-SS` name timestamp; other videos are ignored
-  silently). Derived matte exports (`*-Alpha.mov`, `*_matte.mov`) are never
-  camera or screen candidates.
+  files directly in `FOLDER` (camera files start with `camera ` or are phone
+  clip names `IMG_`/`VID_` + `YYYYMMDD_HHMMSS`, screen files carry a
+  `YYYY-MM-DD HH-MM-SS` name timestamp; other videos are ignored silently). A
+  camera file that resolves to a file already seen (a symlink) is not a second
+  session: the first in sorted order is kept and each duplicate warns once.
+  Derived matte exports (`*-Alpha.mov`, `*_matte.mov`) are never camera or
+  screen candidates.
 - **Pairing.** A camera file pairs with the screen file whose name timestamp is
   nearest within `pair_tolerance_s` (default 10 s), so a screen recording that
   starts a second or two before the camera still pairs. Pairs are assigned
