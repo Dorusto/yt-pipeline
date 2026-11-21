@@ -60,6 +60,112 @@ per-key value makes the ledger correct without a deployment rule.
 the ledger format is unchanged; the skill, `docs/AGENT_SETUP.md` and
 `docs/RULES.md` describe the per-key value.
 
+## [2026-11-21] FilmCraft export: an audio-only source does not stop the export (V040Q lot S1)
+
+**Context:** Issue #153: the phone vlog run without `FILMCRAFT_CLI` wrote a
+black project with only warnings. Reproduce-first on the current branch: the
+exact repro does not reproduce — the ffprobe fallback reads the facts and
+unreadable clips stop with exit 2 naming `FILMCRAFT_CLI` — but the named check
+does: a source with no video stream aborted the export with exit 2.
+
+**Decision:** `ffprobe_info` returns the media facts for a readable file even
+when it has no video stream; `probed_info` accepts a `filmcraft-cli probe`
+answer with `video` or `audio_streams`; `build_project` treats a source as
+missing facts only when its info has neither.
+
+**Consequence:** Files touched — `scripts/export_filmcraft.py`,
+`tests/test_export_filmcraft.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-filmcraft/SKILL.md`, `CHANGELOG.md`; no CLI change, no
+schema change.
+
+## [2026-11-21] The Shorts crop path is relative to the segment start (V040Q lot Q1 n1)
+
+**Context:** `reframe.py` writes the crop path with absolute timeline seconds
+(`t_s` = 644.5, 645.0, ...). `shorts_generator.piecewise_expression()` turned
+those into `if(lt(t,644.6), x0+(t-644.5)*slope, ...)`, but the render seeks with
+`ffmpeg -ss start -to end -i`, so ffmpeg's `t` restarts at 0 for each segment.
+With `t` in 0..57 the first branch was taken for the whole clip and extrapolated
+644 s backwards: `x` ran far out of range and was clamped to the right edge. The
+tests missed it because they used a single point with `t_s: 0.0`.
+
+**Decision:** `piecewise_expression(points, key, start=0.0)` subtracts `start`
+from every `t_s` before building the branches; `crop_filter_from_path`,
+`_coord_expr` and `split_filter_from_path` take the same optional `start` and
+pass it through, and the three call sites in `main()` pass the segment start.
+The default `0.0` keeps every existing caller and test working. `reframe.py` and
+`scripts/common/vertical.py` are unchanged (the vertical render uses `trim`, so
+its absolute times are correct).
+
+**Consequence:** Files touched — `scripts/shorts_generator.py`,
+`tests/test_shorts_helpers.py`, `docs/guides/tools.md`, `CHANGELOG.md`; no
+schema change, no CLI change.
+
+---
+
+## [2026-11-21] Pause handles are computed on the words that survive the other cuts (V040Q lot Q1 n2)
+
+**Context:** `pause_removals()` computed the 0.3 s handle from the neighbours of
+every gap using all words, including words another rule removes later
+(hallucination, filler, retake). The removed word's span was cut, but the handle
+kept next to it stayed, and `kept_windows()` returned it as a window with no
+kept word. On a real phone vlog 50 of 187 windows were exactly 0.3 s with no
+word.
+
+**Decision:** `process_session()` computes the filler, retake and hallucination
+removals first, then runs `pause_removals()` on the words that remain after
+those removals (a word is covered when a span contains it within 1e-9 s), and
+merges the pause spans with the other removals. The filler, retake and
+hallucination detection itself still runs on the full word list, and
+`pause_removals()` keeps its signature; the lead-in and tail are now computed
+from the first/last kept word.
+
+**Consequence:** Files touched — `scripts/rough_cut.py`,
+`tests/test_rough_cut_hallucinations.py`, `tests/test_rough_cut.py` (the retake
+window now starts at the first kept word's handle), `docs/guides/tools.md`,
+`CHANGELOG.md`; no schema change, no CLI change.
+
+---
+
+## [2026-11-21] The flat Mode B layout accepts phone clip names (V040Q lot Q1 n3)
+
+**Context:** `layout_camera_files()` in the flat layout only accepted files
+whose stem starts with `camera `; phone clips `IMG_YYYYMMDD_HHMMSS.mp4` are
+neither camera (no prefix) nor screen (no `YYYY-MM-DD HH-MM-SS` name timestamp),
+so they were ignored and `mode_b.py` exited 3 with `no camera files in ...`.
+`edit_select.py` was fixed in #134 n1 with the shared helper `is_camera_slot`;
+the folder scanner of `mode_b.py` was not.
+
+**Decision:** `scripts/common/sessions.py` gains `is_camera_name(name)`: a file
+name is a camera angle when its stem starts with the `camera ` prefix or matches
+the phone clip name `IMG_`/`VID_` + `YYYYMMDD_HHMMSS`. `mode_b.py` uses it in
+both flat-layout scanners (camera files are camera names, screen files are not),
+so the rule lives once. `edit_select.py` is unchanged.
+
+**Consequence:** Files touched — `scripts/common/sessions.py`,
+`scripts/mode_b.py`, `tests/test_common_sessions.py`, `tests/test_mode_b.py`,
+`docs/guides/tools.md`, `docs/guides/user-guide.md`,
+`.claude/skills/yt-mode-b/SKILL.md`, `CHANGELOG.md`; no schema change, no CLI
+change.
+
+---
+
+## [2026-11-21] Symlinks in camera/ are not separate sessions (V040Q lot Q1 n4)
+
+**Context:** `scan_sessions()` built one session per file returned by
+`layout_camera_files()`; a symlink in `camera/` that points to a real file in
+the same folder (the `camera IMG_...` workaround people created for
+`edit_select`) was a second entry, so N real clips + N symlinks gave 2N sessions
+and the rough cut was doubled (31.6 min instead of 15.8 on the real vlog).
+
+**Decision:** `scan_sessions()` de-duplicates the camera files by resolved path
+before pairing: the first entry in the sorted order is kept and every skipped
+duplicate warns once (`duplicate camera file: '<name>' resolves to '<kept>'`).
+The deduped list feeds the sessions, the pairing and the manifest.
+
+**Consequence:** Files touched — `scripts/mode_b.py`, `tests/test_mode_b.py`,
+`.claude/skills/yt-mode-b/SKILL.md`, `CHANGELOG.md`; no schema change, no CLI
+change.
+
 ---
 
 ## [2026-11-20] subs_from_export builds the SRT from the exported audio itself (V040P lot n2b)

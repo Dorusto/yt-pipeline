@@ -108,6 +108,28 @@ def test_span_pads_stop_at_the_next_word(tmp_path):
     assert out_s == 3.35
 
 
+def test_span_pad_stops_at_the_neighbour_and_keeps_the_full_pad_otherwise(tmp_path):
+    document = {"sources": [{"file": f"{CAMERA}.mp4"}]}
+    close_dir = tmp_path / "close"
+    close_dir.mkdir()
+    close = [("acesta", 2.0, 2.4), ("e", 2.5, 2.6), ("test.", 2.9, 3.3), ("Altă", 3.5, 3.9)]
+    (close_dir / f"{CAMERA}_words.json").write_text(json.dumps(
+        {"segments": [{"words": [{"word": w, "start": a, "end": b} for w, a, b in close]}]}), encoding="utf-8")
+    _, _, out_s = edit_select.resolve_span(
+        {"session": CAMERA, "from": "acesta e", "to": "test"}, 1, close_dir, {}, document,
+        edit_select.DEFAULT_SPAN_PAD_IN_S, edit_select.DEFAULT_SPAN_PAD_OUT_S)
+    assert out_s == 3.45
+    distant_dir = tmp_path / "distant"
+    distant_dir.mkdir()
+    distant = [("acesta", 2.0, 2.4), ("e", 2.5, 2.6), ("test.", 2.9, 3.3), ("Altă", 10.0, 10.4)]
+    (distant_dir / f"{CAMERA}_words.json").write_text(json.dumps(
+        {"segments": [{"words": [{"word": w, "start": a, "end": b} for w, a, b in distant]}]}), encoding="utf-8")
+    _, _, out_s = edit_select.resolve_span(
+        {"session": CAMERA, "from": "acesta e", "to": "test"}, 1, distant_dir, {}, document,
+        edit_select.DEFAULT_SPAN_PAD_IN_S, edit_select.DEFAULT_SPAN_PAD_OUT_S)
+    assert out_s == 3.75
+
+
 def test_span_pad_flags_override_the_defaults(tmp_path):
     code, out = run(tmp_path, [{"session": CAMERA, "from": "acesta e", "to": "test"}],
                     extra=["--span-pad-in-s", "0", "--span-pad-out-s", "0"])

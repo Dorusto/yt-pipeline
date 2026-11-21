@@ -1,8 +1,16 @@
-from common.sessions import is_camera_slot
+from common.sessions import is_camera_name, is_camera_slot
 
 
 def slot(clip, slot_id="w1"):
     return {"id": slot_id, "clip": clip, "in_s": 0.0, "out_s": 1.0}
+
+
+def test_phone_clip_names_are_camera_names():
+    assert is_camera_name("IMG_20260101_100000.mp4") is True
+    assert is_camera_name("VID_20260101_100000.mp4") is True
+    assert is_camera_name("camera 2026-01-01 10-00-00.mp4") is True
+    assert is_camera_name("2026-01-01 10-00-00.mp4") is False
+    assert is_camera_name("notes.mp4") is False
 
 
 def test_a_single_phone_clip_is_a_camera():

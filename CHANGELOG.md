@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Watchdog: a started run that ended without a done message sends one alert per run start (an ntfy JSON poll plus a working-tree check), so a silent death is noticed.
 - Watchdog: the run-spend ledger keeps the last-seen daily usage per API key (a short fingerprint, never the key) and clears it when a run starts, so a second watchdog reading another key or a reset state can no longer inflate `run_spend_usd`.
+- FilmCraft export: a source with no video stream (audio-only) no longer stops the export; it is exported with its audio facts.
+- Shorts: the tracked crop path is relative to the segment start, so a Short that does not start at 0 keeps the subject in frame instead of pinning the crop to the right edge.
+- Mode B rough cut: the pause handles are computed on the words that survive the filler, retake and hallucination cuts, so no 0.3 s window with no kept word is left.
+- Mode B: the flat layout accepts phone clip names (`IMG_YYYYMMDD_HHMMSS` / `VID_...`), so a flat folder of phone clips is no longer rejected with `no camera files`.
+- Mode B: symlinks in `camera/` are de-duplicated by resolved path (the first in sorted order is kept, one warning per duplicate), so a symlinked camera file is not a second session and the rough cut is not doubled.
 - Chapters: a hand-written `chapters.json` with a numeric `schema_version` (`1` or `1.0`) loads in the FilmCraft export, the metadata draft and the Shorts ranking; a value that is neither a string nor a number fails with an error naming the expected type.
 - FilmCraft export: each video item and its matching audio item share a `link`, so moving one moves the other; screen slots stay unlinked from the camera audio.
 - FilmCraft export: the media facts come from `filmcraft-cli probe` when it is installed, else from ffprobe; when neither can read a clip the export stops with exit 2 and writes nothing (one line naming `FILMCRAFT_CLI`) instead of writing a project that would render black; `--allow-minimal-media` keeps the old behaviour.

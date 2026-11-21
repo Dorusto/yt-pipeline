@@ -144,3 +144,44 @@ def test_main_drops_hallucination_end_to_end(tmp_path, capsys):
     assert any(decision["reason"] == "hallucination 'muzica'" for decision in rejected)
     for slot in edit["video"]:
         assert not (slot["in_s"] <= 5.0 and slot["out_s"] >= 5.6)
+
+
+def test_pause_handles_are_computed_on_the_words_that_survive_the_other_cuts(tmp_path, capsys):
+    words_path = tmp_path / "words.json"
+    words_path.write_text(json.dumps({"segments": [
+        {
+            "id": 0, "start": 0.0, "end": 4.9, "text": "Bună lume Salut nou",
+            "no_speech_prob": 0.01, "avg_logprob": -0.2,
+            "words": [
+                {"word": "Bună", "start": 0.0, "end": 0.4},
+                {"word": "lume", "start": 0.5, "end": 0.9},
+                {"word": "Salut", "start": 4.0, "end": 4.4},
+                {"word": "nou", "start": 4.5, "end": 4.9},
+            ],
+        },
+        {
+            "id": 1, "start": 2.0, "end": 2.5, "text": "Muzica",
+            "no_speech_prob": 0.9, "avg_logprob": -1.5,
+            "words": [{"word": "Muzica", "start": 2.0, "end": 2.5}],
+        },
+    ]}), encoding="utf-8")
+    sessions_path = tmp_path / "sessions.yaml"
+    sessions_path.write_text(yaml.safe_dump({"sessions": [
+        {"camera": "/rec/cam.mp4", "words": str(words_path)}
+    ]}), encoding="utf-8")
+    out = tmp_path / "edit.json"
+    code = rc.main([str(sessions_path), "--out", str(out), "--json"])
+    captured = capsys.readouterr()
+    assert code == 0
+    summary = json.loads(captured.out)
+    assert summary["cuts"]["hallucination"] == 1
+    edit = json.loads(out.read_text(encoding="utf-8"))
+    windows = [(slot["in_s"], slot["out_s"]) for slot in edit["video"]]
+    assert windows == [(0.0, 1.2), (3.7, 5.2)]
+    kept = [(0.0, 0.4), (0.5, 0.9), (4.0, 4.4), (4.5, 4.9)]
+    for start, end in windows:
+        if end - start < 0.3:
+            assert any(
+                start <= (word_start + word_end) / 2 < end
+                for word_start, word_end in kept
+            ), f"window ({start}, {end}) has no kept word"
