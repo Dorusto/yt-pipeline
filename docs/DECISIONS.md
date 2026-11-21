@@ -4,6 +4,33 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] fcproj_markers --chapters rebuilds chapters.json from the project markers (V040P lot n3a)
+
+**Context:** After a trim in FilmCraft the old `chapters.json` no longer matches
+the timeline; the chapter list had to be rebuilt by hand, and the project already
+carries the chapters as sequence-level chapter/section markers.
+
+**Decision:** `fcproj_markers.py --chapters PATH` writes a `chapters.json`
+(`schema_version`, `tool`, `chapters`, no `generated_at`/`summary`) from the
+sequence-level markers whose `kind` is `chapter` or `section` (case-insensitive),
+sorted by time; each chapter is `start_s` rounded to 0.1 s plus the stripped
+marker name. The first chapter is forced to 0 only when it starts within 1 s of
+0, an empty name is skipped and a title over 40 characters is truncated to 40
+(rstrip), each with a warning; no chapter markers means no file and a warning.
+The document is validated against `schemas/chapters.schema.json` before the
+atomic write. The `--json` summary gains `chapters`, `chapters_output` and
+`warnings`; warnings print as `warning: ...` on stderr in human mode and the exit
+code stays 0. Without the flag nothing changes.
+
+**Consequence:** Files touched — `scripts/fcproj_markers.py`,
+`tests/test_fcproj_markers.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-filmcraft/SKILL.md`, `CHANGELOG.md`; no schema change. The
+file has the same shape `chapters.py` and `edit_select.py` write, so
+`export_filmcraft.py --chapters`, `metadata.py --chapters` and
+`publish.py --chapters` read it unchanged.
+
+---
+
 ## [2026-11-20] metadata --omit leaves fixed sentences out (V040P lot n4)
 
 **Context:** `metadata.py` always added the subscribe line and the channel's

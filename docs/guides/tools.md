@@ -388,18 +388,19 @@ See `docs/ARCHITECTURE.md` for how the generated Kdenlive/MLT XML is structured,
 
 ### Timeline markers (fcproj_markers.py)
 
-`fcproj_markers.py` reads the sequence-level markers of a FilmCraft `.fcproj` project (read-only) and writes two files next to it: `markers.json` in the shape `graphics_plan.py --markers` already consumes, and `todo.md` holding only the Rose markers — the redo list outside the editor. FilmCraft need not be installed. Skill: `yt-filmcraft`.
+`fcproj_markers.py` reads the sequence-level markers of a FilmCraft `.fcproj` project (read-only) and writes two files next to it: `markers.json` in the shape `graphics_plan.py --markers` already consumes, and `todo.md` holding only the Rose markers — the redo list outside the editor. With `--chapters` it also rebuilds `chapters.json` from the sequence-level chapter/section markers, so the chapter list survives a trim in the editor. FilmCraft need not be installed. Skill: `yt-filmcraft`.
 
 ```bash
 .venv/bin/python scripts/fcproj_markers.py project.fcproj --json
 .venv/bin/python scripts/fcproj_markers.py project.fcproj --sequence Main --out markers.json --todo todo.md
+.venv/bin/python scripts/fcproj_markers.py project.fcproj --chapters chapters.json
 ```
 
 | Script | Input | Output |
 |:---|:---|:---|
-| `fcproj_markers.py` | `.fcproj` project | `markers.json` (all markers) + `todo.md` (Rose markers) |
+| `fcproj_markers.py` | `.fcproj` project | `markers.json` (all markers) + `todo.md` (Rose markers) + `chapters.json` (with `--chapters`) |
 
-`--sequence` is required when the project has more than one sequence. Each marker carries `time_s` (ticks / 254016000000), `timecode` (`HH:MM:SS:FF` at the sequence frame rate), `name`, `comment`, `colour` and `kind`, sorted by time. Clip-level markers are counted and reported as `clip_markers_ignored`, never mapped. `--json` reports `output`, `todo`, `sequence`, `markers`, `rose`, `clip_markers_ignored`, `wall_time_s`, `llm_cost_usd`.
+`--sequence` is required when the project has more than one sequence. Each marker carries `time_s` (ticks / 254016000000), `timecode` (`HH:MM:SS:FF` at the sequence frame rate), `name`, `comment`, `colour` and `kind`, sorted by time. Clip-level markers are counted and reported as `clip_markers_ignored`, never mapped. `--chapters PATH` writes a `chapters.json` (`schema_version`, `tool`, `chapters`, no `generated_at`/`summary`) from the markers whose `kind` is `chapter` or `section` (case-insensitive), sorted by time: each chapter is `start_s` rounded to 0.1 s plus the stripped marker name; the first chapter is forced to 0 when it starts within 1 s of 0, an empty name is skipped and a title over 40 characters is truncated to 40, each with a warning; no chapter markers means no file and a warning. The file is validated against `schemas/chapters.schema.json` before writing. `--json` reports `output`, `todo`, `sequence`, `markers`, `rose`, `clip_markers_ignored`, `chapters`, `chapters_output`, `warnings`, `wall_time_s`, `llm_cost_usd`.
 
 ### FilmCraft export (export_filmcraft.py)
 

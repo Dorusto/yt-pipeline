@@ -3,6 +3,7 @@ from pathlib import Path
 
 import fcproj_markers as fm
 import graphics_plan
+from common.schema import validate_or_raise
 
 TICKS = 254016000000
 
@@ -216,3 +217,125 @@ def test_default_outputs_next_to_project(tmp_path, capsys):
     assert (tmp_path / "markers.json").is_file()
     assert (tmp_path / "todo.md").is_file()
     capsys.readouterr()
+
+
+def test_chapters_written_from_chapter_markers(tmp_path, capsys):
+    markers = [
+        marker(1, 0.5, "Intro", color="Green", kind="Chapter"),
+        marker(2, 30.0, "Capitolul 2", color="Green", kind="Chapter"),
+        marker(3, 12.0, "not a chapter", color="Mango"),
+    ]
+    project = write_project(tmp_path / "proj.fcproj", markers)
+    chapters_path = tmp_path / "chapters.json"
+    rc, _, _, summary, err = run(tmp_path, capsys, project, extra=["--chapters", str(chapters_path)])
+    assert rc == 0
+    document = json.loads(chapters_path.read_text(encoding="utf-8"))
+    assert document["schema_version"] == "1"
+    assert document["tool"] == "scripts/fcproj_markers.py"
+    assert "generated_at" not in document
+    assert [chapter["start_s"] for chapter in document["chapters"]] == [0.0, 30.0]
+    assert [chapter["title"] for chapter in document["chapters"]] == ["Intro", "Capitolul 2"]
+    assert all("summary" not in chapter for chapter in document["chapters"])
+    validate_or_raise(document, "chapters")
+    assert summary["chapters"] == 2
+    assert summary["chapters_output"] == str(chapters_path)
+    assert summary["warnings"] == []
+    assert err == ""
+
+
+def test_chapters_accept_section_kind_case_insensitive(tmp_path, capsys):
+    markers = [
+        marker(1, 0.0, "Start", color="Green", kind="Section"),
+        marker(2, 20.0, "Mijloc", color="Green", kind="section"),
+        marker(3, 40.0, "Sfarsit", color="Green", kind="SECTION"),
+        marker(4, 10.0, "comentariu", color="Mango", kind="Comment"),
+    ]
+    project = write_project(tmp_path / "proj.fcproj", markers)
+    chapters_path = tmp_path / "chapters.json"
+    rc, _, _, summary, _ = run(tmp_path, capsys, project, extra=["--chapters", str(chapters_path)])
+    assert rc == 0
+    document = json.loads(chapters_path.read_text(encoding="utf-8"))
+    assert [chapter["title"] for chapter in document["chapters"]] == ["Start", "Mijloc", "Sfarsit"]
+    assert [chapter["start_s"] for chapter in document["chapters"]] == [0.0, 20.0, 40.0]
+    assert summary["chapters"] == 3
+
+
+def test_first_chapter_not_at_zero_kept_with_warning(tmp_path, capsys):
+    markers = [marker(1, 5.0, "Dupa intro", color="Green", kind="Chapter")]
+    project = write_project(tmp_path / "proj.fcproj", markers)
+    chapters_path = tmp_path / "chapters.json"
+    rc, _, _, summary, _ = run(tmp_path, capsys, project, extra=["--chapters", str(chapters_path)])
+    assert rc == 0
+    document = json.loads(chapters_path.read_text(encoding="utf-8"))
+    assert document["chapters"][0]["start_s"] == 5.0
+    assert any("not at 0" in warning for warning in summary["warnings"])
+
+
+def test_long_title_truncated_with_warning(tmp_path, capsys):
+    markers = [marker(1, 0.0, "A" * 45, color="Green", kind="Chapter")]
+    project = write_project(tmp_path / "proj.fcproj", markers)
+    chapters_path = tmp_path / "chapters.json"
+    rc, _, _, summary, _ = run(tmp_path, capsys, project, extra=["--chapters", str(chapters_path)])
+    assert rc == 0
+    document = json.loads(chapters_path.read_text(encoding="utf-8"))
+    assert document["chapters"][0]["title"] == "A" * 40
+    assert any("45" in warning and "truncated" in warning for warning in summary["warnings"])
+    validate_or_raise(document, "chapters")
+
+
+def test_empty_name_skipped_with_warning(tmp_path, capsys):
+    markers = [
+        marker(1, 0.0, "   ", color="Green", kind="Chapter"),
+        marker(2, 10.0, "Real", color="Green", kind="Chapter"),
+    ]
+    project = write_project(tmp_path / "proj.fcproj", markers)
+    chapters_path = tmp_path / "chapters.json"
+    rc, _, _, summary, _ = run(tmp_path, capsys, project, extra=["--chapters", str(chapters_path)])
+    assert rc == 0
+    document = json.loads(chapters_path.read_text(encoding="utf-8"))
+    assert [chapter["title"] for chapter in document["chapters"]] == ["Real"]
+    assert any("empty name" in warning for warning in summary["warnings"])
+
+
+def test_no_chapter_markers_writes_no_file_with_warning(tmp_path, capsys):
+    markers = [marker(1, 2.0, "verde", color="Green")]
+    project = write_project(tmp_path / "proj.fcproj", markers)
+    chapters_path = tmp_path / "chapters.json"
+    rc, _, _, summary, _ = run(tmp_path, capsys, project, extra=["--chapters", str(chapters_path)])
+    assert rc == 0
+    assert not chapters_path.exists()
+    assert summary["chapters"] == 0
+    assert summary["chapters_output"] is None
+    assert any("no chapter" in warning for warning in summary["warnings"])
+
+
+def test_without_chapters_flag_writes_no_chapters_file(tmp_path, capsys):
+    project = write_project(tmp_path / "proj.fcproj", default_markers())
+    rc, _, _, summary, _ = run(tmp_path, capsys, project)
+    assert rc == 0
+    assert not (tmp_path / "chapters.json").exists()
+    assert summary["chapters"] == 0
+    assert summary["chapters_output"] is None
+    assert summary["warnings"] == []
+
+
+def test_warnings_printed_on_stderr_in_human_mode(tmp_path, capsys):
+    markers = [marker(1, 5.0, "Dupa intro", color="Green", kind="Chapter")]
+    project = write_project(tmp_path / "proj.fcproj", markers)
+    chapters_path = tmp_path / "chapters.json"
+    rc = fm.main(
+        [
+            str(project),
+            "--chapters",
+            str(chapters_path),
+            "--out",
+            str(tmp_path / "markers.json"),
+            "--todo",
+            str(tmp_path / "todo.md"),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert chapters_path.is_file()
+    assert "warning:" in captured.err
+    assert "not at 0" in captured.err
