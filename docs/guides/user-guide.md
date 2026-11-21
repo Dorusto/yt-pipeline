@@ -335,9 +335,9 @@ error naming those three ways. In docs and examples the folder is written
 `<music-library>`. Tools only read the library — nothing is ever downloaded.
 
 `music_pick.py --list` (with `--json` for agents) reports every track with its
-path, duration, BPM and licence file status (a `<stem>.license`/`.licence`
-sidecar, else the library's own `LICENSE`/`LICENCE`/`COPYING` file, else
-`missing`).
+path, duration, BPM and licence file status (a `<stem>.license`/`.licence` or
+`<stem>-license.txt`/`-licence.txt` sidecar, else the library's own
+`LICENSE`/`LICENCE`/`COPYING` file, else `missing`).
 
 ## Costs ledger
 

@@ -4,6 +4,23 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] Pixabay licence certificates count as sidecars (V040P lot n5)
+
+**Context:** `music_pick.py` recognised only `<stem>.license`/`.licence`
+sidecars and a library `LICENSE`; a real library holds the Pixabay certificate
+as `<stem>-license.txt`, so every track was reported as `missing`.
+
+**Decision:** `licence_for` also accepts `<stem>-license.txt` and
+`<stem>-licence.txt` as a `sidecar` (case-insensitive on the file name, as
+before); the library-level names, the scoring, the choice file and the flags are
+unchanged.
+
+**Consequence:** Files touched — `scripts/music_pick.py`,
+`tests/test_music_pick.py`, `docs/guides/user-guide.md`,
+`.claude/skills/yt-music-pick/SKILL.md`, `CHANGELOG.md`; no schema change.
+
+---
+
 ## [2026-11-20] edit_select writes the chapters of the new cut (V040N2 lot n9)
 
 **Context:** After `edit_select.py` the old `chapters.json` no longer matches the

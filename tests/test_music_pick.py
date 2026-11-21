@@ -224,6 +224,25 @@ def test_list_reports_duration_bpm_and_licence(tmp_path, monkeypatch):
         assert Path(row["path"]).is_absolute()
 
 
+def test_licence_sidecar_accepts_pixabay_certificate_names(tmp_path):
+    library = tmp_path / "music"
+    library.mkdir()
+    track = library / "song.mp3"
+    track.write_bytes(b"fake")
+    entries = music_pick.library_entries(library)
+    assert music_pick.licence_for(track, entries) == ("missing", None)
+    certificate = library / "song-license.txt"
+    certificate.write_text("pixabay", encoding="utf-8")
+    entries = music_pick.library_entries(library)
+    assert music_pick.licence_for(track, entries) == ("sidecar", certificate)
+    certificate.rename(library / "song-licence.txt")
+    entries = music_pick.library_entries(library)
+    assert music_pick.licence_for(track, entries) == ("sidecar", library / "song-licence.txt")
+    (library / "song-licence.txt").rename(library / "SONG-LICENCE.TXT")
+    entries = music_pick.library_entries(library)
+    assert music_pick.licence_for(track, entries) == ("sidecar", library / "SONG-LICENCE.TXT")
+
+
 def test_list_marks_missing_licence_and_keeps_unmeasurable_tracks(tmp_path, monkeypatch):
     monkeypatch.setattr(music_pick, "measure_track", lambda track, cache, force=False: None)
     library = build_library(tmp_path, ["mid groove.mp3"])
