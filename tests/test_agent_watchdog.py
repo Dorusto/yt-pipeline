@@ -634,3 +634,98 @@ def test_stop_notification_reports_lot_cost(tmp_path, monkeypatch, capsys):
     blocked = [message for title, message in sent if title == "Blocked"]
     assert len(blocked) == 1
     assert "This lot has cost $0.42." in blocked[0]
+
+
+class _FakeNtfyResponse:
+    def __init__(self, body):
+        self._body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return self._body
+
+
+def test_done_message_since_finds_a_done_title(monkeypatch):
+    requested = {}
+
+    def fake_urlopen(request, timeout=None):
+        requested["url"] = request.full_url
+        return _FakeNtfyResponse(
+            b'{"event":"open","time":10}\n'
+            b'{"event":"message","time":100,"title":"V040Q lot R1 done","message":"x"}\n'
+        )
+
+    monkeypatch.setattr(watchdog.urllib.request, "urlopen", fake_urlopen)
+    assert watchdog.done_message_since("https://ntfy.example/topic", 50) is True
+    assert requested["url"] == "https://ntfy.example/topic/json?poll=1&since=50"
+
+
+def test_done_message_since_ignores_other_titles(monkeypatch):
+    bodies = [
+        b'{"event":"message","time":100,"title":"V040Q run started","message":"x"}\n',
+        b'{"event":"open","time":10}\n',
+    ]
+
+    def fake_urlopen(request, timeout=None):
+        return _FakeNtfyResponse(bodies.pop(0))
+
+    monkeypatch.setattr(watchdog.urllib.request, "urlopen", fake_urlopen)
+    assert watchdog.done_message_since("https://ntfy.example/topic", 50) is False
+    assert watchdog.done_message_since("https://ntfy.example/topic", 50) is False
+
+
+def test_dead_agent_alerts_once_per_run_start():
+    state = {}
+    message = watchdog.check_dead_agent(False, "2026-11-21T01:00:00+00:00", False, True, 0.0, state)
+    assert "without a done message" in message
+    assert watchdog.check_dead_agent(False, "2026-11-21T01:00:00+00:00", False, True, 0.0, state) is None
+    assert state["dead_alerted_for"] == "2026-11-21T01:00:00+00:00"
+
+
+def test_dead_agent_silent_for_a_finished_run():
+    assert watchdog.check_dead_agent(False, "2026-11-21T01:00:00+00:00", True, True, 0.0, {}) is None
+
+
+def test_dead_agent_silent_without_a_run_start():
+    assert watchdog.check_dead_agent(False, None, False, True, 0.0, {}) is None
+
+
+def test_dead_agent_silent_when_the_agent_runs():
+    assert watchdog.check_dead_agent(True, "2026-11-21T01:00:00+00:00", False, True, 0.0, {}) is None
+
+
+def test_dead_agent_silent_with_a_clean_tree_and_a_new_commit():
+    started = watchdog.parse_ts("2026-11-21T01:00:00+00:00")
+    assert watchdog.check_dead_agent(False, "2026-11-21T01:00:00+00:00", False, False, started + 60, {}) is None
+
+
+def test_main_sends_the_dead_agent_alert_once(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(watchdog, "read_api_key", lambda key_file: "key")
+    monkeypatch.setattr(watchdog, "fetch_daily_usage", lambda key: 0.1)
+    monkeypatch.setattr(watchdog, "agent_running", lambda: False)
+    monkeypatch.setattr(watchdog, "newest_mtime", lambda paths: 1.0)
+    monkeypatch.setattr(watchdog, "last_commit_time", lambda repo: 0.0)
+    monkeypatch.setattr(watchdog, "resolve_url", lambda: "https://ntfy.example/topic")
+    monkeypatch.setattr(watchdog, "done_message_since", lambda url, since: False)
+    monkeypatch.setattr(watchdog, "working_tree_dirty", lambda repo: True)
+    sent = []
+    monkeypatch.setattr(
+        watchdog, "send", lambda message, **k: sent.append((k.get("title"), message)) or 200
+    )
+    state_file = tmp_path / "state.json"
+    state_file.write_text(json.dumps({"run_started_at": "2026-11-21T01:00:00+00:00"}))
+    args = ["--repo", str(tmp_path), "--state-file", str(state_file), "--json"]
+    watchdog.main(args)
+    first = json.loads(capsys.readouterr().out)
+    watchdog.main(args)
+    second = json.loads(capsys.readouterr().out)
+    dead = [message for _, message in sent if "without a done message" in message]
+    assert len(dead) == 1
+    assert any("without a done message" in alert for alert in first["alerts"])
+    assert second["alerts"] == []
+
