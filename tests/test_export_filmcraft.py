@@ -319,6 +319,34 @@ def test_camera_video_and_audio_share_a_link(tmp_path, capsys):
     assert screen["link"] is None
 
 
+def test_phone_camera_slots_are_linked_without_a_screen(tmp_path, capsys):
+    names = ["IMG_20261101_120000.mp4", "IMG_20261101_120500.mp4", "IMG_20261101_121000.mp4"]
+    document = json.loads(EDIT.read_text(encoding="utf-8"))
+    document["sources"] = [
+        {"file": name, "path": str(make_video(tmp_path / name)), "duration_s": 10.0, "media_type": "video"}
+        for name in names
+    ]
+    document["video"] = [
+        {"id": f"w{index}", "clip": name, "in_s": 0.0, "out_s": 2.0, "score": 0.9, "reason": "hold"}
+        for index, name in enumerate(names, start=1)
+    ]
+    document["graphics"] = []
+    path = tmp_path / "edit.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    out = tmp_path / "out.fcproj"
+    rc = ef.main([str(path), "--out", str(out), "--json"])
+    assert rc == 0
+    tracks = tracks_of(json.loads(out.read_text(encoding="utf-8")))
+    camera = tracks["Camera 1"]["items"]
+    audio = tracks["Audio 1"]["items"]
+    assert [item["name"] for item in camera] == names
+    assert [item["name"] for item in audio] == names
+    assert len(camera) == len(audio) == len(names)
+    for video_clip, audio_clip in zip(camera, audio):
+        assert video_clip["link"] is not None
+        assert video_clip["link"] == audio_clip["link"]
+
+
 def test_every_clip_carries_a_link_key(tmp_path, capsys):
     overlays = make_overlay_dir(tmp_path)
     rc, out, summary, err = run_export(tmp_path, capsys, extra=["--graphics-dir", str(overlays)])
