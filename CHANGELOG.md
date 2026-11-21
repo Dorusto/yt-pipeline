@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Watchdog: a started run that ended without a done message sends one alert per run start (an ntfy JSON poll plus a working-tree check), so a silent death is noticed.
+- Watchdog: the run-spend ledger keeps the last-seen daily usage per API key (a short fingerprint, never the key) and clears it when a run starts, so a second watchdog reading another key or a reset state can no longer inflate `run_spend_usd`.
 - Chapters: a hand-written `chapters.json` with a numeric `schema_version` (`1` or `1.0`) loads in the FilmCraft export, the metadata draft and the Shorts ranking; a value that is neither a string nor a number fails with an error naming the expected type.
 - FilmCraft export: each video item and its matching audio item share a `link`, so moving one moves the other; screen slots stay unlinked from the camera audio.
 - FilmCraft export: the media facts come from `filmcraft-cli probe` when it is installed, else from ffprobe; when neither can read a clip the export stops with exit 2 and writes nothing (one line naming `FILMCRAFT_CLI`) instead of writing a project that would render black; `--allow-minimal-media` keeps the old behaviour.

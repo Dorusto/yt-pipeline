@@ -42,6 +42,7 @@ re-checked.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -355,6 +356,31 @@ def save_state(path, state):
     target.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
+def key_fingerprint(api_key):
+    """Return a short stable fingerprint of the API key; the key itself is never stored."""
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+
+
+def last_seen_for_key(state, fingerprint):
+    """Return the last-seen daily usage for this key, or None when unknown."""
+    values = state.get("usage_daily_last_seen")
+    if not isinstance(values, dict):
+        return None
+    value = values.get(fingerprint)
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
+def set_last_seen_for_key(state, fingerprint, value):
+    """Store the last-seen daily usage for this key in the state."""
+    values = state.get("usage_daily_last_seen")
+    if not isinstance(values, dict):
+        values = {}
+    values[fingerprint] = value
+    state["usage_daily_last_seen"] = values
+
+
 def write_spend_ledger(path, entries):
     """Write the run-spend ledger atomically (sums are recomputed from the entries)."""
     target = Path(path).expanduser()
@@ -581,7 +607,7 @@ def main(argv=None, now=None):
     if args.start_run:
         run_started_at = now_iso
         state["run_started_at"] = now_iso
-        state["usage_daily_last_seen"] = None
+        state["usage_daily_last_seen"] = {}
         entries = []
         if not args.dry_run:
             write_spend_ledger(ledger_path, entries)
@@ -592,18 +618,20 @@ def main(argv=None, now=None):
         if stale:
             run_started_at = now_iso
             state["run_started_at"] = now_iso
+            state["usage_daily_last_seen"] = {}
     if not running:
         state["agent_stopped_at"] = now_iso
 
     if daily_usd is not None:
-        last_seen = state.get("usage_daily_last_seen")
-        if last_seen is not None and run_started_at and daily_usd > last_seen:
+        fingerprint = key_fingerprint(api_key)
+        last_seen = last_seen_for_key(state, fingerprint)
+        if last_seen is not None and daily_usd > last_seen:
             delta = round(daily_usd - last_seen, 8)
             if args.dry_run:
                 entries = entries + [{"ts": now_iso, "cost_usd": delta, "note": "openrouter-delta"}]
             else:
                 entries = append_spend_entry(ledger_path, delta, "openrouter-delta", now_iso)
-        state["usage_daily_last_seen"] = daily_usd
+        set_last_seen_for_key(state, fingerprint, daily_usd)
 
     run_spend = run_spend_usd(entries, run_started_at, ledger_path)
     agent_start = agent_start_time(state, running)

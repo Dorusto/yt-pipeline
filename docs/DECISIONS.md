@@ -32,6 +32,36 @@ to the stop rules.
 
 ---
 
+## [2026-11-21] Watchdog: last-seen daily usage kept per API key (V040Q lot R1)
+
+**Context:** `run_spend_usd` reported 4.34 USD when the run's real spend was
+about 0.9. The state's `usage_daily_last_seen` was one scalar shared by every
+watchdog instance; a second watchdog reading a different API key (or a reset
+state) wrote a lower value, so the next check computed `daily_usd - last_seen`
+as the full daily total and appended it as an `openrouter-delta` entry — the
+ledger on this machine held 70 identical full-total entries.
+
+**Options:** (A) keep the scalar and document the one-watchdog rule; (B) keep
+the last-seen value per API key.
+
+**Decision:** B. `key_fingerprint(api_key)` is the first 12 hex characters of
+the SHA-256 of the key (the key itself is never stored);
+`last_seen_for_key`/`set_last_seen_for_key` read and write the
+`usage_daily_last_seen` mapping; an old scalar value is ignored, so the first
+check after this change adds no delta; the mapping is cleared when a run starts
+(`--start-run` or a run detected as new). `--kill-over-usd` is unchanged (it
+uses `daily_usd`, not the run spend).
+
+**Why not A:** the one-watchdog rule is a deployment promise the code cannot
+enforce, and the observed inflation came from exactly that second instance; a
+per-key value makes the ledger correct without a deployment rule.
+
+**Consequence:** `run_spend_usd` is the sum of the deltas since the run start;
+the ledger format is unchanged; the skill, `docs/AGENT_SETUP.md` and
+`docs/RULES.md` describe the per-key value.
+
+---
+
 ## [2026-11-20] subs_from_export builds the SRT from the exported audio itself (V040P lot n2b)
 
 **Context:** The publish chain could only build the timeline subtitles from

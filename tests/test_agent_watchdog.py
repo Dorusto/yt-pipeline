@@ -729,3 +729,71 @@ def test_main_sends_the_dead_agent_alert_once(tmp_path, monkeypatch, capsys):
     assert any("without a done message" in alert for alert in first["alerts"])
     assert second["alerts"] == []
 
+
+def test_run_spend_not_inflated_by_a_reset_state(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(watchdog, "read_api_key", lambda key_file: "key-a")
+    holder = {"usage": 4.34}
+    monkeypatch.setattr(watchdog, "fetch_daily_usage", lambda key: holder["usage"])
+    monkeypatch.setattr(watchdog, "agent_running", lambda: True)
+    monkeypatch.setattr(watchdog, "newest_mtime", lambda paths: 1.0)
+    monkeypatch.setattr(watchdog, "last_commit_time", lambda repo: 0.0)
+    monkeypatch.setattr(watchdog, "send", lambda *a, **k: None)
+    state_file = tmp_path / "state.json"
+    ledger = tmp_path / "run-spend.json"
+    state_file.write_text(json.dumps({
+        "run_started_at": "2026-11-21T20:00:00+00:00",
+        "usage_daily_last_seen": 0.0,
+    }))
+    ledger.write_text(json.dumps({"entries": []}))
+    args = [
+        "--repo", str(tmp_path), "--state-file", str(state_file), "--ledger", str(ledger),
+        "--watch", str(tmp_path), "--json",
+    ]
+    watchdog.main(args)
+    first = json.loads(capsys.readouterr().out)
+    assert first["run_spend_usd"] == 0.0
+    holder["usage"] = 4.5
+    watchdog.main(args)
+    second = json.loads(capsys.readouterr().out)
+    assert second["run_spend_usd"] == 0.16
+    holder["usage"] = 0.2
+    watchdog.main(args)
+    third = json.loads(capsys.readouterr().out)
+    assert third["run_spend_usd"] == 0.16
+    holder["usage"] = 0.5
+    watchdog.main(args)
+    fourth = json.loads(capsys.readouterr().out)
+    assert fourth["run_spend_usd"] == 0.46
+
+
+def test_last_seen_is_kept_per_key(tmp_path, monkeypatch, capsys):
+    keys = {"value": "key-a"}
+    monkeypatch.setattr(watchdog, "read_api_key", lambda key_file: keys["value"])
+    holder = {"usage": 4.34}
+    monkeypatch.setattr(watchdog, "fetch_daily_usage", lambda key: holder["usage"])
+    monkeypatch.setattr(watchdog, "agent_running", lambda: True)
+    monkeypatch.setattr(watchdog, "newest_mtime", lambda paths: 1.0)
+    monkeypatch.setattr(watchdog, "last_commit_time", lambda repo: 0.0)
+    monkeypatch.setattr(watchdog, "send", lambda *a, **k: None)
+    state_file = tmp_path / "state.json"
+    ledger = tmp_path / "run-spend.json"
+    state_file.write_text(json.dumps({"run_started_at": "2026-11-21T20:00:00+00:00"}))
+    ledger.write_text(json.dumps({"entries": []}))
+    args = [
+        "--repo", str(tmp_path), "--state-file", str(state_file), "--ledger", str(ledger),
+        "--watch", str(tmp_path), "--json",
+    ]
+    watchdog.main(args)
+    capsys.readouterr()
+    keys["value"] = "key-b"
+    holder["usage"] = 0.1
+    watchdog.main(args)
+    capsys.readouterr()
+    keys["value"] = "key-a"
+    holder["usage"] = 4.5
+    watchdog.main(args)
+    summary = json.loads(capsys.readouterr().out)
+    entries = json.loads(ledger.read_text())["entries"]
+    assert summary["run_spend_usd"] == 0.16
+    assert len(entries) == 1
+    assert entries[0]["cost_usd"] == 0.16
