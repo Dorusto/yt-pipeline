@@ -4,6 +4,30 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-21] The Shorts crop path is relative to the segment start (V040Q lot Q1 n1)
+
+**Context:** `reframe.py` writes the crop path with absolute timeline seconds
+(`t_s` = 644.5, 645.0, ...). `shorts_generator.piecewise_expression()` turned
+those into `if(lt(t,644.6), x0+(t-644.5)*slope, ...)`, but the render seeks with
+`ffmpeg -ss start -to end -i`, so ffmpeg's `t` restarts at 0 for each segment.
+With `t` in 0..57 the first branch was taken for the whole clip and extrapolated
+644 s backwards: `x` ran far out of range and was clamped to the right edge. The
+tests missed it because they used a single point with `t_s: 0.0`.
+
+**Decision:** `piecewise_expression(points, key, start=0.0)` subtracts `start`
+from every `t_s` before building the branches; `crop_filter_from_path`,
+`_coord_expr` and `split_filter_from_path` take the same optional `start` and
+pass it through, and the three call sites in `main()` pass the segment start.
+The default `0.0` keeps every existing caller and test working. `reframe.py` and
+`scripts/common/vertical.py` are unchanged (the vertical render uses `trim`, so
+its absolute times are correct).
+
+**Consequence:** Files touched — `scripts/shorts_generator.py`,
+`tests/test_shorts_helpers.py`, `docs/guides/tools.md`, `CHANGELOG.md`; no
+schema change, no CLI change.
+
+---
+
 ## [2026-11-20] subs_from_export builds the SRT from the exported audio itself (V040P lot n2b)
 
 **Context:** The publish chain could only build the timeline subtitles from

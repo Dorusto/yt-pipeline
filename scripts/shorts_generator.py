@@ -202,16 +202,20 @@ def fixed_crop_filter(x_offset: int) -> str:
     return f"crop={CROP_W}:{CROP_H}:{x_offset}:0"
 
 
-def piecewise_expression(points, key):
-    """ffmpeg expression of a piecewise-linear curve through the points' t_s and key."""
+def piecewise_expression(points, key, start=0.0):
+    """ffmpeg expression of a piecewise-linear curve through the points' t_s and key.
+
+    ``start`` is the segment's timeline start: the render seeks with ``-ss``, so
+    ffmpeg's ``t`` restarts at 0 and the points' absolute ``t_s`` are shifted.
+    """
     if not points:
         return "0"
     if len(points) == 1:
         return f"{float(points[0][key]):.2f}"
     segments = []
     for index in range(len(points) - 1):
-        t0 = float(points[index]["t_s"])
-        t1 = float(points[index + 1]["t_s"])
+        t0 = float(points[index]["t_s"]) - start
+        t1 = float(points[index + 1]["t_s"]) - start
         v0 = float(points[index][key])
         v1 = float(points[index + 1][key])
         if t1 <= t0:
@@ -239,7 +243,7 @@ def simplify_points(points, max_points=40):
     return picked
 
 
-def crop_filter_from_path(record) -> str:
+def crop_filter_from_path(record, start=0.0) -> str:
     """Build the ffmpeg crop filter for a reframe crop path record."""
     points = simplify_points(record.get("points") or [])
     if not points:
@@ -250,8 +254,8 @@ def crop_filter_from_path(record) -> str:
         raise ShortsRuntimeError(f"crop path is {crop_w}x{crop_h}, expected {CROP_W}x{CROP_H}")
     xs = {int(point["x"]) for point in points}
     ys = {int(point["y"]) for point in points}
-    x_expr = str(points[0]["x"]) if len(xs) == 1 else f"'{piecewise_expression(points, 'x')}'"
-    y_expr = str(points[0]["y"]) if len(ys) == 1 else f"'{piecewise_expression(points, 'y')}'"
+    x_expr = str(points[0]["x"]) if len(xs) == 1 else f"'{piecewise_expression(points, 'x', start)}'"
+    y_expr = str(points[0]["y"]) if len(ys) == 1 else f"'{piecewise_expression(points, 'y', start)}'"
     return f"crop={crop_w}:{crop_h}:{x_expr}:{y_expr}"
 
 
@@ -264,15 +268,15 @@ def centre_crop_record() -> dict:
     }
 
 
-def _coord_expr(points, key):
+def _coord_expr(points, key, start=0.0):
     """Format a crop coordinate: a bare number when constant, else a quoted expression."""
     values = {round(float(point[key]), 3) for point in points}
     if len(values) == 1:
         return f"{float(points[0][key]):.2f}"
-    return f"'{piecewise_expression(points, key)}'"
+    return f"'{piecewise_expression(points, key, start)}'"
 
 
-def split_filter_from_path(record, split) -> str:
+def split_filter_from_path(record, split, start=0.0) -> str:
     """Build the face-over-screen vstack filtergraph for a reframe crop path record."""
     points = simplify_points(record.get("points") or [])
     if not points:
@@ -293,8 +297,8 @@ def split_filter_from_path(record, split) -> str:
             "x": min(max(centre_x - face_w / 2, 0), SRC_W - face_w),
             "y": min(max(centre_y - face_h / 2, 0), SRC_H - face_h),
         })
-    face_x = _coord_expr(face_points, "x")
-    face_y = _coord_expr(face_points, "y")
+    face_x = _coord_expr(face_points, "x", start)
+    face_y = _coord_expr(face_points, "y", start)
 
     screen_x = min(max(SRC_W * split["screen_x_frac"] - screen_w / 2, 0), SRC_W - screen_w)
     screen_y = min(max(SRC_H * split["screen_y_frac"] - screen_h / 2, 0), SRC_H - screen_h)
@@ -828,12 +832,12 @@ def main(argv=None) -> int:
             crop_path_file = auto_dir / f"{name}_reframe.json"
             try:
                 record = reframe_crop_path(str(video_path), start, end, crop_path_file)
-                crop_filter = split_filter_from_path(record, split)
+                crop_filter = split_filter_from_path(record, split, start)
                 log(f"     crop path → {crop_path_file.name} ({len(record['points'])} points, split)")
                 x_offset = None
             except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
                 log(f"     [warn] {exc} — using centre crop")
-                crop_filter = split_filter_from_path(centre_crop_record(), split)
+                crop_filter = split_filter_from_path(centre_crop_record(), split, start)
                 crop_path_file = None
                 x_offset = None
         elif "x_offset" in seg:
@@ -846,7 +850,7 @@ def main(argv=None) -> int:
             crop_path_file = auto_dir / f"{name}_reframe.json"
             try:
                 record = reframe_crop_path(str(video_path), start, end, crop_path_file)
-                crop_filter = crop_filter_from_path(record)
+                crop_filter = crop_filter_from_path(record, start)
                 moving = ":'" in crop_filter
                 log(
                     f"     crop path → {crop_path_file.name} "
