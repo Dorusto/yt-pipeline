@@ -24,6 +24,7 @@ import sys
 import time
 from pathlib import Path
 
+from common.chapters import ChaptersFileError, read_chapters
 from common.channel import (
     DESCRIPTION_PARTS,
     description_order,
@@ -35,7 +36,6 @@ from common.channel import (
 )
 from common.config import METADATA_OMIT_PARTS, ConfigError, load_config
 from common.llm import LLMError, make_client
-from common.schema import SchemaError, validate_or_raise
 from common.srt import format_clock, format_transcript, parse_srt
 from common.text import read_text
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
@@ -225,21 +225,10 @@ def validate_chapters(chapters, srt_end):
 
 def load_chapters_file(path):
     """Read a ``chapters.json``, validate it against the schema and return model-shaped chapters."""
-    resolved = Path(path).expanduser()
     try:
-        text = resolved.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        raise MetadataError(f"chapters file not found: {resolved}")
-    except OSError as exc:
-        raise MetadataError(f"cannot read chapters file '{resolved}': {exc}")
-    try:
-        document = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise MetadataError(f"chapters file '{resolved}' is not valid JSON: {exc}")
-    try:
-        validate_or_raise(document, "chapters")
-    except SchemaError as exc:
-        raise MetadataError(f"chapters file '{resolved}' is not valid chapters.json: {exc}")
+        document = read_chapters(path)
+    except ChaptersFileError as exc:
+        raise MetadataError(str(exc))
     return [
         {"timestamp": format_clock(chapter["start_s"]), "title": chapter["title"]}
         for chapter in document["chapters"]

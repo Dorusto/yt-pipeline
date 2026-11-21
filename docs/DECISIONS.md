@@ -4,6 +4,31 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] chapters readers accept a numeric schema_version (V040P lot n3b)
+
+**Context:** A hand-written `chapters.json` with `"schema_version": 1` (a number)
+failed schema validation in every reader, because `schemas/chapters.schema.json`
+requires a string; the three readers (`export_filmcraft.py`, `metadata.py`,
+`shorts_rank.py`) each carried their own copy of the read-and-validate code.
+
+**Decision:** New `scripts/common/chapters.py` holds the shared reader:
+`read_chapters(path)` reads the file, requires a JSON object, rejects a
+`schema_version` that is a bool or neither a string nor a number with
+`schema_version must be a string (a number is accepted), got <type name>`,
+normalises an integral number (`1` or `1.0`) to `"1"` and a non-integral number
+to `str(value)`, then validates against `schemas/chapters.schema.json`. The three
+readers keep their names and error types and wrap `ChaptersFileError` into
+`ExportError`/`MetadataError`/`ShortsRankError`. No schema change; the writers
+(`chapters.py`, `edit_select.py`) are untouched.
+
+**Consequence:** Files touched — `scripts/common/chapters.py`,
+`scripts/export_filmcraft.py`, `scripts/metadata.py`, `scripts/shorts_rank.py`,
+`tests/test_common_chapters.py`, `tests/test_export_filmcraft.py`,
+`tests/test_metadata.py`, `tests/test_shorts_rank.py`, `docs/guides/tools.md`,
+`CHANGELOG.md`; no schema change.
+
+---
+
 ## [2026-11-20] fcproj_markers --chapters rebuilds chapters.json from the project markers (V040P lot n3a)
 
 **Context:** After a trim in FilmCraft the old `chapters.json` no longer matches

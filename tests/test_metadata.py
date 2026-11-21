@@ -657,9 +657,9 @@ def test_missing_srt_exits_2(tmp_path, monkeypatch, capsys):
     assert "not found" in capsys.readouterr().err
 
 
-def write_chapters(tmp_path, chapters, name="chapters.json"):
+def write_chapters(tmp_path, chapters, name="chapters.json", schema_version="0.1"):
     document = {
-        "schema_version": "0.1",
+        "schema_version": schema_version,
         "generated_at": "2026-10-21T00:00:00+00:00",
         "tool": "scripts/chapters.py",
         "chapters": chapters,
@@ -712,6 +712,24 @@ def test_chapters_file_model_may_omit_chapters(tmp_path, monkeypatch):
         "FileOne",
         "FileTwo",
         "FileThree",
+    ]
+
+
+def test_chapters_file_numeric_schema_version(tmp_path, monkeypatch):
+    chapters_file = write_chapters(
+        tmp_path,
+        [
+            {"start_s": 0.0, "title": "FileOne", "summary": "one"},
+            {"start_s": 1.0, "title": "FileTwo", "summary": "two"},
+        ],
+        schema_version=1,
+    )
+    code, _ = run_main(tmp_path, monkeypatch, FULL, extra=["--chapters", str(chapters_file)])
+    assert code == 0
+    payload = json.loads((tmp_path / "out" / "metadata.json").read_text(encoding="utf-8"))
+    assert payload["chapters"] == [
+        {"timestamp": "00:00:00", "title": "FileOne"},
+        {"timestamp": "00:00:01", "title": "FileTwo"},
     ]
 
 

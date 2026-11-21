@@ -359,11 +359,11 @@ def test_rerun_replaces_output(tmp_path, capsys):
     assert out.read_text(encoding="utf-8") == first
 
 
-def write_chapters(tmp_path, chapters):
+def write_chapters(tmp_path, chapters, schema_version="0.1"):
     path = tmp_path / "chapters.json"
     path.write_text(
         json.dumps({
-            "schema_version": "0.1",
+            "schema_version": schema_version,
             "generated_at": "2026-10-21T00:00:00+00:00",
             "tool": "scripts/chapters.py",
             "chapters": chapters,
@@ -408,6 +408,19 @@ def test_minimal_chapters_file_is_accepted(tmp_path, capsys):
     sections = [marker for marker in markers if marker["name"] in ("Intro", "Demo")]
     assert [marker["name"] for marker in sections] == ["Intro", "Demo"]
     assert all(marker["comment"] == "" for marker in sections)
+
+
+def test_numeric_schema_version_chapters_load(tmp_path, capsys):
+    chapters = write_chapters(tmp_path, [
+        {"start_s": 0.0, "title": "Intro"},
+        {"start_s": 2.5, "title": "Demo"},
+    ], schema_version=1)
+    rc, out, summary, err = run_export(tmp_path, capsys, extra=["--chapters", str(chapters)])
+    assert rc == 0
+    assert summary["markers"]["sections"] == 2
+    markers = markers_of(json.loads(out.read_text(encoding="utf-8")))
+    sections = [marker for marker in markers if marker["name"] in ("Intro", "Demo")]
+    assert [marker["name"] for marker in sections] == ["Intro", "Demo"]
 
 
 def test_chapter_markers_stay_on_by_default(tmp_path, capsys):
