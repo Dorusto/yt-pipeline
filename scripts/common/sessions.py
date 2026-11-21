@@ -1,8 +1,17 @@
 """Which slot of an edit is a session's camera angle."""
 
+import re
 from pathlib import Path
 
 from common.media import CAMERA_PREFIX
+
+PHONE_CLIP_RE = re.compile(r"^(?:IMG|VID)_\d{8}_\d{6}$")
+
+
+def is_camera_name(name):
+    """Return True when a file name is a camera angle: the `camera ` prefix or a phone clip name."""
+    stem = Path(str(name)).stem
+    return stem.startswith(CAMERA_PREFIX) or bool(PHONE_CLIP_RE.match(stem))
 
 
 def is_camera_slot(slot, document):

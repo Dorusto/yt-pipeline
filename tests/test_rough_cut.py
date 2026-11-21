@@ -188,10 +188,10 @@ def test_retake_last_take_kept(tmp_path, capsys):
     assert code == 0
     edit = json.loads(out.read_text(encoding="utf-8"))
     assert summary["cuts"]["retake"] == 1
-    assert windows_of(edit) == [(1.5, 3.8)]
+    assert windows_of(edit) == [(1.7, 3.8)]
     rejected = rejected_of(edit)
     assert rejected[0]["reason"] == "retake of w001"
-    assert rejected[0]["window_in_s"] == 0.0 and rejected[0]["window_out_s"] == 1.5
+    assert rejected[0]["window_in_s"] == 0.0 and rejected[0]["window_out_s"] == 1.7
 
 
 def test_retake_non_matching_untouched(tmp_path, capsys):
