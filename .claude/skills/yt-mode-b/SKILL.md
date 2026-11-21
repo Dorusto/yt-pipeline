@@ -33,7 +33,7 @@ yt rough_cut sessions.yaml --out edit.json \
 
 ### Cut rules
 
-- **Pause cuts**: a gap between words longer than `pause_gap_s` is cut, keeping `handle_s` (0.3 s by default) on each side so words are not clipped. The handles are computed on the words that survive the filler, retake and hallucination cuts, so a removed word's handle is not left as a window with no kept word. The silence before the first word and after the last word is cut too (the tail needs the media duration; a missing duration is a warning).
+- **Pause cuts**: a gap between words longer than `pause_gap_s` is cut, keeping `handle_s` (0.3 s by default) on each side so words are not clipped. A run of at least `slow_passage_min_segments` (4) short segments (at most `slow_passage_max_words` (2) words each) whose gaps are at most `slow_passage_max_gap_s` (1.0 s) is a slow passage: no pause inside it is cut, while the pause between the passage and its neighbours is still cut. The handles are computed on the words that survive the filler, retake and hallucination cuts, so a removed word's handle is not left as a window with no kept word. The silence before the first word and after the last word is cut too (the tail needs the media duration; a missing duration is a warning).
 - **Filler cuts**: a token in `fillers.always` is dropped whenever it stands alone; `ok` is dropped only as a hesitation between two pauses (never when it opens a sentence that continues within `pause_gap_s`); a token in `fillers.repeated` is dropped only when it repeats within `repeat_window_s` (a stutter). Isolated occurrences are kept.
 - **Retake cuts**: a sentence restarted by a later sentence within `retake_window_s` (normalised-word prefix similarity `>= retake_similarity`, at least `retake_min_words`) is cut, so the last take survives. Chains work naturally.
 - **Hallucination cuts**: a Whisper segment that is not speech is dropped — its whole normalised text matches the `hallucinations` list, it has a word in a script other than the session `language`, or `no_speech_prob`/`avg_logprob` cross the `hallucination_no_speech_prob`/`hallucination_avg_logprob` thresholds. The kept window's reason is `cut: hallucination 'muzica'` and the summary counts them in `cuts.hallucination`.
@@ -199,6 +199,10 @@ station CLIs as subprocesses and imports none of them.
   `<out-dir>/words`. The chain always reads `<out-dir>/words`: every session's
   words JSON found elsewhere is copied there (the manifest keeps the found
   path), so `chapters.py` sees every session.
+- **Coverage gaps.** Each `transcribe.py` child reports the audible stretches
+  with no real words it could not fill; `mode_b.py` collects them and warns
+  `coverage gap not filled in '<session>': <start>-<end> s` before the rough
+  cut (the same lines are in `warnings` and `coverage_gaps`).
 - `--out-dir` (default `<FOLDER>/mode_b/`) holds `words/`, `sessions.yaml`,
   `edit.json`, `chapters.json`, `project.fcproj` and (with `--llm`)
   `rough_cut_proposals.json`.
@@ -211,15 +215,16 @@ station CLIs as subprocesses and imports none of them.
 - `--json` reports `outputs` (`words_dir`, `sessions`, `edit`, `chapters`,
   `project`), `sessions`, `pairing` (`paired`/`camera_only`/`screen_only`
   counts), `screen_suspects` (per suspect: `screen`, `screen_path`, `camera`,
-  `reason`, `detail`), `transcribed`, `skipped` (`transcribe` count,
-  `rough_cut`/`export` bools, `chapters` count), `warnings`, `wall_time_s`,
-  `llm_cost_usd` (the rough-cut and chapters child costs added up). On success
-  the last human line is `project: <path>`, followed by `[warn]` lines; the
-  `--check` summary has `ok`, `check`, `sessions`, `pairing`, `screen_suspects`,
-  `screen_check_incomplete`, `warnings`, `wall_time_s`, `llm_cost_usd`. Both
-  summaries carry `screen_check_incomplete` (`true` when the face detector could
-  not load); in the `--check` summary `ok` is `false` when the check is
-  incomplete.
+  `reason`, `detail`), `transcribed`, `coverage_gaps` (the unfilled
+  transcription coverage gaps: `session`, `start_s`, `end_s`), `skipped`
+  (`transcribe` count, `rough_cut`/`export` bools, `chapters` count),
+  `warnings`, `wall_time_s`, `llm_cost_usd` (the rough-cut and chapters child
+  costs added up). On success the last human line is `project: <path>`, followed
+  by `[warn]` lines; the `--check` summary has `ok`, `check`, `sessions`,
+  `pairing`, `screen_suspects`, `screen_check_incomplete`, `warnings`,
+  `wall_time_s`, `llm_cost_usd`. Both summaries carry `screen_check_incomplete`
+  (`true` when the face detector could not load); in the `--check` summary `ok`
+  is `false` when the check is incomplete.
 - Exit codes: `0` success (`--check`: all clear), `1` (`--check` only: a screen
   file looks like a camera recording), `2` user error (missing folder, no camera
   files, a bad `mode_b:` config, a failing step) or an incomplete `--check` (the

@@ -4,6 +4,64 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-21] Transcription: conditioning off by default and a coverage check (V040T lot T1)
+
+**Context:** Issue #135: Whisper can lose a stretch of real speech when a bad
+first window feeds the rest through `condition_on_previous_text`, and nothing
+noticed the missing words.
+
+**Options:** (A) only turn the conditioning off; (B) turn it off and check the
+result against the audio.
+
+**Decision:** B. `transcribe.py` runs Whisper with
+`condition_on_previous_text=False` by default (`--condition-on-previous-text` or
+`transcribe.condition_on_previous_text` restores it). After the run,
+`common/coverage.py` compares the audible stretches (ffmpeg silencedetect) with
+the stretches that carry real words (a segment whose whole normalised text is a
+stock phrase from the shared `STOCK_PHRASES` list does not count); an audible
+gap longer than `transcribe.coverage_min_gap_s` (20 s by default) is
+re-transcribed in windows of at most 30 s, the segments fully inside the gap are
+dropped, and the gaps that stay empty are reported in `coverage_gaps` and
+`warnings`. `mode_b.py` collects the unfilled gaps from each child's JSON and
+warns before the rough cut.
+
+**Why not A:** the conditioning change alone would not tell anyone that a
+stretch of speech is still missing; the coverage check is the report.
+
+**Consequence:** Files touched — `scripts/common/coverage.py`,
+`scripts/common/config.py`, `scripts/transcribe.py`, `scripts/mode_b.py`,
+`config.yaml.example`, `tests/test_coverage.py`,
+`tests/test_transcribe_coverage.py`, `tests/test_mode_b.py`,
+`docs/guides/tools.md`, `docs/RULES.md`, `.claude/skills/yt-mode-b/SKILL.md`,
+`.claude/skills/yt-publish/SKILL.md`, `CHANGELOG.md`; no new tool, no new
+dependency, no exit-code change.
+
+## [2026-11-21] Mode B: a slow passage is kept whole (V040T lot T1)
+
+**Context:** Issue #133: a slowly spoken passage comes back from Whisper as a
+run of very short segments with gaps just over `pause_gap_s` (0.6 s), so the
+rough cut chopped it into one window per word.
+
+**Options:** (A) raise `pause_gap_s` globally; (B) detect the run and skip the
+pause cuts inside it.
+
+**Decision:** B. `slow_passage_ranges(segments, config)` returns the time ranges
+of runs of at least `slow_passage_min_segments` (4) short segments (at most
+`slow_passage_max_words` (2) words each) whose gaps are at most
+`slow_passage_max_gap_s` (1.0 s); `pause_removals` takes `slow_ranges` and does
+not cut a gap that lies inside one of them. The ranges are computed from the
+loaded segments before the filler, retake and hallucination removals, and the
+pause between the passage and its neighbours is still cut.
+
+**Why not A:** a higher `pause_gap_s` would also keep real pauses everywhere
+else, which is the cut the rough cut exists for.
+
+**Consequence:** Files touched — `scripts/rough_cut.py`,
+`scripts/common/coverage.py` (the shared stock phrase list),
+`scripts/rough_cut_config_example.yaml`, `tests/test_rough_cut_slow_passage.py`,
+`docs/guides/tools.md`, `docs/RULES.md`, `.claude/skills/yt-mode-b/SKILL.md`,
+`CHANGELOG.md`; no CLI change, no schema change.
+
 ## [2026-11-21] Watchdog: alert when a started run dies without a done message (V040Q lot R1)
 
 **Context:** On 2026-11-21 an agent run ended silently at 01:00 and nobody was

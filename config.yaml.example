@@ -147,8 +147,15 @@ llm_backend: openrouter
 # explicit en. Set it here, in the
 # YT_PIPELINE_WHISPER_MODEL environment variable, or pass --model /
 # --whisper-model. Docs and examples write <whisper-model>.
+# condition_on_previous_text (default false) restores Whisper's conditioning,
+# so a bad first window can feed the rest; --condition-on-previous-text does
+# the same. coverage_min_gap_s (default 20.0) is the audible stretch with no
+# real words longer than which transcribe.py re-transcribes in small windows;
+# --coverage-min-gap-s overrides it.
 # transcribe:
 #   model: <whisper-model>
+#   condition_on_previous_text: false
+#   coverage_min_gap_s: 20.0
 
 # Extra stock phrases for scripts/subs_from_export.py: a segment whose words are
 # all covered by a phrase is dropped from the subtitles. The built-in list (the
