@@ -250,7 +250,7 @@ def test_build_srt_uses_rounded_milliseconds():
             {"id": 1, "start": 65.4321, "end": 3661.9999, "text": "world"},
         ]
     }
-    assert transcribe.build_srt(result) == (
+    assert transcribe.build_segment_srt(result) == (
         "1\n00:00:00,000 --> 00:00:04,200\nhello\n\n"
         "2\n00:01:05,432 --> 01:01:02,000\nworld\n"
     )

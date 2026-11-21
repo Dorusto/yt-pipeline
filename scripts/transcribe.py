@@ -19,190 +19,41 @@ is always 0.0.
 import argparse
 import json
 import os
-import shutil
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
-from common.config import ConfigError, load_config
+
+from common.config import ConfigError
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
-
-MISSING_WHISPER = (
-    "openai-whisper is not installed (pip install openai-whisper); "
-    "use --backend mock for offline runs"
+from common.transcriber import (
+    BACKENDS,
+    CPU_ENGLISH_MODEL,
+    CPU_NON_ENGLISH_MODEL,
+    EXTRACTION_RATE,
+    GPU_MODEL,
+    MISSING_WHISPER,
+    MOCK_MODEL,
+    MOCK_TEXT,
+    MOCK_WORD_TIMES,
+    WHISPER_MODEL_ENV,
+    MockTranscriber,
+    Transcriber,
+    TranscriberUsageError,
+    TranscribeRuntimeError,
+    WhisperTranscriber,
+    _cuda_available,
+    default_model,
+    extract_audio,
+    ffmpeg_binary,
+    make_transcriber,
+    resolve_model,
 )
-EXTRACTION_RATE = 16000
-MOCK_MODEL = "tiny"
-GPU_MODEL = "turbo"
-CPU_ENGLISH_MODEL = "small"
-CPU_NON_ENGLISH_MODEL = "medium"
-WHISPER_MODEL_ENV = "YT_PIPELINE_WHISPER_MODEL"
-BACKENDS = ("whisper", "mock")
-
-MOCK_TEXT = "Bună ziua. Aceasta este o înregistrare de test."
-MOCK_WORD_TIMES = (
-    ("Bună", 0.0, 0.4),
-    ("ziua.", 0.5, 1.0),
-    ("Aceasta", 1.2, 1.7),
-    ("este", 1.8, 2.1),
-    ("o", 2.2, 2.3),
-    ("înregistrare", 2.4, 3.2),
-    ("de", 3.3, 3.5),
-    ("test.", 3.6, 4.2),
-)
-
-
-class TranscribeRuntimeError(Exception):
-    """Raised when transcription fails after it started (whisper, ffmpeg)."""
 
 
 class TranscribeError(Exception):
     """A user-facing error that exits with code 2 and writes nothing."""
-
-
-class Transcriber:
-    """Backend interface: transcribe a media file and return the Whisper result dict."""
-
-    name = "base"
-    device = "cpu"
-    model_name = MOCK_MODEL
-
-    def transcribe(self, media_path, language):
-        raise NotImplementedError
-
-
-class MockTranscriber(Transcriber):
-    """Deterministic offline backend: any input returns the same short result."""
-
-    name = "mock"
-    device = "mock"
-
-    def __init__(self, model=None):
-        self.model_name = model or MOCK_MODEL
-
-    def transcribe(self, media_path, language):
-        words = [
-            {"word": word, "start": start, "end": end, "probability": 0.9}
-            for word, start, end in MOCK_WORD_TIMES
-        ]
-        return {
-            "text": MOCK_TEXT,
-            "language": "ro",
-            "segments": [
-                {"id": 0, "start": 0.0, "end": 4.2, "text": MOCK_TEXT, "words": words}
-            ],
-        }
-
-
-def _cuda_available():
-    try:
-        import torch
-    except ImportError:
-        return False
-    try:
-        return bool(torch.cuda.is_available())
-    except Exception:
-        return False
-
-
-def default_model(device, language):
-    """The Whisper model for a device and language: turbo on GPU, medium/small on CPU."""
-    if device == "cuda":
-        return GPU_MODEL
-    if language == "en":
-        return CPU_ENGLISH_MODEL
-    return CPU_NON_ENGLISH_MODEL
-
-
-def resolve_model(cli_model=None, language="ro", device="cpu", config=None):
-    """The Whisper model: --model, else the env var, else transcribe.model, else the default."""
-    if cli_model:
-        return cli_model
-    from_env = os.environ.get(WHISPER_MODEL_ENV)
-    if from_env:
-        return from_env
-    data = config if config is not None else load_config()
-    section = data.get("transcribe")
-    if isinstance(section, dict):
-        value = section.get("model")
-        if value:
-            return value
-    return default_model(device, language)
-
-
-class WhisperTranscriber(Transcriber):
-    """Real backend: one ``openai-whisper`` run with word timestamps."""
-
-    name = "whisper"
-
-    def __init__(self, model=None, language="ro"):
-        try:
-            import whisper
-        except ImportError:
-            raise TranscribeRuntimeError(MISSING_WHISPER)
-        self._whisper = whisper
-        self.device = "cuda" if _cuda_available() else "cpu"
-        self.model_name = model or resolve_model(None, language, self.device)
-        self.model = None
-
-    def transcribe(self, media_path, language):
-        if self.model is None:
-            try:
-                self.model = self._whisper.load_model(self.model_name, device=self.device)
-            except Exception as exc:
-                raise TranscribeRuntimeError(
-                    f"failed to load Whisper model '{self.model_name}': {exc}"
-                )
-        language_arg = None if language in (None, "auto") else language
-        try:
-            return self.model.transcribe(
-                str(media_path), language=language_arg, word_timestamps=True, verbose=False
-            )
-        except Exception as exc:
-            raise TranscribeRuntimeError(f"Whisper failed on '{media_path}': {exc}")
-
-
-def make_transcriber(backend, model, language="ro"):
-    if backend == "mock":
-        return MockTranscriber(model)
-    if backend == "whisper":
-        return WhisperTranscriber(model, language)
-    raise TranscribeError(f"unknown --backend '{backend}'; use one of {', '.join(BACKENDS)}")
-
-
-def ffmpeg_binary():
-    return shutil.which("ffmpeg") or "ffmpeg"
-
-
-def extract_audio(media_path, out_path):
-    """Extract the media file's audio to a mono 16 kHz wav with ffmpeg."""
-    command = [
-        ffmpeg_binary(),
-        "-y",
-        "-v",
-        "error",
-        "-i",
-        str(media_path),
-        "-vn",
-        "-ac",
-        "1",
-        "-ar",
-        str(EXTRACTION_RATE),
-        "-f",
-        "wav",
-        str(out_path),
-    ]
-    try:
-        result = subprocess.run(command, capture_output=True, text=True)
-    except OSError as exc:
-        raise TranscribeRuntimeError(f"could not run ffmpeg: {exc}")
-    if result.returncode != 0:
-        tail = (result.stderr or "").strip().splitlines()
-        detail = tail[-1] if tail else "unknown error"
-        raise TranscribeRuntimeError(f"ffmpeg could not extract audio from {media_path}: {detail}")
-    return Path(out_path)
 
 
 def format_timestamp(seconds):
@@ -213,7 +64,7 @@ def format_timestamp(seconds):
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
 
 
-def build_srt(result):
+def build_segment_srt(result):
     """Build a standard SRT from the Whisper result segments."""
     blocks = []
     for index, segment in enumerate(result.get("segments") or [], 1):
@@ -248,7 +99,7 @@ def run(input_path, out_dir=None, name=None, model=None, language="ro", backend=
 
     try:
         transcriber = make_transcriber(backend, model, language)
-    except ConfigError as exc:
+    except (ConfigError, TranscriberUsageError) as exc:
         raise TranscribeError(str(exc))
     out_path = Path(out_dir).expanduser() if out_dir else input_path.parent
     output_name = resolve_output_stem(input_path, name)
@@ -264,7 +115,7 @@ def run(input_path, out_dir=None, name=None, model=None, language="ro", backend=
     srt_path = out_path / f"{output_name}.srt"
     words_path = out_path / f"{output_name}_words.json"
     out_path.mkdir(parents=True, exist_ok=True)
-    srt_path.write_text(build_srt(result), encoding="utf-8")
+    srt_path.write_text(build_segment_srt(result), encoding="utf-8")
     words_path.write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

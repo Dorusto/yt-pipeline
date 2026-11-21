@@ -38,6 +38,7 @@ from common.llm import LLMError, make_client
 from common.media import parse_stamp
 from common.timeline_words import word_in_window
 from common.schema import SchemaError, validate_or_raise
+from common.text import normalise_text
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
@@ -264,16 +265,6 @@ def normalize_token(text):
     while stripped and unicodedata.category(stripped[-1]).startswith("P"):
         stripped = stripped[:-1]
     return stripped.lower()
-
-
-def normalise_text(text):
-    """Lower-case, drop diacritics and punctuation and collapse the spaces."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    without_marks = "".join(char for char in decomposed if not unicodedata.combining(char))
-    without_punctuation = "".join(
-        char for char in without_marks if not unicodedata.category(char).startswith("P")
-    )
-    return " ".join(without_punctuation.lower().split())
 
 
 def number_or_none(value):
