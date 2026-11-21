@@ -217,7 +217,7 @@ def probed_info(path):
         info = json.loads(result.stdout)
     except json.JSONDecodeError:
         return ffprobe_info(path)
-    if isinstance(info, dict) and "video" in info:
+    if isinstance(info, dict) and ("video" in info or "audio_streams" in info):
         return info
     return ffprobe_info(path)
 
@@ -311,13 +311,14 @@ def ffprobe_info(path):
     if not isinstance(data, dict):
         return None
     streams = data.get("streams") or []
+    if not streams:
+        return None
     video = next((stream for stream in streams if stream.get("codec_type") == "video"), None)
-    if video is None:
-        return None
-    width = _int_or_none(video.get("width"))
-    height = _int_or_none(video.get("height"))
-    if not width or not height:
-        return None
+    if video is not None:
+        width = _int_or_none(video.get("width"))
+        height = _int_or_none(video.get("height"))
+        if not width or not height:
+            return None
     fmt = data.get("format") or {}
     info = {"name": Path(path).name, "kind": "Movie", "start_timecode": None}
     duration = fmt.get("duration")
@@ -332,20 +333,21 @@ def ffprobe_info(path):
     container = _container(fmt.get("format_name"))
     if container is not None:
         info["container"] = container
-    video_info = {
-        "width": width,
-        "height": height,
-        "frame_rate": _frame_rate_pair(video.get("avg_frame_rate")) or _frame_rate_pair(video.get("r_frame_rate")),
-        "par": _aspect_pair(video.get("sample_aspect_ratio")),
-        "codec": _codec_name(video.get("codec_name")),
-        "pixel_format": _pixel_format(video.get("pix_fmt")),
-        "has_alpha": _has_alpha(video.get("pix_fmt")),
-    }
-    bitrate = _int_or_none(video.get("bit_rate"))
-    if bitrate is not None:
-        video_info["bitrate"] = bitrate
-    video_info["color"] = _color_block(video, height)
-    info["video"] = video_info
+    if video is not None:
+        video_info = {
+            "width": width,
+            "height": height,
+            "frame_rate": _frame_rate_pair(video.get("avg_frame_rate")) or _frame_rate_pair(video.get("r_frame_rate")),
+            "par": _aspect_pair(video.get("sample_aspect_ratio")),
+            "codec": _codec_name(video.get("codec_name")),
+            "pixel_format": _pixel_format(video.get("pix_fmt")),
+            "has_alpha": _has_alpha(video.get("pix_fmt")),
+        }
+        bitrate = _int_or_none(video.get("bit_rate"))
+        if bitrate is not None:
+            video_info["bitrate"] = bitrate
+        video_info["color"] = _color_block(video, height)
+        info["video"] = video_info
     audio_streams = []
     for stream in streams:
         if stream.get("codec_type") != "audio":
@@ -567,8 +569,10 @@ def build_project(document, options, chapters=None, shorts_candidates=None):
         if not path.is_file():
             missing_media.append(str(path))
             warnings.append(f"missing media: {path}")
-        elif not is_photo and "video" not in media_items[str(item_id)]["kind"]["Media"]["info"]:
-            missing_facts.append(str(path))
+        elif not is_photo:
+            info = media_items[str(item_id)]["kind"]["Media"]["info"]
+            if "video" not in info and "audio_streams" not in info:
+                missing_facts.append(str(path))
 
     if missing_facts:
         if not options.get("allow_minimal_media"):

@@ -40,6 +40,15 @@ def make_video(path, color_tags=False):
     return path
 
 
+def make_audio(path):
+    subprocess.run([
+        "ffmpeg", "-y", "-v", "error",
+        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "0.2",
+        "-c:a", "aac", str(path),
+    ], check=True)
+    return path
+
+
 def write_minimal_edit(tmp_path, media):
     document = json.loads(EDIT.read_text(encoding="utf-8"))
     document["sources"] = [
@@ -648,6 +657,17 @@ def test_ffprobe_info_maps_reported_color_tags(tmp_path):
     assert info["video"]["color"] == {"matrix": "Bt709", "transfer": "Bt709", "primaries": "Bt709", "range": "Limited"}
 
 
+def test_ffprobe_info_reads_an_audio_only_file(tmp_path):
+    audio = make_audio(tmp_path / "audio_only.m4a")
+    info = ef.ffprobe_info(audio)
+    assert "video" not in info
+    assert info["audio_streams"] == [
+        {"sample_rate": 48000, "channels": 2, "codec": "AAC", "bits_per_sample": None}
+    ]
+    assert info["container"] == "MPEG-4"
+    assert info["duration"] > 0
+
+
 def test_probed_info_falls_back_when_the_cli_has_no_video_facts(tmp_path, monkeypatch):
     video = make_video(tmp_path / "clip.mp4")
     cli = tmp_path / "filmcraft-cli"
@@ -656,6 +676,20 @@ def test_probed_info_falls_back_when_the_cli_has_no_video_facts(tmp_path, monkey
     monkeypatch.setattr(ef, "resolve_cli", lambda required=True: str(cli))
     info = ef.probed_info(video)
     assert info["video"]["width"] == 64
+
+
+def test_probed_info_accepts_a_cli_audio_only_answer(tmp_path, monkeypatch):
+    audio = make_audio(tmp_path / "audio_only.m4a")
+    cli = tmp_path / "filmcraft-cli"
+    cli.write_text(
+        "#!/usr/bin/env python3\nprint('{\"audio_streams\": [{\"sample_rate\": 48000}]}')\n",
+        encoding="utf-8",
+    )
+    cli.chmod(0o755)
+    monkeypatch.setattr(ef, "resolve_cli", lambda required=True: str(cli))
+    info = ef.probed_info(audio)
+    assert "video" not in info
+    assert info["audio_streams"] == [{"sample_rate": 48000}]
 
 
 def test_main_without_facts_is_exit_2_and_writes_nothing(tmp_path, capsys, monkeypatch):
@@ -682,6 +716,24 @@ def test_allow_minimal_media_writes_the_project(tmp_path, capsys, monkeypatch):
     summary = json.loads(capsys.readouterr().out)
     black = [warning for warning in summary["warnings"] if "black" in warning]
     assert len(black) == 1
+
+
+def test_audio_only_source_is_exported_with_its_audio_facts(tmp_path, capsys):
+    audio = make_audio(tmp_path / "audio_only.m4a")
+    edit = write_minimal_edit(tmp_path, audio)
+    out = tmp_path / "out.fcproj"
+    rc = ef.main([str(edit), "--out", str(out), "--json"])
+    assert rc == 0
+    assert out.is_file()
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["slots_placed"] == 1
+    assert summary["warnings"] == []
+    items = json.loads(out.read_text(encoding="utf-8"))["project"]["items"]
+    media = next(value for value in items.values() if value["name"] == "a.mp4")
+    info = media["kind"]["Media"]["info"]
+    assert "video" not in info
+    assert info["audio_streams"][0]["sample_rate"] == 48000
+    assert info["audio_streams"][0]["channels"] == 2
 
 
 def test_a_probe_with_video_facts_adds_no_warning(tmp_path, monkeypatch):
