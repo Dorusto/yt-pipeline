@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- FilmCraft export: a source with no video stream (audio-only) no longer stops the export; it is exported with its audio facts.
 - Shorts: the tracked crop path is relative to the segment start, so a Short that does not start at 0 keeps the subject in frame instead of pinning the crop to the right edge.
 - Mode B rough cut: the pause handles are computed on the words that survive the filler, retake and hallucination cuts, so no 0.3 s window with no kept word is left.
 - Mode B: the flat layout accepts phone clip names (`IMG_YYYYMMDD_HHMMSS` / `VID_...`), so a flat folder of phone clips is no longer rejected with `no camera files`.

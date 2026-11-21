@@ -4,6 +4,24 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-21] FilmCraft export: an audio-only source does not stop the export (V040Q lot S1)
+
+**Context:** Issue #153: the phone vlog run without `FILMCRAFT_CLI` wrote a
+black project with only warnings. Reproduce-first on the current branch: the
+exact repro does not reproduce — the ffprobe fallback reads the facts and
+unreadable clips stop with exit 2 naming `FILMCRAFT_CLI` — but the named check
+does: a source with no video stream aborted the export with exit 2.
+
+**Decision:** `ffprobe_info` returns the media facts for a readable file even
+when it has no video stream; `probed_info` accepts a `filmcraft-cli probe`
+answer with `video` or `audio_streams`; `build_project` treats a source as
+missing facts only when its info has neither.
+
+**Consequence:** Files touched — `scripts/export_filmcraft.py`,
+`tests/test_export_filmcraft.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-filmcraft/SKILL.md`, `CHANGELOG.md`; no CLI change, no
+schema change.
+
 ## [2026-11-21] The Shorts crop path is relative to the segment start (V040Q lot Q1 n1)
 
 **Context:** `reframe.py` writes the crop path with absolute timeline seconds
