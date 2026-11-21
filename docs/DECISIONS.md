@@ -4,6 +4,33 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] check_export checks a finished export before upload (V040P lot n1)
+
+**Context:** A finished export could be uploaded with the sequence In/Out marks
+still trimming it, with a duration that does not match the sequence, or with a
+file that does not decode; nothing checked the export against the project before
+upload.
+
+**Decision:** New `scripts/check_export.py PROJECT.fcproj VIDEO [--sequence NAME]
+[--json]` reads the project (read-only) and the video and reports three checks:
+`in_out_range` (a set `mark_in`/`mark_out` must cover the whole sequence within
+0.5 s; no range set passes), `duration` (the ffprobe duration against the
+sequence duration, tolerance 0.5 s) and `decode` (a full
+`ffmpeg -v error -i VIDEO -f null -`, any error line or non-zero exit fails).
+The sequence duration is the furthest clip end over every video and audio track
+(ticks / `TICKS_PER_SECOND`), enabled or not. Exit 0 when all checks pass,
+`EXIT_ATTENTION` (1) when any fails, `EXIT_USAGE` (2) on a missing or unreadable
+project or video, an unknown `--sequence` or a non-numeric `mark_in`/`mark_out`,
+`EXIT_RUNTIME` (3) when `ffmpeg` or `ffprobe` is missing from PATH. No model
+call; `llm_cost_usd` is always 0.0.
+
+**Consequence:** Files touched — `scripts/check_export.py`,
+`tests/test_check_export.py`, `tests/test_prompts.py` (the tool joins the
+non-director-facing exclude list), `docs/guides/tools.md`, `CHANGELOG.md`; no
+schema change, no change to `export_filmcraft.py` and no FilmCraft CLI call.
+
+---
+
 ## [2026-11-20] chapters readers accept a numeric schema_version (V040P lot n3b)
 
 **Context:** A hand-written `chapters.json` with `"schema_version": 1` (a number)

@@ -11,6 +11,7 @@ EXCLUDE = {
     "agent_watchdog",
     "analyze_srt",
     "chapters",
+    "check_export",
     "check_public",
     "check_stable",
     "colour",

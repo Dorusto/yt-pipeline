@@ -448,6 +448,19 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 
 ## Publish
 
+### Export check (check_export.py)
+
+`check_export.py` checks a finished export from the editor before upload: the sequence In/Out marks in the `.fcproj` cover the whole sequence, the video duration matches the sequence duration within 0.5 s, and the file decodes without errors. It reads the project and the video only, calls no model (`llm_cost_usd` is always `0.0`) and has no skill.
+
+```bash
+.venv/bin/python scripts/check_export.py project.fcproj final.mp4 [--sequence NAME] [--json]
+```
+
+- `--sequence` is required when the project has more than one sequence; an unknown name lists the sequences found.
+- The sequence duration is the furthest clip end over every video and audio track (ticks / `TICKS_PER_SECOND`), enabled or not; a missing `start`/`duration` counts as 0.
+- `in_out_range` passes when no range is set or the set range covers the whole sequence within 0.5 s; `duration` compares the ffprobe duration with the sequence duration (tolerance 0.5 s); `decode` runs a full `ffmpeg -v error -i VIDEO -f null -` and fails on any error line or a non-zero exit.
+- Exit codes: `0` all checks pass, `1` a check failed, `2` a missing or unreadable project or video, an unknown `--sequence` or a non-numeric `mark_in`/`mark_out`, `3` `ffmpeg` or `ffprobe` missing from PATH.
+
 ### Publish kit (publish_kit.py)
 
 `publish_kit.py` is the standalone kit tool. It reads the publish chain's existing outputs (`metadata.json`, `<name>_RO.srt`, `<name>_EN.srt`, `thumbnail.jpg` and the final video) and writes `<project>/publish-kit/` for a manual YouTube Studio upload: the RO/EN subtitles and the thumbnail copied, the final video **linked** (hard link, else symlink, else only its absolute path in `studio.md`) and `studio.md` with one copy-ready block per Studio field plus a checklist in Studio order. It never re-runs or overwrites the chain's outputs, so it can be re-run alone after changing only the thumbnail. Skill: `yt-publish`.

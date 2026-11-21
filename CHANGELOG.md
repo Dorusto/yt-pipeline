@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Export check: `check_export.py` checks a finished export before upload — the sequence In/Out marks cover the whole sequence, the video duration matches the sequence duration within 0.5 s and the file decodes without errors; exit 1 when a check fails.
 - FilmCraft markers: `fcproj_markers.py --chapters PATH` rebuilds `chapters.json` from the sequence-level chapter/section markers (first chapter snapped to 0 within 1 s, empty names skipped, titles over 40 characters truncated, each with a warning), so the chapter list survives a trim in the editor.
 - Metadata draft: `--omit PART[,PART]` (comma-separated and repeatable) and `metadata.omit` in the config leave the named description parts (`subscribe`, `closing`, `members`) out of both the RO and the EN description; `--omit` replaces the config list and with neither set nothing is omitted.
 - Mode B rough cut: Whisper segments that are not speech are dropped as hallucinations — a stock phrase from the `hallucinations` list, a word in a script other than the session `language`, or a segment over the `hallucination_no_speech_prob` / `hallucination_avg_logprob` thresholds; each drop is a cut with reason `hallucination '...'` and a count in the summary.
