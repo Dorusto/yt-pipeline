@@ -36,6 +36,7 @@ EXCLUDE = {
     "serve",
     "srt_from_fragments",
     "subs_from_edit",
+    "subs_from_export",
     "thumbnail_concepts",
     "translate_srt",
     "yt",

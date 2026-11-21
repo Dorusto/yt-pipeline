@@ -461,6 +461,24 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 - `in_out_range` passes when no range is set or the set range covers the whole sequence within 0.5 s; `duration` compares the ffprobe duration with the sequence duration (tolerance 0.5 s); `decode` runs a full `ffmpeg -v error -i VIDEO -f null -` and fails on any error line or a non-zero exit.
 - Exit codes: `0` all checks pass, `1` a check failed, `2` a missing or unreadable project or video, an unknown `--sequence` or a non-numeric `mark_in`/`mark_out`, `3` `ffmpeg` or `ffprobe` missing from PATH.
 
+### Subs from export (subs_from_export.py)
+
+`subs_from_export.py` builds the Romanian `.srt` and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON): it transcribes the media with the shared Whisper backend, drops stock phrases, looping segments and every word inside the given ranges, then packs the kept words into cues with the same helpers `subs_from_edit.py` uses. It calls no model service (`llm_cost_usd` is always `0.0`) and has no skill.
+
+```bash
+.venv/bin/python scripts/subs_from_export.py INPUT [--out-dir DIR] [--name NAME] \
+  [--drop-range START-END ...] [--stock-phrases FILE] [--backend {whisper,mock}] \
+  [--model MODEL] [--language LANG] [--json]
+```
+
+- `INPUT` ending in `.json` is a Whisper result JSON (`segments[].words[]` with `word`/`start`/`end`); any other input is a media file transcribed with the shared backend — `--backend whisper` extracts a 16 kHz wav with ffmpeg and runs Whisper with `condition_on_previous_text=False`, `--backend mock` is deterministic and offline.
+- The stock phrases are the built-in defaults plus `subs.stock_phrases` in the config plus the lines of `--stock-phrases FILE` (one phrase per line; blank lines and `#` lines are ignored); every phrase is normalised (lower-case, no diacritics or punctuation) and matched whole-word. A segment is dropped as `stock_phrase` when the phrases cover all of its words.
+- A segment is dropped as `loop` when it has at least 4 words and the share of repeated word n-grams (n = 1, 2 and 3) reaches 0.5; a repeated stock phrase is reported as `loop`.
+- `--drop-range START-END` (repeatable, seconds on the timeline) drops every word whose midpoint lies in `[START, END)`.
+- Outputs: `<out-dir>/<name>_RO.srt` and `<out-dir>/<name>_words.json` (the flat `[{word, start, end}]` list `subs_from_edit.py` writes). `--out-dir` defaults to the input's parent and `--name` to the input stem without a trailing `_words`.
+- The tool refuses to write an output onto the input file: when the resolved `<name>_RO.srt` or `<name>_words.json` is the input itself, it stops with a usage error naming `--out-dir` and `--name` before loading the config or transcribing.
+- Exit codes: `0` success, `2` a missing input, an invalid JSON or one without a `segments` list, an unknown `--backend`, a bad `--drop-range`, a missing `--stock-phrases` file or a missing/broken config, `3` a transcription failure (ffmpeg or Whisper).
+
 ### Publish kit (publish_kit.py)
 
 `publish_kit.py` is the standalone kit tool. It reads the publish chain's existing outputs (`metadata.json`, `<name>_RO.srt`, `<name>_EN.srt`, `thumbnail.jpg` and the final video) and writes `<project>/publish-kit/` for a manual YouTube Studio upload: the RO/EN subtitles and the thumbnail copied, the final video **linked** (hard link, else symlink, else only its absolute path in `studio.md`) and `studio.md` with one copy-ready block per Studio field plus a checklist in Studio order. It never re-runs or overwrites the chain's outputs, so it can be re-run alone after changing only the thumbnail. Skill: `yt-publish`.

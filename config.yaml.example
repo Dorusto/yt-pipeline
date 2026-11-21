@@ -150,6 +150,15 @@ llm_backend: openrouter
 # transcribe:
 #   model: <whisper-model>
 
+# Extra stock phrases for scripts/subs_from_export.py: a segment whose words are
+# all covered by a phrase is dropped from the subtitles. The built-in list (the
+# "thanks for watching" / "subscribe" / "Muzica" family) is always used; this
+# list adds to it. Set it here or pass --stock-phrases FILE (one phrase per
+# line; blank lines and # lines are ignored). Phrases are matched whole-word
+# after normalisation (lower-case, no diacritics or punctuation).
+# subs:
+#   stock_phrases: ["<phrase>"]
+
 # Inbox folder for serve.py uploads and the phone flow. There is no personal
 # default in code: set the folder here, in the YT_PIPELINE_INBOX environment
 # variable, or pass --inbox. Docs and examples write <inbox>.

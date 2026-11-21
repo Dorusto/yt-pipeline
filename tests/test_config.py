@@ -191,6 +191,21 @@ def test_transcribe_section_validated():
         assert "transcribe.model" in str(exc.value)
 
 
+def test_subs_section_validated(tmp_path):
+    loaded = config.load_config(
+        write_config(tmp_path, with_value("subs", {"stock_phrases": ["muzica", "subscribe"]}))
+    )
+    assert loaded["subs"]["stock_phrases"] == ["muzica", "subscribe"]
+    assert config._validate(with_value("subs", {}))["subs"] == {}
+    with pytest.raises(config.ConfigError) as exc:
+        config._validate(with_value("subs", "nope"))
+    assert "subs" in str(exc.value)
+    for bad in ({"stock_phrases": "muzica"}, {"stock_phrases": [5]}, {"stock_phrases": [""]}):
+        with pytest.raises(config.ConfigError) as exc:
+            config._validate(with_value("subs", bad))
+        assert "subs.stock_phrases" in str(exc.value)
+
+
 def test_no_music_library_message_names_the_flag():
     for flag in ("--library", "--music-dir"):
         message = config.no_music_library_message(flag)

@@ -4,6 +4,44 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] subs_from_export builds the SRT from the exported audio itself (V040P lot n2b)
+
+**Context:** The publish chain could only build the timeline subtitles from
+per-source Whisper word JSONs mapped onto an edit (`subs_from_edit.py`); a
+finished export with no per-source words had no way to get a Romanian `.srt`
+and a timeline `_words.json`, and the raw Whisper output carries stock phrases
+("Muzica", "Vă mulțumim pentru vizionare"), loops and words the owner wants
+gone.
+
+**Decision:** New `scripts/subs_from_export.py INPUT [--out-dir DIR] [--name
+NAME] [--drop-range START-END ...] [--stock-phrases FILE] [--backend
+{whisper,mock}] [--model MODEL] [--language LANG] [--json]`. A `.json` input is
+a Whisper result JSON; any other input is transcribed with the shared backend
+(`whisper` extracts a 16 kHz wav and runs with `condition_on_previous_text=False`,
+`mock` is offline). The stock phrases are the built-in defaults plus
+`subs.stock_phrases` in the config plus the lines of `--stock-phrases FILE`,
+normalised and matched whole-word; a segment is dropped as `stock_phrase` when
+the phrases cover every word, as `loop` when it has at least 4 words and the
+highest repeated n-gram share (n = 1, 2, 3) reaches 0.5 (loop is tested first),
+and every word whose midpoint lies in a `--drop-range` is dropped as
+`drop_range`. The kept words are packed with `attach_hyphen_suffixes`,
+`build_cues` and `build_srt` from `common.subs` into `<name>_RO.srt` and the
+flat `<name>_words.json`. Exit 0 on success, `EXIT_USAGE` (2) on a missing
+input, an invalid JSON or one without a `segments` list, an unknown
+`--backend`, a bad `--drop-range`, a missing `--stock-phrases` file, an output
+path that would overwrite the input (checked before the config load and any
+transcription) or a missing/broken config, `EXIT_RUNTIME` (3) on a
+transcription failure. No model call; `llm_cost_usd` is always 0.0.
+
+**Consequence:** Files touched — `scripts/subs_from_export.py`,
+`scripts/common/config.py` (the `subs` section), `config.yaml.example`,
+`tests/test_subs_from_export.py`, `tests/test_config.py`, `tests/test_prompts.py`
+(the tool joins the non-director-facing exclude list), `docs/guides/tools.md`,
+`CHANGELOG.md`; no schema change, no change to `subs_from_edit.py` or
+`transcribe.py`.
+
+---
+
 ## [2026-11-20] check_export checks a finished export before upload (V040P lot n1)
 
 **Context:** A finished export could be uploaded with the sequence In/Out marks

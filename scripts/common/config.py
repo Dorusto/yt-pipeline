@@ -135,6 +135,18 @@ def _validate(data):
         if model is not None and (not isinstance(model, str) or not model):
             raise ConfigError("transcribe.model must be a non-empty string")
 
+    subs = data.get("subs")
+    if subs is not None:
+        if not isinstance(subs, dict):
+            raise ConfigError("subs must be a mapping")
+        stock_phrases = subs.get("stock_phrases")
+        if stock_phrases is not None:
+            if not isinstance(stock_phrases, list):
+                raise ConfigError("subs.stock_phrases must be a list")
+            for phrase in stock_phrases:
+                if not isinstance(phrase, str) or not phrase:
+                    raise ConfigError("subs.stock_phrases must be a list of non-empty strings")
+
     inbox = data.get("inbox")
     if inbox is not None:
         if not isinstance(inbox, dict):

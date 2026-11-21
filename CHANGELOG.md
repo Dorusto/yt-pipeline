@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Subs from export: `subs_from_export.py` builds the Romanian `.srt` and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON) — stock phrases (built-in plus `subs.stock_phrases` plus `--stock-phrases FILE`), looping segments and every word inside a `--drop-range` are dropped, and the kept words are packed with the same cue helpers `subs_from_edit.py` uses.
 - Export check: `check_export.py` checks a finished export before upload — the sequence In/Out marks cover the whole sequence, the video duration matches the sequence duration within 0.5 s and the file decodes without errors; exit 1 when a check fails.
 - FilmCraft markers: `fcproj_markers.py --chapters PATH` rebuilds `chapters.json` from the sequence-level chapter/section markers (first chapter snapped to 0 within 1 s, empty names skipped, titles over 40 characters truncated, each with a warning), so the chapter list survives a trim in the editor.
 - Metadata draft: `--omit PART[,PART]` (comma-separated and repeatable) and `metadata.omit` in the config leave the named description parts (`subscribe`, `closing`, `members`) out of both the RO and the EN description; `--omit` replaces the config list and with neither set nothing is omitted.
