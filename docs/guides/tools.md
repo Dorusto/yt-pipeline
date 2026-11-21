@@ -421,7 +421,7 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 
 ### Mode B rough cut (rough_cut.py)
 
-`rough_cut.py` turns one or more talking-head + screen recording sessions into an `edit.json` rough cut: silence/pause gaps cut, standalone Romanian filler words dropped, restarted sentences (retakes) removed, every cut carrying a reason. The output opens through `export_filmcraft.py` with the screen on `Screen 1` and the camera on `Camera 1`, the same cuts on both, ready for a human edit. Skill: `yt-mode-b`.
+`rough_cut.py` turns one or more talking-head + screen recording sessions into an `edit.json` rough cut: silence/pause gaps cut, standalone Romanian filler words dropped (`ok` only as a hesitation between two pauses, never when it opens a sentence that continues within `pause_gap_s`), restarted sentences (retakes) removed, every cut carrying a reason. The output opens through `export_filmcraft.py` with the screen on `Screen 1` and the camera on `Camera 1`, the same cuts on both, ready for a human edit. Skill: `yt-mode-b`.
 
 ```bash
 .venv/bin/python scripts/mode_b.py FOLDER --json

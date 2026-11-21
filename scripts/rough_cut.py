@@ -71,7 +71,7 @@ DEFAULT_CONFIG = {
     "retake_min_words": 3,
     "repeat_window_s": 3.0,
     "fillers": {
-        "always": ["ă", "îî", "ăă", "ăăă", "ok"],
+        "always": ["ă", "îî", "ăă", "ăăă"],
         "repeated": ["deci", "practic"],
     },
     "language": "ro",
@@ -443,6 +443,17 @@ def split_sentences(words, pause_gap_s):
 
 # A filler word after one of these is part of the sentence: "nu e ok" keeps its "ok".
 FILLER_MEANT_AFTER = {"e", "este", "nu", "foarte", "destul", "suficient", "mai"}
+HESITATION_FILLER = "ok"
+
+
+def is_hesitation(words, index, pause_gap_s):
+    """True when the word at ``index`` stands alone between two pauses."""
+    word = words[index]
+    if index > 0 and word["start"] - words[index - 1]["end"] <= pause_gap_s:
+        return False
+    if index + 1 < len(words) and words[index + 1]["start"] - word["end"] <= pause_gap_s:
+        return False
+    return True
 
 
 def filler_tokens(config):
@@ -482,11 +493,14 @@ def pause_removals(words, config, duration, warnings, camera):
 def filler_removals(words, config):
     """Return the spans of standalone and repeated filler words to remove."""
     always, repeated = filler_tokens(config)
+    gap = config["pause_gap_s"]
     removals = []
     previous = None
-    for word in words:
+    for index, word in enumerate(words):
         token = normalize_token(word["text"])
         if token in always and previous not in FILLER_MEANT_AFTER:
+            removals.append({"start": word["start"], "end": word["end"], "kind": "filler", "detail": token})
+        elif token == HESITATION_FILLER and is_hesitation(words, index, gap):
             removals.append({"start": word["start"], "end": word["end"], "kind": "filler", "detail": token})
         previous = token
     occurrences = {}

@@ -4,6 +4,25 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] "ok" is dropped only as a hesitation between pauses (V040P lot n6)
+
+**Context:** `rough_cut.py` treated `ok` as an always-filler, so a sentence
+opener ("ok, deci...") was cut even when the sentence continued right after it.
+
+**Decision:** `ok` leaves `fillers.always`; a word whose normalised token is `ok`
+is dropped as a filler only when it is a hesitation — a pause before it (no
+previous word or a gap over `pause_gap_s`) and a pause after it (no next word or
+a gap over `pause_gap_s`). Otherwise it is kept. The cut reason stays
+`filler 'ok'` and the cut counts under `cuts.filler`; `FILLER_MEANT_AFTER` stays
+for the other always-fillers.
+
+**Consequence:** Files touched — `scripts/rough_cut.py`,
+`scripts/rough_cut_config_example.yaml`, `tests/test_rough_cut.py`,
+`tests/test_rough_cut_meant_filler.py`, `docs/guides/tools.md`, `docs/RULES.md`,
+`.claude/skills/yt-mode-b/SKILL.md`, `CHANGELOG.md`; no schema change.
+
+---
+
 ## [2026-11-20] Pixabay licence certificates count as sidecars (V040P lot n5)
 
 **Context:** `music_pick.py` recognised only `<stem>.license`/`.licence`
