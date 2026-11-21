@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Watchdog: a started run that ended without a done message sends one alert per run start (an ntfy JSON poll plus a working-tree check), so a silent death is noticed.
+- Watchdog: the run-spend ledger keeps the last-seen daily usage per API key (a short fingerprint, never the key) and clears it when a run starts, so a second watchdog reading another key or a reset state can no longer inflate `run_spend_usd`.
 - FilmCraft export: a source with no video stream (audio-only) no longer stops the export; it is exported with its audio facts.
 - Shorts: the tracked crop path is relative to the segment start, so a Short that does not start at 0 keeps the subject in frame instead of pinning the crop to the right edge.
 - Mode B rough cut: the pause handles are computed on the words that survive the filler, retake and hallucination cuts, so no 0.3 s window with no kept word is left.

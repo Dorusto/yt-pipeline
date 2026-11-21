@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Watch the build agents and send an ntfy alert only when something looks wrong.
 
-Run it from cron every 15 minutes. Three checks:
+Run it from cron every 15 minutes. Four checks:
 
 - spend: today's OpenRouter usage for the agents' API key is above a threshold;
 - stall: an ``opencode`` process is running but nothing has changed in the
   watched folders for longer than a threshold;
 - no-progress: an ``opencode`` process is running but there has been no commit
-  for longer than a threshold.
+  for longer than a threshold;
+- dead-agent: a run was started but no ``opencode`` process runs and no ntfy
+  message with a title ending in ``done`` came since the run start.
 
 Each problem is reported once: once per UTC day for spend, once per stall
 episode for stall. State lives in a small JSON file.
@@ -40,6 +42,7 @@ re-checked.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -47,10 +50,11 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from common.notify import NotifyError, send
+from common.notify import NotifyError, resolve_url, send
 from common.openrouter import key_info
 from common.spend import read_spend_ledger
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
@@ -352,6 +356,31 @@ def save_state(path, state):
     target.write_text(json.dumps(state, indent=2), encoding="utf-8")
 
 
+def key_fingerprint(api_key):
+    """Return a short stable fingerprint of the API key; the key itself is never stored."""
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+
+
+def last_seen_for_key(state, fingerprint):
+    """Return the last-seen daily usage for this key, or None when unknown."""
+    values = state.get("usage_daily_last_seen")
+    if not isinstance(values, dict):
+        return None
+    value = values.get(fingerprint)
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
+def set_last_seen_for_key(state, fingerprint, value):
+    """Store the last-seen daily usage for this key in the state."""
+    values = state.get("usage_daily_last_seen")
+    if not isinstance(values, dict):
+        values = {}
+    values[fingerprint] = value
+    state["usage_daily_last_seen"] = values
+
+
 def write_spend_ledger(path, entries):
     """Write the run-spend ledger atomically (sums are recomputed from the entries)."""
     target = Path(path).expanduser()
@@ -462,6 +491,58 @@ def check_stall(running, last_activity, now, stall_seconds, state):
     return f"Agent process is running but nothing changed for {hours:.1f} h. It may be stuck."
 
 
+def done_message_since(url, since_epoch, timeout=10):
+    """Return True when an ntfy message with a title ending in 'done' came since ``since_epoch``."""
+    poll_url = f"{url.rstrip('/')}/json?poll=1&since={int(since_epoch)}"
+    request = urllib.request.Request(poll_url)
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        body = response.read().decode("utf-8", errors="ignore")
+    for line in body.splitlines():
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("event") == "message" and str(event.get("title") or "").strip().lower().endswith("done"):
+            return True
+    return False
+
+
+def working_tree_dirty(repo):
+    """Return True when the repo has uncommitted changes."""
+    executable = shutil.which("git")
+    if not executable:
+        return False
+    try:
+        result = subprocess.run(
+            [executable, "-C", str(Path(repo).expanduser()), "status", "--porcelain"],
+            capture_output=True, check=False,
+        )
+    except OSError:
+        return False
+    if result.returncode != 0:
+        return False
+    return bool(result.stdout.strip())
+
+
+def check_dead_agent(running, run_started_at, done_seen, dirty, last_commit, state):
+    """Return an alert when a started run ended without a done message, once per run start."""
+    if running or done_seen:
+        return None
+    started = parse_ts(run_started_at)
+    if started is None:
+        return None
+    if not dirty and last_commit >= started:
+        return None
+    if state.get("dead_alerted_for") == run_started_at:
+        return None
+    state["dead_alerted_for"] = run_started_at
+    return "Agent stopped without a done message. Its changes stay in the working tree."
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         description="Alert on ntfy when the build agent overspends or stalls.",
@@ -526,7 +607,7 @@ def main(argv=None, now=None):
     if args.start_run:
         run_started_at = now_iso
         state["run_started_at"] = now_iso
-        state["usage_daily_last_seen"] = None
+        state["usage_daily_last_seen"] = {}
         entries = []
         if not args.dry_run:
             write_spend_ledger(ledger_path, entries)
@@ -537,27 +618,42 @@ def main(argv=None, now=None):
         if stale:
             run_started_at = now_iso
             state["run_started_at"] = now_iso
+            state["usage_daily_last_seen"] = {}
     if not running:
         state["agent_stopped_at"] = now_iso
 
     if daily_usd is not None:
-        last_seen = state.get("usage_daily_last_seen")
-        if last_seen is not None and run_started_at and daily_usd > last_seen:
+        fingerprint = key_fingerprint(api_key)
+        last_seen = last_seen_for_key(state, fingerprint)
+        if last_seen is not None and daily_usd > last_seen:
             delta = round(daily_usd - last_seen, 8)
             if args.dry_run:
                 entries = entries + [{"ts": now_iso, "cost_usd": delta, "note": "openrouter-delta"}]
             else:
                 entries = append_spend_entry(ledger_path, delta, "openrouter-delta", now_iso)
-        state["usage_daily_last_seen"] = daily_usd
+        set_last_seen_for_key(state, fingerprint, daily_usd)
 
     run_spend = run_spend_usd(entries, run_started_at, ledger_path)
     agent_start = agent_start_time(state, running)
+
+    dead_alert = None
+    started_epoch = parse_ts(run_started_at)
+    if not running and started_epoch is not None and state.get("dead_alerted_for") != run_started_at:
+        try:
+            done_seen = done_message_since(resolve_url(), started_epoch)
+        except (NotifyError, urllib.error.URLError, OSError, ValueError) as exc:
+            errors.append(f"done check failed: {exc.__class__.__name__}")
+        else:
+            dead_alert = check_dead_agent(
+                running, run_started_at, done_seen, working_tree_dirty(args.repo), last_commit, state
+            )
 
     notifications = []
     for message in (
         check_spend(daily_usd, args.spend_usd, state, today),
         check_stall(running, last_activity, now, args.stall_hours * 3600, state),
         check_no_progress(running, last_commit, now, args.no_commit_hours * 3600, state, agent_start),
+        dead_alert,
     ):
         if message:
             notifications.append(("yt-pipeline watchdog", labelled(message, label)))
