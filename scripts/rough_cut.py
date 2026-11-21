@@ -33,6 +33,7 @@ import numpy as np
 import yaml
 
 from common.config import ConfigError
+from common.coverage import STOCK_PHRASES
 from common.jsonio import now_iso
 from common.llm import LLMError, make_client
 from common.media import parse_stamp
@@ -71,23 +72,15 @@ DEFAULT_CONFIG = {
     "retake_similarity": 0.75,
     "retake_min_words": 3,
     "repeat_window_s": 3.0,
+    "slow_passage_min_segments": 4,
+    "slow_passage_max_words": 2,
+    "slow_passage_max_gap_s": 1.0,
     "fillers": {
         "always": ["ă", "îî", "ăă", "ăăă"],
         "repeated": ["deci", "practic"],
     },
     "language": "ro",
-    "hallucinations": [
-        "Să vă mulțumim pentru vizionare!",
-        "Mulțumit pentru vizionare",
-        "Mulțumim pentru vizionare",
-        "Vă mulțumim pentru vizionare",
-        "Thanks for watching!",
-        "Thank you for watching",
-        "Muzica",
-        "Music",
-        "Subtitrare",
-        "Subtitrări",
-    ],
+    "hallucinations": list(STOCK_PHRASES),
     "hallucination_no_speech_prob": 0.6,
     "hallucination_avg_logprob": -1.0,
 }
@@ -131,6 +124,8 @@ def load_cut_config(path=None):
         raise RoughCutError(f"config '{path}': root must be a mapping")
     for key in ("pause_gap_s", "handle_s", "retake_window_s", "retake_similarity",
                 "retake_min_words", "repeat_window_s", "language",
+                "slow_passage_min_segments", "slow_passage_max_words",
+                "slow_passage_max_gap_s",
                 "hallucination_no_speech_prob", "hallucination_avg_logprob"):
         if key in data:
             config[key] = data[key]
@@ -453,13 +448,53 @@ def filler_tokens(config):
     return always, repeated
 
 
-def pause_removals(words, config, duration, warnings, camera):
+def slow_passage_ranges(segments, config):
+    """Time ranges of runs of short segments with small gaps (a slow passage).
+
+    A segment is short when it has at least one word and at most
+    ``slow_passage_max_words`` words; consecutive short segments join a run when
+    the gap between the previous segment's last word end and the next segment's
+    first word start is at most ``slow_passage_max_gap_s``. A run of at least
+    ``slow_passage_min_segments`` segments yields one ``(start, end)`` range from
+    the first word's start to the last word's end.
+    """
+    min_segments = int(config["slow_passage_min_segments"])
+    max_words = int(config["slow_passage_max_words"])
+    max_gap = float(config["slow_passage_max_gap_s"])
+    ranges = []
+    run = []
+
+    def flush():
+        if len(run) >= min_segments:
+            ranges.append((run[0]["words"][0]["start"], run[-1]["words"][-1]["end"]))
+
+    for segment in segments:
+        words = segment["words"]
+        if not words or len(words) > max_words:
+            flush()
+            run = []
+            continue
+        if run and words[0]["start"] - run[-1]["words"][-1]["end"] > max_gap:
+            flush()
+            run = []
+        run.append(segment)
+    flush()
+    return ranges
+
+
+def pause_removals(words, config, duration, warnings, camera, slow_ranges=()):
     """Return the pause, lead-in and tail spans to remove."""
     handle = config["handle_s"]
     gap = config["pause_gap_s"]
     removals = []
     for previous, following in zip(words, words[1:]):
         if following["start"] - previous["end"] > gap:
+            if any(
+                range_start - 1e-9 <= previous["end"]
+                and following["start"] <= range_end + 1e-9
+                for range_start, range_end in slow_ranges
+            ):
+                continue
             start = previous["end"] + handle
             end = following["start"] - handle
             if end > start:
@@ -668,6 +703,7 @@ def process_session(session, config, warnings, state, camera_duration, review_ro
     camera = session["camera"]
     screen = session.get("screen")
     segments = load_segments(session["words"])
+    slow_ranges = slow_passage_ranges(segments, config)
     words = segment_words(segments)
     words, invented = drop_invented_tail(words, config["pause_gap_s"])
     if invented:
@@ -690,7 +726,7 @@ def process_session(session, config, warnings, state, camera_duration, review_ro
             for span in removed_spans
         )
     ]
-    spans = pause_removals(kept_words, config, camera_duration, warnings, camera)
+    spans = pause_removals(kept_words, config, camera_duration, warnings, camera, slow_ranges)
     spans.extend(removed_spans)
     if hallucination_spans:
         warnings.append(

@@ -262,6 +262,33 @@ def test_end_to_end_mock(tmp_path, capsys):
     assert summary["outputs"]["project"] == str(out_dir / "project.fcproj")
 
 
+def test_coverage_gaps_reported(tmp_path, capsys, monkeypatch):
+    folder = tmp_path / "obs"
+    folder.mkdir()
+    make_camera(folder, "camera 2026-10-17 22-25-44.mp4")
+    stem = "camera 2026-10-17 22-25-44"
+    real_run_command = mode_b.run_command
+
+    def fake_run_command(command):
+        if any("transcribe.py" in str(part) for part in command):
+            words_dir = Path(command[command.index("--out-dir") + 1])
+            make_words(words_dir / f"{stem}_words.json")
+            return 0, json.dumps({
+                "ok": True,
+                "coverage_gaps": [{"start_s": 10.0, "end_s": 40.0, "filled": False}],
+            }), ""
+        return real_run_command(command)
+
+    monkeypatch.setattr(mode_b, "run_command", fake_run_command)
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    summary = json.loads(out)
+    assert summary["coverage_gaps"] == [{"session": stem, "start_s": 10.0, "end_s": 40.0}]
+    warning = f"coverage gap not filled in '{stem}': 10.0-40.0 s"
+    assert warning in summary["warnings"]
+    assert warning in err
+
+
 def test_manifest_content(tmp_path, capsys):
     folder = tmp_path / "obs"
     folder.mkdir()

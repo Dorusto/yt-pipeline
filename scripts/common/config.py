@@ -134,6 +134,18 @@ def _validate(data):
         model = transcribe.get("model")
         if model is not None and (not isinstance(model, str) or not model):
             raise ConfigError("transcribe.model must be a non-empty string")
+        condition = transcribe.get("condition_on_previous_text")
+        if condition is not None and not isinstance(condition, bool):
+            raise ConfigError("transcribe.condition_on_previous_text must be true or false")
+        min_gap = transcribe.get("coverage_min_gap_s")
+        if min_gap is not None:
+            if (
+                isinstance(min_gap, bool)
+                or not isinstance(min_gap, (int, float))
+                or not math.isfinite(min_gap)
+                or min_gap <= 0
+            ):
+                raise ConfigError("transcribe.coverage_min_gap_s must be a positive number")
 
     subs = data.get("subs")
     if subs is not None:

@@ -408,6 +408,14 @@ def step_error(step, name, code, stderr):
     return message
 
 
+def coverage_warning(gap):
+    """The one warning line for an unfilled transcription coverage gap."""
+    return (
+        f"coverage gap not filled in '{gap['session']}': "
+        f"{gap['start_s']:.1f}-{gap['end_s']:.1f} s"
+    )
+
+
 def transcribe_command(session, words_dir, backend):
     return [
         sys.executable,
@@ -623,7 +631,7 @@ def run_screen_checks(sessions, warnings, state=None):
     return suspects
 
 
-def run(folder, out_dir, backend, config, use_llm, force, mode_b_config=None):
+def run(folder, out_dir, backend, config, use_llm, force, mode_b_config=None, stream=None):
     """Run the Mode B chain and return the ``--json`` summary object."""
     started = time.monotonic()
     warnings = []
@@ -636,16 +644,32 @@ def run(folder, out_dir, backend, config, use_llm, force, mode_b_config=None):
     words_dir = out_dir / "words"
     transcribed = 0
     skipped_transcribe = 0
+    coverage_gaps = []
 
     for session in sessions:
         if force or session["words"] is None:
             code, stdout, stderr = run_command(transcribe_command(session, words_dir, backend))
             if code != 0:
                 raise ModeBError(step_error("transcribe", session["camera"].name, code, stderr))
+            data = parse_child_json(stdout)
+            if isinstance(data, dict):
+                for gap in data.get("coverage_gaps") or []:
+                    if isinstance(gap, dict) and not gap.get("filled"):
+                        coverage_gaps.append({
+                            "session": session["stem"],
+                            "start_s": gap.get("start_s"),
+                            "end_s": gap.get("end_s"),
+                        })
             session["words"] = words_dir / f"{session['stem']}_words.json"
             transcribed += 1
         else:
             skipped_transcribe += 1
+
+    for gap in coverage_gaps:
+        line = coverage_warning(gap)
+        warnings.append(line)
+        if stream is not None:
+            print(f"[warn] {line}", file=stream)
 
     consolidate_words(sessions, words_dir)
 
@@ -710,6 +734,7 @@ def run(folder, out_dir, backend, config, use_llm, force, mode_b_config=None):
         "screen_suspects": suspects,
         "screen_check_incomplete": screen_check_incomplete,
         "transcribed": transcribed,
+        "coverage_gaps": coverage_gaps,
         "skipped": {
             "transcribe": skipped_transcribe,
             "rough_cut": rough_cut_skipped,
@@ -745,7 +770,7 @@ def check(folder, out_dir, mode_b_config=None):
     }
 
 
-def print_human(summary, stream):
+def print_human(summary, stream, skip=None):
     print(
         f"mode_b: {summary['sessions']} session(s), {summary['transcribed']} transcribed",
         file=stream,
@@ -753,7 +778,10 @@ def print_human(summary, stream):
     print(f"sessions: {summary['outputs']['sessions']}", file=stream)
     print(f"edit: {summary['outputs']['edit']}", file=stream)
     print(f"project: {summary['outputs']['project']}", file=stream)
+    skip = set(skip or [])
     for warning in summary.get("warnings") or []:
+        if warning in skip:
+            continue
         print(f"[warn] {warning}", file=stream)
 
 
@@ -851,15 +879,18 @@ def main(argv=None):
     except ModeBError as exc:
         return report_error(exc, 3, args.json)
 
+    stream = sys.stderr if args.json else sys.stdout
     try:
         if args.check:
             summary = check(folder, out_dir, mode_b_config)
         else:
-            summary = run(folder, out_dir, args.backend, config, args.llm, args.force, mode_b_config)
+            summary = run(
+                folder, out_dir, args.backend, config, args.llm, args.force,
+                mode_b_config, stream,
+            )
     except ModeBError as exc:
         return report_error(exc, 2, args.json)
 
-    stream = sys.stderr if args.json else sys.stdout
     if args.json:
         print(json.dumps(summary))
     if args.check:
@@ -867,7 +898,8 @@ def main(argv=None):
         if summary["screen_check_incomplete"]:
             return 2
         return 1 if summary["screen_suspects"] else 0
-    print_human(summary, stream)
+    skip = {coverage_warning(gap) for gap in summary.get("coverage_gaps") or []}
+    print_human(summary, stream, skip=skip)
     return 0
 
 

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Transcription coverage: `transcribe.py` runs Whisper with `condition_on_previous_text=False` by default (`--condition-on-previous-text` or `transcribe.condition_on_previous_text` restores it) and re-transcribes audible stretches with no real words longer than `transcribe.coverage_min_gap_s` (20 s by default), reporting the gaps it could not fill in `coverage_gaps`/`warnings`; `mode_b.py` surfaces them before the rough cut.
 - Subs from export: `subs_from_export.py` builds the Romanian `.srt` and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON) — stock phrases (built-in plus `subs.stock_phrases` plus `--stock-phrases FILE`), looping segments and every word inside a `--drop-range` are dropped, and the kept words are packed with the same cue helpers `subs_from_edit.py` uses.
 - Export check: `check_export.py` checks a finished export before upload — the sequence In/Out marks cover the whole sequence, the video duration matches the sequence duration within 0.5 s and the file decodes without errors; exit 1 when a check fails.
 - FilmCraft markers: `fcproj_markers.py --chapters PATH` rebuilds `chapters.json` from the sequence-level chapter/section markers (first chapter snapped to 0 within 1 s, empty names skipped, titles over 40 characters truncated, each with a warning), so the chapter list survives a trim in the editor.
@@ -23,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Mode B rough cut: a run of very short Whisper segments with small gaps (a slowly spoken passage) is kept whole — no pause cut inside the run, while the pause between the passage and its neighbours is still cut.
 - Watchdog: a started run that ended without a done message sends one alert per run start (an ntfy JSON poll plus a working-tree check), so a silent death is noticed.
 - Watchdog: the run-spend ledger keeps the last-seen daily usage per API key (a short fingerprint, never the key) and clears it when a run starts, so a second watchdog reading another key or a reset state can no longer inflate `run_spend_usd`.
 - FilmCraft export: a source with no video stream (audio-only) no longer stops the export; it is exported with its audio facts.
