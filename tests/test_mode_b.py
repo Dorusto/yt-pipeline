@@ -164,6 +164,36 @@ def test_flat_layout_accepts_phone_clip_names(tmp_path, capsys):
     assert summary["sessions"] == 2
 
 
+def test_camera_symlinks_are_not_separate_sessions(tmp_path, capsys):
+    folder = tmp_path / "obs"
+    camera_dir, _ = make_subfolders(folder)
+    make_camera(camera_dir, "IMG_20260101_100000.mp4")
+    make_camera(camera_dir, "IMG_20260101_110000.mp4")
+    (camera_dir / "camera IMG_20260101_100000.mp4").symlink_to(
+        camera_dir / "IMG_20260101_100000.mp4"
+    )
+    (camera_dir / "camera IMG_20260101_110000.mp4").symlink_to(
+        camera_dir / "IMG_20260101_110000.mp4"
+    )
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    summary = json.loads(out)
+    assert summary["sessions"] == 2
+    assert sum(1 for warning in summary["warnings"] if "duplicate camera file" in warning) == 2
+    edit = json.loads((folder / "mode_b" / "edit.json").read_text(encoding="utf-8"))
+    total = sum(slot["out_s"] - slot["in_s"] for slot in edit["video"])
+
+    plain = tmp_path / "plain"
+    plain_camera_dir, _ = make_subfolders(plain)
+    make_camera(plain_camera_dir, "IMG_20260101_100000.mp4")
+    make_camera(plain_camera_dir, "IMG_20260101_110000.mp4")
+    code, out, err = run_main([str(plain), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    plain_edit = json.loads((plain / "mode_b" / "edit.json").read_text(encoding="utf-8"))
+    plain_total = sum(slot["out_s"] - slot["in_s"] for slot in plain_edit["video"])
+    assert total == plain_total
+
+
 def test_find_words_in_folder(tmp_path):
     folder = tmp_path / "obs"
     folder.mkdir()

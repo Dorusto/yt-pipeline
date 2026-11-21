@@ -161,7 +161,9 @@ station CLIs as subprocesses and imports none of them.
   `ecran/` (or `screen/`) folder; the flat layout keeps the camera and screen
   files directly in `FOLDER` (camera files start with `camera ` or are phone
   clip names `IMG_`/`VID_` + `YYYYMMDD_HHMMSS`, screen files carry a
-  `YYYY-MM-DD HH-MM-SS` name timestamp; other videos are ignored silently).
+  `YYYY-MM-DD HH-MM-SS` name timestamp; other videos are ignored silently). A
+  camera file that resolves to a file already seen (a symlink) is not a second
+  session: the first in sorted order is kept and each duplicate warns once.
   Derived matte exports (`*-Alpha.mov`, `*_matte.mov`) are never camera or
   screen candidates.
 - **Pairing.** A camera file pairs with the screen file whose name timestamp is

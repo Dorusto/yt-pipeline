@@ -168,6 +168,22 @@ def layout_screen_files(kind, camera_dir, screen_dir):
     ]
 
 
+def dedupe_cameras(cameras, warnings):
+    """Drop camera files that resolve to a file already seen; warn once per duplicate."""
+    seen = {}
+    unique = []
+    for camera in cameras:
+        resolved = camera.resolve()
+        if resolved in seen:
+            warnings.append(
+                f"duplicate camera file: '{camera.name}' resolves to '{seen[resolved].name}'"
+            )
+            continue
+        seen[resolved] = camera
+        unique.append(camera)
+    return unique
+
+
 def session_sort_key(session):
     """Chronological order by the stem timestamp, then by stem; no stamp sorts last."""
     stamp = stem_timestamp(session["stem"])
@@ -258,6 +274,7 @@ def scan_sessions(folder, out_dir, warnings, config=None):
     config = config or dict(DEFAULT_MODE_B_CONFIG)
     kind, camera_dir, screen_dir = resolve_layout(folder, config)
     cameras = layout_camera_files(kind, camera_dir, screen_dir)
+    cameras = dedupe_cameras(cameras, warnings)
     screens = layout_screen_files(kind, camera_dir, screen_dir)
     pairs, used = pair_screens(cameras, screens, config["pair_tolerance_s"], warnings)
     words_dir = out_dir / "words"

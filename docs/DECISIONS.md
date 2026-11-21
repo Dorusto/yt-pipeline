@@ -75,6 +75,25 @@ change.
 
 ---
 
+## [2026-11-21] Symlinks in camera/ are not separate sessions (V040Q lot Q1 n4)
+
+**Context:** `scan_sessions()` built one session per file returned by
+`layout_camera_files()`; a symlink in `camera/` that points to a real file in
+the same folder (the `camera IMG_...` workaround people created for
+`edit_select`) was a second entry, so N real clips + N symlinks gave 2N sessions
+and the rough cut was doubled (31.6 min instead of 15.8 on the real vlog).
+
+**Decision:** `scan_sessions()` de-duplicates the camera files by resolved path
+before pairing: the first entry in the sorted order is kept and every skipped
+duplicate warns once (`duplicate camera file: '<name>' resolves to '<kept>'`).
+The deduped list feeds the sessions, the pairing and the manifest.
+
+**Consequence:** Files touched — `scripts/mode_b.py`, `tests/test_mode_b.py`,
+`.claude/skills/yt-mode-b/SKILL.md`, `CHANGELOG.md`; no schema change, no CLI
+change.
+
+---
+
 ## [2026-11-20] subs_from_export builds the SRT from the exported audio itself (V040P lot n2b)
 
 **Context:** The publish chain could only build the timeline subtitles from

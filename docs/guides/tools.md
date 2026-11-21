@@ -434,7 +434,7 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 
 | Script | Input | Output |
 |:---|:---|:---|
-| `mode_b.py` | a folder of OBS recordings (`camera ...` or phone `IMG_...`/`VID_...` files + optional sibling screen files) | `mode_b/words/`, `mode_b/sessions.yaml`, `mode_b/edit.json`, `mode_b/project.fcproj` (one command, skip rule, `--force`) |
+| `mode_b.py` | a folder of OBS recordings (`camera ...` or phone `IMG_...`/`VID_...` files + optional sibling screen files; a symlinked camera file is not a second session) | `mode_b/words/`, `mode_b/sessions.yaml`, `mode_b/edit.json`, `mode_b/project.fcproj` (one command, skip rule, `--force`) |
 | `rough_cut.py` | `sessions.yaml` (camera + optional screen + Whisper words JSON) | `edit.json` rough cut (atomic replace, re-run safe; `--review cut_review.yaml` honours the phone cut review) |
 | `eval_rough_cut.py` | `edit.json` + `sessions.yaml` + a reference `.fcproj` + `--words-dir` | precision/recall of the kept words vs a hand edit, the sessions/sections the reference did not use, the biggest disagreements, a `subs_from_edit.py` cross-check (table, or `--json`/`--out`); `--review cut_review.yaml` adds the phone cut review as ground truth |
 
