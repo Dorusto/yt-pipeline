@@ -479,11 +479,12 @@ The `verify` step compares the corrected `<name>_RO.srt` with the final video al
 ```bash
 .venv/bin/python scripts/metadata.py SRT --context CONTEXT.md [--title TITLE] \
   [--chapters chapters.json] [--previous-url URL] [--repo-url URL] \
-  [--out-dir DIR] [--name NAME] [--prompt PATH] [--json]
+  [--out-dir DIR] [--name NAME] [--prompt PATH] [--omit PART[,PART]] [--json]
 ```
 
 - `--title` is the chosen title the human already picked; the model gets it in a `## Chosen title` section and uses it verbatim as the first title.
 - `--chapters` takes a `chapters.json` (validated against `schemas/chapters.schema.json`) and uses its chapters instead of the model's.
+- `--omit` leaves the named description parts out of both descriptions; the parts are `subscribe`, `closing` and `members`, comma-separated and repeatable. `metadata.omit` in the config is the same list; `--omit` replaces it, and with neither set nothing is omitted. An unknown part is a usage error naming the valid parts; an unknown name in `metadata.omit` is a config error naming the key.
 - The channel's fixed wording comes from `channel.fixed` in the config, one string per language: `members_sentence` (with `{members}` filled from `channel.members`) and `closing` are inserted verbatim, the RO description getting the RO string and the EN description the EN one. A missing part, a missing language or an empty string leaves that part out — never replaced by built-in text. `channel.members` is required only when a `members_sentence` string contains the `{members}` placeholder; a channel that does not thank members in the description runs without it.
 - The channel's own style instructions come from `channel.style` in the config, one non-empty string per part (`title_style`, `description_order`, `pinned_comment_voice`). The tool hands the present parts to the model in a `## Style` section, one line per part; a missing part is left out — never replaced by built-in text. `thumbnail_formula` stays in `channel.fixed`. The `channel.style.description_order` list sets the order of the description parts (`intro`, `github`, `members`, `previous`, `subscribe`, `promo`, `closing`); an unknown name is a config error; unset keeps the default order.
 - A chapter may carry `title_en`; when at least one does, the draft adds a `## Chapters (EN)` section and `metadata.json` keeps `title_en` per chapter.

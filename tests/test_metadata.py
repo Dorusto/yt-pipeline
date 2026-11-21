@@ -4,6 +4,7 @@ import json
 import pytest
 
 import metadata
+from common.config import ConfigError
 from common.llm import MockClient
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 
@@ -76,6 +77,48 @@ def run_main(tmp_path, monkeypatch, data, extra=None, config=CONFIG, cost_per_ca
     if extra:
         argv.extend(extra)
     return metadata.main(argv), tmp_path / "out" / "metadata.md"
+
+
+FIXED = {
+    "members_sentence": {"ro": MEMBERS_RO, "en": MEMBERS_EN},
+    "closing": {"ro": CLOSING_RO, "en": CLOSING_EN},
+}
+
+
+def test_build_description_omit_subscribe():
+    text = metadata.build_description(FULL, "ro", FIXED, None, omit=("subscribe",))
+    assert "Subscribe RO" not in text
+    assert "Intro RO" in text
+    assert MEMBERS_RO in text
+    assert CLOSING_RO in text
+
+
+def test_build_description_omit_closing():
+    text = metadata.build_description(FULL, "ro", FIXED, None, omit=("closing",))
+    assert CLOSING_RO not in text
+    assert "Subscribe RO" in text
+    assert MEMBERS_RO in text
+
+
+def test_build_description_omit_members():
+    text = metadata.build_description(FULL, "ro", FIXED, None, omit=("members",))
+    assert MEMBERS_RO not in text
+    assert "Subscribe RO" in text
+    assert CLOSING_RO in text
+
+
+def test_build_description_omit_applies_to_en():
+    text = metadata.build_description(FULL, "en", FIXED, None, omit=("subscribe", "closing"))
+    assert "Subscribe EN" not in text
+    assert CLOSING_EN not in text
+    assert MEMBERS_EN in text
+
+
+def test_build_description_without_omit_is_unchanged():
+    text = metadata.build_description(FULL, "ro", FIXED, None)
+    assert "Subscribe RO" in text
+    assert MEMBERS_RO in text
+    assert CLOSING_RO in text
 
 
 def test_end_to_end(tmp_path, monkeypatch):
@@ -410,6 +453,88 @@ def test_description_order_omits_parts_not_listed(tmp_path, monkeypatch):
     assert "GitHub EN" not in text
     assert MEMBERS_RO not in text
     assert MEMBERS_EN not in text
+
+
+def test_omit_flag_drops_subscribe_in_both_languages(tmp_path, monkeypatch):
+    code, out = run_main(tmp_path, monkeypatch, FULL, extra=["--omit", "subscribe"])
+    assert code == EXIT_OK
+    text = out.read_text(encoding="utf-8")
+    assert "Subscribe RO" not in text
+    assert "Subscribe EN" not in text
+    payload = json.loads((tmp_path / "out" / "metadata.json").read_text(encoding="utf-8"))
+    assert "Subscribe RO" not in payload["description_ro"]
+    assert "Subscribe EN" not in payload["description_en"]
+
+
+def test_omit_flag_comma_separated_and_repeatable(tmp_path, monkeypatch):
+    code, out = run_main(
+        tmp_path,
+        monkeypatch,
+        FULL,
+        extra=["--omit", "subscribe,closing", "--omit", "members"],
+    )
+    assert code == EXIT_OK
+    text = out.read_text(encoding="utf-8")
+    assert "Subscribe RO" not in text
+    assert "Subscribe EN" not in text
+    assert CLOSING_RO not in text
+    assert CLOSING_EN not in text
+    assert MEMBERS_RO not in text
+    assert MEMBERS_EN not in text
+
+
+def test_omit_flag_unknown_part_exits_2(tmp_path, monkeypatch, capsys):
+    code, _ = run_main(tmp_path, monkeypatch, FULL, extra=["--omit", "bogus"])
+    assert code == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert "subscribe" in err
+    assert "closing" in err
+    assert "members" in err
+    assert "Traceback" not in err
+
+
+def test_config_omit_drops_closing(tmp_path, monkeypatch):
+    config = copy.deepcopy(CONFIG)
+    config["metadata"] = {"omit": ["closing"]}
+    code, out = run_main(tmp_path, monkeypatch, FULL, config=config)
+    assert code == EXIT_OK
+    text = out.read_text(encoding="utf-8")
+    assert CLOSING_RO not in text
+    assert CLOSING_EN not in text
+    assert "Subscribe RO" in text
+
+
+def test_omit_flag_replaces_config_list(tmp_path, monkeypatch):
+    config = copy.deepcopy(CONFIG)
+    config["metadata"] = {"omit": ["closing"]}
+    code, out = run_main(
+        tmp_path, monkeypatch, FULL, extra=["--omit", "subscribe"], config=config
+    )
+    assert code == EXIT_OK
+    text = out.read_text(encoding="utf-8")
+    assert "Subscribe RO" not in text
+    assert CLOSING_RO in text
+
+
+def test_config_omit_unknown_part_raises(tmp_path, monkeypatch):
+    config = copy.deepcopy(CONFIG)
+    config["metadata"] = {"omit": ["bogus"]}
+    srt, context = write_inputs(tmp_path)
+    client = MockClient(text=json.dumps(FULL), config=config)
+    patch(monkeypatch, client, config=config)
+    with pytest.raises(ConfigError) as exc:
+        metadata.run(str(srt), str(context), out_dir=str(tmp_path / "out"))
+    assert "metadata.omit" in str(exc.value)
+
+
+def test_config_omit_unknown_part_exits_2(tmp_path, monkeypatch, capsys):
+    config = copy.deepcopy(CONFIG)
+    config["metadata"] = {"omit": ["bogus"]}
+    code, _ = run_main(tmp_path, monkeypatch, FULL, config=config)
+    assert code == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert "metadata.omit" in err
+    assert "Traceback" not in err
 
 
 def test_missing_json_key_exits_3(tmp_path, monkeypatch, capsys):

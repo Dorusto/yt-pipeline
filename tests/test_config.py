@@ -589,6 +589,21 @@ def test_recap_meta_section_validated(tmp_path):
         config.load_config(write_config(tmp_path, with_value("recap", "nope")))
 
 
+def test_metadata_section_validated(tmp_path):
+    loaded = config.load_config(
+        write_config(tmp_path, with_value("metadata", {"omit": ["subscribe", "closing"]}))
+    )
+    assert loaded["metadata"]["omit"] == ["subscribe", "closing"]
+    assert config.load_config(write_config(tmp_path, with_value("metadata", {})))["metadata"] == {}
+    with pytest.raises(config.ConfigError) as exc:
+        config.load_config(write_config(tmp_path, with_value("metadata", "nope")))
+    assert "metadata" in str(exc.value)
+    for bad in ({"omit": "subscribe"}, {"omit": ["bogus"]}, {"omit": [5]}):
+        with pytest.raises(config.ConfigError) as exc:
+            config.load_config(write_config(tmp_path, with_value("metadata", bad)))
+        assert "metadata.omit" in str(exc.value)
+
+
 def test_recap_meta_enabled_flag_wins():
     assert config.recap_meta_enabled(True, {"recap": {"meta": False}}) is True
     assert config.recap_meta_enabled(False, {"recap": {"meta": True}}) is False

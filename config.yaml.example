@@ -134,6 +134,13 @@ llm_backend: openrouter
 # recap:
 #   meta: false
 
+# Description parts the metadata draft leaves out. metadata.omit is a list of
+# part names (subscribe, closing, members); an omitted part is left out of both
+# the RO and the EN description. --omit PART[,PART] (comma-separated and
+# repeatable) replaces the list; with neither set nothing is omitted.
+# metadata:
+#   omit: [subscribe]
+
 # Whisper model for scripts/transcribe.py and the publish chain's --media step.
 # There is a default: turbo with a CUDA GPU, else medium on CPU for a
 # non-English language (including auto or no language), small only for an

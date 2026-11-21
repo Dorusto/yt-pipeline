@@ -4,6 +4,26 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-11-20] metadata --omit leaves fixed sentences out (V040P lot n4)
+
+**Context:** `metadata.py` always added the subscribe line and the channel's
+closing sentence to both descriptions; a clip that should not ask for a
+subscribe or thank members had no way to leave them out.
+
+**Decision:** `--omit PART[,PART]` (comma-separated and repeatable) and the same
+list as `metadata.omit` in the config leave the named parts (`subscribe`,
+`closing`, `members`) out of both the RO and the EN description. `--omit`
+replaces the config list; with neither set nothing is omitted. An unknown part
+is a usage error naming the valid parts; an unknown name in `metadata.omit` is a
+`ConfigError` naming the key. The model prompt and the model call are untouched.
+
+**Consequence:** Files touched — `scripts/metadata.py`,
+`scripts/common/config.py`, `config.yaml.example`, `tests/test_metadata.py`,
+`tests/test_config.py`, `docs/guides/tools.md`,
+`.claude/skills/yt-publish/SKILL.md`, `CHANGELOG.md`; no schema change.
+
+---
+
 ## [2026-11-20] "ok" is dropped only as a hesitation between pauses (V040P lot n6)
 
 **Context:** `rough_cut.py` treated `ok` as an always-filler, so a sentence

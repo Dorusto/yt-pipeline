@@ -265,6 +265,21 @@ def _validate(data):
         if meta is not None and not isinstance(meta, bool):
             raise ConfigError("recap.meta must be true or false")
 
+    metadata = data.get("metadata")
+    if metadata is not None:
+        if not isinstance(metadata, dict):
+            raise ConfigError("metadata must be a mapping")
+        omit = metadata.get("omit")
+        if omit is not None:
+            if not isinstance(omit, list):
+                raise ConfigError("metadata.omit must be a list")
+            for name in omit:
+                if name not in METADATA_OMIT_PARTS:
+                    raise ConfigError(
+                        f"metadata.omit contains unknown part '{name}'; valid parts: "
+                        f"{', '.join(METADATA_OMIT_PARTS)}"
+                    )
+
     web = data.get("web")
     if web is not None:
         if not isinstance(web, dict):
@@ -363,6 +378,7 @@ WHIP_MIN_HOLD_S = 3.0
 DIRECTOR_REASONING_EFFORTS = ("low", "medium", "high", "off")
 DEFAULT_DIRECTOR_REASONING_EFFORT = "medium"
 DEFAULT_RECAP_META = False
+METADATA_OMIT_PARTS = ("subscribe", "closing", "members")
 WEB_FEATURES = ("upload", "recap", "why", "shots", "shorts", "costs", "requests")
 CONSENT_TEXT_ENV = "YT_PIPELINE_CONSENT_TEXT"
 FEATURES_ENV = "YT_PIPELINE_FEATURES"
