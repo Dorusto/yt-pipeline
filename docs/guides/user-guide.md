@@ -121,11 +121,12 @@ examples below use that layout; the agent-side eval copy of the clip lives at
   copying it.
 
 - The folder is `camera/` + `ecran/` (or `screen/`), or one flat folder with
-  `camera ` names. A camera pairs with the screen whose name timestamp is
-  nearest (10 s tolerance); unpaired cameras run camera-only. The camera file
-  carries the voice and starts about a second late, so `rough_cut.py` measures
-  the camera-to-screen offset **by sound** (voice cross-correlation) and records
-  it in `sessions.yaml`; a value written there by hand always wins.
+  `camera ` names or phone clip names (`IMG_...`/`VID_...`). A camera pairs with
+  the screen whose name timestamp is nearest (10 s tolerance); unpaired cameras
+  run camera-only. The camera file carries the voice and starts about a second
+  late, so `rough_cut.py` measures the camera-to-screen offset **by sound**
+  (voice cross-correlation) and records it in `sessions.yaml`; a value written
+  there by hand always wins.
 - The rough cut removes dead air (pauses over 0.6 s), standalone filler words
   and restarted sentences, and every cut carries a reason. From the phone, the
   web app's **Cuts** tab writes `cut_review.yaml`; `rough_cut.py --review` keeps

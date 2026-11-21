@@ -52,6 +52,29 @@ window now starts at the first kept word's handle), `docs/guides/tools.md`,
 
 ---
 
+## [2026-11-21] The flat Mode B layout accepts phone clip names (V040Q lot Q1 n3)
+
+**Context:** `layout_camera_files()` in the flat layout only accepted files
+whose stem starts with `camera `; phone clips `IMG_YYYYMMDD_HHMMSS.mp4` are
+neither camera (no prefix) nor screen (no `YYYY-MM-DD HH-MM-SS` name timestamp),
+so they were ignored and `mode_b.py` exited 3 with `no camera files in ...`.
+`edit_select.py` was fixed in #134 n1 with the shared helper `is_camera_slot`;
+the folder scanner of `mode_b.py` was not.
+
+**Decision:** `scripts/common/sessions.py` gains `is_camera_name(name)`: a file
+name is a camera angle when its stem starts with the `camera ` prefix or matches
+the phone clip name `IMG_`/`VID_` + `YYYYMMDD_HHMMSS`. `mode_b.py` uses it in
+both flat-layout scanners (camera files are camera names, screen files are not),
+so the rule lives once. `edit_select.py` is unchanged.
+
+**Consequence:** Files touched — `scripts/common/sessions.py`,
+`scripts/mode_b.py`, `tests/test_common_sessions.py`, `tests/test_mode_b.py`,
+`docs/guides/tools.md`, `docs/guides/user-guide.md`,
+`.claude/skills/yt-mode-b/SKILL.md`, `CHANGELOG.md`; no schema change, no CLI
+change.
+
+---
+
 ## [2026-11-20] subs_from_export builds the SRT from the exported audio itself (V040P lot n2b)
 
 **Context:** The publish chain could only build the timeline subtitles from

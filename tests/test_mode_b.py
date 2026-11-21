@@ -153,6 +153,17 @@ def test_flat_layout_ignores_untimestamped_videos(tmp_path, capsys):
     assert "notes.mp4" not in out
 
 
+def test_flat_layout_accepts_phone_clip_names(tmp_path, capsys):
+    folder = tmp_path / "obs"
+    folder.mkdir()
+    make_camera(folder, "IMG_20260101_100000.mp4")
+    make_camera(folder, "IMG_20260101_110000.mp4")
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    summary = json.loads(out)
+    assert summary["sessions"] == 2
+
+
 def test_find_words_in_folder(tmp_path):
     folder = tmp_path / "obs"
     folder.mkdir()

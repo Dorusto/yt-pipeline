@@ -66,6 +66,7 @@ from common.faces import (
 from common.frames import read_frame_pairs
 from common.jsonio import parse_child_json
 from common.media import parse_stamp, stem_timestamp, video_files
+from common.sessions import is_camera_name
 from common.timeline_words import words_file_for
 from common.errors import report_error
 
@@ -151,7 +152,7 @@ def layout_camera_files(kind, camera_dir, screen_dir):
     return [
         path
         for path in video_files(camera_dir, exclude_matte=True)
-        if path.stem.startswith(CAMERA_PREFIX)
+        if is_camera_name(path.name)
     ]
 
 
@@ -162,7 +163,7 @@ def layout_screen_files(kind, camera_dir, screen_dir):
     return [
         path
         for path in video_files(screen_dir, exclude_matte=True)
-        if not path.stem.startswith(CAMERA_PREFIX)
+        if not is_camera_name(path.name)
         and stem_timestamp(path.stem) is not None
     ]
 
