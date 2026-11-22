@@ -11,6 +11,14 @@ is organised here.
 - Conventional commit messages; never push to `master`; open a pull request at the
   end of a phase.
 
+## Issues
+
+- A repair issue (a bug found on real footage, a fix for something that already
+  exists) gets the open milestone when it is created, so the milestone counter
+  shows the work that was done.
+- An idea or an unplanned feature gets no milestone: pushing a release tag closes
+  every open issue of the milestone named like the tag (see `docs/RELEASING.md`).
+
 ## Files and footage
 
 - The docs-to-update rule and the read-only-footage rule are in `docs/RULES.md`
