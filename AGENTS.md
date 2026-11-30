@@ -17,6 +17,22 @@ in English.
 - [`.claude/skills/`](.claude/skills/) — one skill per tool. Read the skill before
   trusting a README claim; where they disagree, the skill follows the code.
 
+## Before any issue: adopt before building
+
+Much of what this repo needs is already solved by teams that have worked on one
+thing for years (for example talking-head cuts: video-use, auto-editor). This
+applies to new features and to existing ones that do not work well enough.
+Before writing code for an issue:
+
+1. Search for existing solutions: open-source projects, Claude Code skills, MCP
+   servers, libraries.
+2. Report what you found to the owner before coding: name, link, licence,
+   recent activity, and what it does better or worse than our code.
+3. Take the first step that works: use it as is → call it from the pipeline →
+   copy or adapt the relevant part (licence compatible with AGPL-3.0, credited
+   in `NOTICE.md`) → borrow only the idea → write our own.
+4. Write our own code only for the part that is unique to yt-pipeline.
+
 ## Topic rules
 
 - [`docs/agents/code-style.md`](docs/agents/code-style.md) — how code is written here.
