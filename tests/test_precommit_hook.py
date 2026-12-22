@@ -28,7 +28,7 @@ def build_repo(tmp_path, with_guard=True):
         shutil.copy2(GUARD, repo / "scripts" / "check_public.py")
         common = repo / "scripts" / "common"
         common.mkdir()
-        for name in ("__init__.py", "exit_codes.py", "errors.py", "git.py"):
+        for name in ("__init__.py", "exit_codes.py", "errors.py", "git.py", "missing_package.py"):
             shutil.copy2(ROOT / "scripts" / "common" / name, common / name)
     run_git(repo, "init")
     run_git(repo, "config", "user.email", "test@example.com")
