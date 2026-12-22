@@ -1197,6 +1197,86 @@ def test_no_screen_cut_matches_camera_only_folder(tmp_path, capsys):
     assert slots(first) == slots(second)
 
 
+def test_manifest_change_keeps_edited_fcproj(tmp_path, capsys):
+    folder = tmp_path / "obs"
+    folder.mkdir()
+    make_camera(folder, "camera 2026-10-17 22-25-44.mp4")
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    project_path = folder / "mode_b" / "project.fcproj"
+    edited = project_path.read_bytes() + b"\n<!-- owner cut -->\n"
+    project_path.write_bytes(edited)
+    make_camera(folder, "camera 2026-10-18 09-00-00.mp4")
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    summary = json.loads(out)
+    kept = sorted((folder / "mode_b").glob("project.before-*.fcproj"))
+    assert len(kept) == 1
+    assert kept[0].read_bytes() == edited
+    assert kept[0].name in summary["kept_previous"]
+    warning = f"manifest changed: kept previous outputs as {', '.join(summary['kept_previous'])}"
+    assert warning in summary["warnings"]
+    assert project_path.read_bytes() != edited
+
+
+def test_no_screen_keeps_edited_fcproj(tmp_path, capsys):
+    folder = tmp_path / "obs"
+    folder.mkdir()
+    make_camera(folder, "camera 2026-10-17 22-25-44.mp4")
+    make_camera(folder, "2026-10-17 22-25-44.mp4")
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    project_path = folder / "mode_b" / "project.fcproj"
+    edited = project_path.read_bytes() + b"\n<!-- owner cut -->\n"
+    project_path.write_bytes(edited)
+    code, out, err = run_main(
+        [str(folder), "--backend", "mock", "--no-screen", "--json"], capsys
+    )
+    assert code == 0
+    kept = sorted((folder / "mode_b").glob("project.before-*.fcproj"))
+    assert len(kept) == 1
+    assert kept[0].read_bytes() == edited
+
+
+def test_unchanged_manifest_keeps_nothing(tmp_path, capsys):
+    folder = tmp_path / "obs"
+    folder.mkdir()
+    make_camera(folder, "camera 2026-10-17 22-25-44.mp4")
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    summary = json.loads(out)
+    assert summary["kept_previous"] == []
+    assert summary["skipped"]["rough_cut"] is True
+    assert list((folder / "mode_b").glob("*.before-*")) == []
+
+
+def test_failed_rough_cut_rebuilds_next_run(tmp_path, capsys, monkeypatch):
+    folder = tmp_path / "obs"
+    folder.mkdir()
+    make_camera(folder, "camera 2026-10-17 22-25-44.mp4")
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    make_camera(folder, "camera 2026-10-18 09-00-00.mp4")
+    real_run_command = mode_b.run_command
+
+    def fake_run_command(command):
+        if any("rough_cut.py" in str(part) for part in command):
+            return 1, "", "boom"
+        return real_run_command(command)
+
+    monkeypatch.setattr(mode_b, "run_command", fake_run_command)
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 2
+    assert not (folder / "mode_b" / "edit.json").exists()
+    monkeypatch.setattr(mode_b, "run_command", real_run_command)
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    summary = json.loads(out)
+    assert summary["skipped"]["rough_cut"] is False
+
+
 def test_screen_warning_suggests_no_screen():
     frozen = {"screen": "a.mp4", "reason": "frozen_screen", "detail": "detail"}
     camera = {"screen": "b.mp4", "reason": "face_in_most_frames", "detail": "detail"}

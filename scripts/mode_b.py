@@ -403,6 +403,25 @@ def write_manifest(path, sessions, previous=None):
         raise
 
 
+def keep_previous_outputs(out_dir):
+    """Rename the previous edit, chapters and project aside; return the new names."""
+    out_dir = Path(out_dir)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    kept = []
+    for name in ("edit.json", "chapters.json", "project.fcproj"):
+        path = out_dir / name
+        if not path.is_file():
+            continue
+        target = out_dir / f"{path.stem}.before-{stamp}{path.suffix}"
+        counter = 2
+        while target.exists():
+            target = out_dir / f"{path.stem}.before-{stamp}-{counter}{path.suffix}"
+            counter += 1
+        os.replace(path, target)
+        kept.append(target.name)
+    return kept
+
+
 def run_command(command):
     """Run one station CLI as a subprocess; return ``(returncode, stdout, stderr)``."""
     try:
@@ -706,10 +725,17 @@ def run(folder, out_dir, backend, config, use_llm, force, mode_b_config=None, st
     sessions_path = out_dir / "sessions.yaml"
     previous_manifest = load_manifest(sessions_path)
     manifest_changed = manifest_document(sessions, previous_manifest) != previous_manifest
+    kept_previous = []
+    if manifest_changed:
+        kept_previous = keep_previous_outputs(out_dir)
+        if kept_previous:
+            warnings.append(
+                "manifest changed: kept previous outputs as " + ", ".join(kept_previous)
+            )
     write_manifest(sessions_path, sessions, previous_manifest)
 
     edit_path = out_dir / "edit.json"
-    rough_cut_skipped = edit_path.is_file() and not force and not manifest_changed
+    rough_cut_skipped = edit_path.is_file() and not force
     llm_cost = 0.0
     if not rough_cut_skipped:
         code, stdout, stderr = run_command(
@@ -726,7 +752,7 @@ def run(folder, out_dir, backend, config, use_llm, force, mode_b_config=None, st
 
     project_path = out_dir / "project.fcproj"
     chapters_path = out_dir / "chapters.json"
-    chapters_skipped = int(chapters_path.is_file() and not force and not manifest_changed)
+    chapters_skipped = int(chapters_path.is_file() and not force)
     if not chapters_skipped:
         code, stdout, stderr = run_command(
             chapters_command(edit_path, words_dir, chapters_path)
@@ -740,7 +766,7 @@ def run(folder, out_dir, backend, config, use_llm, force, mode_b_config=None, st
                 llm_cost += float(value)
             warnings.extend(data.get("warnings") or [])
 
-    export_skipped = project_path.is_file() and not force and not manifest_changed
+    export_skipped = project_path.is_file() and not force
     if not export_skipped:
         code, stdout, stderr = run_command(
             export_command(edit_path, project_path, sessions, chapters_path)
@@ -767,6 +793,7 @@ def run(folder, out_dir, backend, config, use_llm, force, mode_b_config=None, st
         "screen_check_incomplete": screen_check_incomplete,
         "transcribed": transcribed,
         "coverage_gaps": coverage_gaps,
+        "kept_previous": kept_previous,
         "skipped": {
             "transcribe": skipped_transcribe,
             "rough_cut": rough_cut_skipped,

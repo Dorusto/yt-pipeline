@@ -25,10 +25,13 @@ before any scan, so both layouts and `--check` pair nothing. `--no-screen` sets
 `mode_b_config["screen_dir"] = "none"` after the config load, so the flag wins
 over the config. `screen_warning` ends both variants with
 `(re-run with --no-screen to ignore screen files)`. `run()` compares the
-manifest it would write with the one on disk and uses `manifest_changed` in the
-rough-cut, chapters and export skip decisions, so a changed manifest (screen
-pairs added or removed, a new camera file) rebuilds them while an unchanged
-manifest keeps the skip.
+manifest it would write with the one on disk; when it changed,
+`keep_previous_outputs` renames the existing `edit.json`, `chapters.json` and
+`project.fcproj` to `<stem>.before-<YYYYMMDD-HHMMSS><suffix>` (never
+overwriting an existing file) before `write_manifest`, one warning names them
+and the summary lists them as `kept_previous`, and the missing files rebuild by
+the normal skip rule, so the owner's FilmCraft cuts in `project.fcproj` are
+never destroyed; an unchanged manifest renames nothing and keeps the skip.
 
 **Why not A:** the config value lets a project keep the screen off without
 repeating the flag, and the leak is a correctness bug: without the rebuild the

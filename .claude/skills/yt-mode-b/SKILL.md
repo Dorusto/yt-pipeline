@@ -216,11 +216,14 @@ station CLIs as subprocesses and imports none of them.
   ignores the keys it does not know. `screen_dir: none` (any case) disables the
   screen folder like `--no-screen`. `--llm` is passed to `rough_cut.py`.
 - Skip rule: a step is skipped when its output exists (`--force` re-runs every
-  step). A manifest that changed since the previous run (screen pairs added or
-  removed, a new camera file) rebuilds the rough cut, the chapters and the
-  export, so the edit always matches the manifest; a manifest that did not
-  change keeps the skip. A failing step stops the run (exit `2`) and the next
-  run resumes at it.
+  step). When the manifest changed since the previous run (screen pairs added or
+  removed, a new camera file), the previous `edit.json`, `chapters.json` and
+  `project.fcproj` are renamed to `<stem>.before-<YYYYMMDD-HHMMSS><suffix>`
+  (never overwriting an existing file), so the owner's FilmCraft cuts in
+  `project.fcproj` are never destroyed; one warning names them and the summary
+  lists them as `kept_previous`. The missing files then rebuild by the normal
+  skip rule; a manifest that did not change renames nothing and keeps the skip.
+  A failing step stops the run (exit `2`) and the next run resumes at it.
 - `--json` reports `outputs` (`words_dir`, `sessions`, `edit`, `chapters`,
   `project`), `sessions`, `pairing` (`paired`/`camera_only`/`screen_only`
   counts), `screen_suspects` (per suspect: `screen`, `screen_path`, `camera`,
