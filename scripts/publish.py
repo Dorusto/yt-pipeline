@@ -14,9 +14,10 @@ existing station CLIs as subprocesses in order (subs_from_edit or transcribe,
 correct_srt, a subtitle/video match check, a human-review stop, translate_srt,
 thumbnail, metadata and the manual-upload kit), skips a step whose output already
 exists, keeps a state file in the project folder and prints a ``--json`` summary
-with the wall time and the total LLM cost. It imports no other tool and calls no
-model itself. Originals are read-only; everything is written under the project
-folder.
+with the wall time and the total LLM cost. With ``--kit`` the manual-upload kit
+is written next to the final video (``<final video folder>/kit/``). It imports
+no other tool and calls no model itself. Originals are read-only; everything is
+written under the project folder.
 """
 
 import argparse
@@ -210,7 +211,10 @@ def build_parser():
     parser.add_argument(
         "--kit",
         action="store_true",
-        help="build the manual-upload publish kit as the last step of the chain",
+        help=(
+            "build the manual-upload publish kit next to the final video "
+            "(<final video folder>/kit/) as the last step of the chain"
+        ),
     )
     parser.add_argument(
         "--final-video",
@@ -497,7 +501,10 @@ def step_outputs(name, ctx):
     if name == "metadata":
         return [str(project / "metadata.md")]
     if name == "kit":
-        return [str(project / KIT_DIR_NAME / "studio.md")]
+        final_video = resolve_final_video(ctx)
+        if final_video is None:
+            return []
+        return [str(Path(final_video).parent / KIT_DIR_NAME / "studio.md")]
     return []
 
 
@@ -786,7 +793,13 @@ def run(ctx):
             write_state(ctx.project, state)
             entries.append({"name": name, "status": "skipped", "outputs": outputs})
             if name == "kit":
-                kit_result = {"output": f"{KIT_DIR_NAME}/studio.md", "video": None, "title": None, "checks": []}
+                final_video = resolve_final_video(ctx)
+                kit_result = {
+                    "output": str(Path(final_video).parent / KIT_DIR_NAME / "studio.md"),
+                    "video": None,
+                    "title": None,
+                    "checks": [],
+                }
             print_progress(ctx, index, total, name, "skipped", 0.0, "output exists")
             continue
         if step.get("fail"):
@@ -869,7 +882,7 @@ def print_human(summary):
         if summary["outputs"].get(key):
             print(f"{key}: {summary['outputs'][key]}")
     if summary.get("kit"):
-        print(f"kit: {Path(summary['project']) / summary['kit']['output']}")
+        print(f"kit: {summary['kit']['output']}")
 
 
 def main(argv=None):

@@ -122,6 +122,12 @@ def validate_model_json(data, require_chapters=True):
     if not isinstance(titles, list) or len(titles) != 3 or not all(isinstance(t, str) for t in titles):
         raise MetadataRuntimeError("model JSON key 'titles' must be a list of exactly 3 strings")
 
+    titles_en = require_key(data, "titles_en")
+    if not isinstance(titles_en, list) or len(titles_en) != 3 or not all(
+        isinstance(t, str) for t in titles_en
+    ):
+        raise MetadataRuntimeError("model JSON key 'titles_en' must be a list of exactly 3 strings")
+
     intro = require_localized(require_key(data, "intro"), "intro")
     github_line = optional_localized(require_key(data, "github_line"), "github_line")
     previous_line = optional_localized(require_key(data, "previous_line"), "previous_line")
@@ -164,6 +170,7 @@ def validate_model_json(data, require_chapters=True):
 
     return {
         "titles": titles,
+        "titles_en": titles_en,
         "intro": intro,
         "github_line": github_line,
         "previous_line": previous_line,
@@ -316,6 +323,11 @@ def build_markdown(name, fields, chapters, ro_description, en_description):
     for index, title in enumerate(fields["titles"], 1):
         lines.append(f"{index}. {title}")
     lines.extend([
+        "## Titles (EN)",
+    ])
+    for index, title in enumerate(fields["titles_en"], 1):
+        lines.append(f"{index}. {title}")
+    lines.extend([
         "## Description RO",
         "",
         ro_description,
@@ -428,6 +440,7 @@ def run(
             {
                 "name": output_name,
                 "titles": fields["titles"],
+                "titles_en": fields["titles_en"],
                 "description_ro": ro_description,
                 "description_en": en_description,
                 "chapters": chapters,

@@ -8,9 +8,9 @@ Usage:
 
 ``publish_kit.py`` reads the outputs the publish chain already wrote
 (``metadata.json``, ``<name>_RO.srt``, ``<name>_EN.srt``, ``thumbnail.jpg`` and
-the final video) and writes ``PROJECT/publish-kit/`` for a manual YouTube Studio
-upload. It never re-runs or overwrites the chain's outputs, and it links the
-final video (hard link, else symlink, else only its path in ``studio.md``)
+the final video) and writes ``<final video folder>/kit/`` for a manual YouTube
+Studio upload. It never re-runs or overwrites the chain's outputs, and it links
+the final video (hard link, else symlink, else only its path in ``studio.md``)
 instead of copying it. No model is called; ``llm_cost_usd`` is always 0.0.
 """
 
@@ -37,13 +37,18 @@ THUMBNAIL_MAX_BYTES = 2_000_000
 THUMBNAIL_SIZE = (1280, 720)
 
 
+class KitError(RuntimeError):
+    """Raised when the kit folder exists but is not a publish kit."""
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="publish_kit.py",
         description=(
             "Build the manual-upload publish kit from the publish chain's existing "
             "outputs: copy the RO/EN subtitles and the thumbnail, link the final video "
-            "and write studio.md."
+            "and write studio.md. The kit is written next to the final video "
+            "(<final video folder>/kit/)."
         ),
         epilog=(
             "examples:\n"
@@ -101,6 +106,42 @@ def load_metadata_json(project):
     except (OSError, json.JSONDecodeError):
         return None, path
     return (data if isinstance(data, dict) else None), path
+
+
+def check_kit_dir(kit_dir):
+    """Return None when the kit folder is safe to write; raise ``KitError`` otherwise."""
+    kit_dir = Path(kit_dir)
+    if not kit_dir.exists():
+        return None
+    if not kit_dir.is_dir():
+        raise KitError(f"kit path exists but is not a folder: {kit_dir}")
+    if not any(kit_dir.iterdir()):
+        return None
+    studio = kit_dir / "studio.md"
+    if studio.is_file():
+        try:
+            first_line = studio.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            first_line = []
+        if first_line and first_line[0].startswith("# Studio kit"):
+            return None
+    raise KitError(f"folder is not a publish kit: {kit_dir}")
+
+
+def english_title(metadata, title):
+    """Return the English title matching ``title`` by index, or None when there is no match."""
+    if not isinstance(metadata, dict) or title is None:
+        return None
+    titles = metadata.get("titles")
+    titles_en = metadata.get("titles_en")
+    if not isinstance(titles, list) or not isinstance(titles_en, list):
+        return None
+    if len(titles_en) != len(titles) or title not in titles:
+        return None
+    candidate = titles_en[titles.index(title)]
+    if isinstance(candidate, str) and candidate:
+        return candidate
+    return None
 
 
 def image_dimensions(path):
@@ -178,6 +219,17 @@ def collect_kit_checks(project, name, final_video, kit_title):
         else:
             checks.append(f"title {len(title)}/{TITLE_MAX}")
 
+        title_en = english_title(metadata, title) if title is not None else None
+        if title_en is not None:
+            if len(title_en) > TITLE_MAX:
+                errors.append(
+                    f"English title is {len(title_en)} characters, over the {TITLE_MAX} limit"
+                )
+            else:
+                checks.append(f"title_en {len(title_en)}/{TITLE_MAX}")
+        else:
+            checks.append("title_en missing (write it by hand)")
+
         chapters = metadata.get("chapters") or []
         ro_lines = chapter_lines(chapters)
         en_lines = chapter_lines(chapters, "en")
@@ -203,7 +255,7 @@ def collect_kit_checks(project, name, final_video, kit_title):
     return checks, errors
 
 
-def build_studio_md(name, metadata, title, video_display, video_linked, has_thumbnail=True):
+def build_studio_md(name, metadata, title, video_display, video_linked, has_thumbnail=True, title_en=None):
     """Render the Studio sheet with one copy-ready block per field and a Studio-order checklist."""
     titles = metadata.get("titles") or []
     others = [option for option in titles if option != title][:2]
@@ -235,6 +287,7 @@ def build_studio_md(name, metadata, title, video_display, video_linked, has_thum
         "- [ ] Upload the video",
         "- [ ] Paste the title",
         "- [ ] Paste the description (RO)",
+        "- [ ] Add the English title and description as a translation in Studio (language English)",
         thumbnail_line,
         "- [ ] Upload the subtitles RO + EN (as subtitles, not closed captions)",
         "- [ ] Set visibility to **private** first",
@@ -254,6 +307,22 @@ def build_studio_md(name, metadata, title, video_display, video_linked, has_thum
         parts.append("Other options:")
         parts.extend(f"- {option}" for option in others)
         parts.append("")
+    if title_en is not None:
+        parts.extend([
+            "## English title",
+            "",
+            "```",
+            title_en,
+            "```",
+            "",
+        ])
+    else:
+        parts.extend([
+            "## English title",
+            "",
+            "Write the English title by hand (metadata.json has no titles_en, or --kit-title is not one of the titles).",
+            "",
+        ])
     parts.extend([
         "## Description (RO)",
         "",
@@ -268,6 +337,12 @@ def build_studio_md(name, metadata, title, video_display, video_linked, has_thum
         "```",
         "",
         f"## Tags ({len(tags_line)}/{TAGS_MAX} characters)",
+        "",
+        "```",
+        tags_line,
+        "```",
+        "",
+        "## Tags for Shorts",
         "",
         "```",
         tags_line,
@@ -323,9 +398,9 @@ def run_loudness(final_video):
     return Path(output), None
 
 
-def write_kit(project, name, video_source, metadata, title):
+def write_kit(kit_dir, project, name, video_source, metadata, title, title_en):
     """Write the kit folder from the checked inputs and return ``(kit_dir, video_link)``."""
-    kit_dir = Path(project) / KIT_DIR_NAME
+    kit_dir = Path(kit_dir)
     if kit_dir.exists():
         shutil.rmtree(kit_dir)
     kit_dir.mkdir(parents=True)
@@ -343,7 +418,7 @@ def write_kit(project, name, video_source, metadata, title):
         video_display = video_source.name
         video_linked = True
     (kit_dir / "studio.md").write_text(
-        build_studio_md(name, metadata, title, video_display, video_linked, has_thumbnail),
+        build_studio_md(name, metadata, title, video_display, video_linked, has_thumbnail, title_en),
         encoding="utf-8",
     )
     return kit_dir, video_link
@@ -360,9 +435,16 @@ def main(argv=None):
     if errors:
         return report_error("; ".join(errors), EXIT_USAGE, args.json)
 
+    kit_dir = final_video.parent / KIT_DIR_NAME
+    try:
+        check_kit_dir(kit_dir)
+    except KitError as exc:
+        return report_error(str(exc), EXIT_USAGE, args.json)
+
     metadata, _ = load_metadata_json(project)
     titles = (metadata or {}).get("titles") or []
     title = args.kit_title or (titles[0] if titles else None)
+    title_en = english_title(metadata, title) if title is not None else None
 
     video_source = final_video
     if args.kit_loudness:
@@ -379,15 +461,16 @@ def main(argv=None):
     say(args.json, f"[kit] linking the final video ({format_size(size)}) into the kit: {video_source}")
 
     try:
-        kit_dir, video_link = write_kit(project, name, video_source, metadata, title)
+        kit_dir, video_link = write_kit(kit_dir, project, name, video_source, metadata, title, title_en)
     except OSError as exc:
         return report_error(f"could not write the kit: {exc}", EXIT_RUNTIME, args.json)
 
     summary = {
-        "output": f"{KIT_DIR_NAME}/studio.md",
+        "output": str(kit_dir / "studio.md"),
         "video": video_source.name,
         "video_link": video_link or "path",
         "title": title,
+        "title_en": title_en,
         "checks": checks,
         "wall_time_s": round(time.monotonic() - started, 3),
         "llm_cost_usd": 0.0,

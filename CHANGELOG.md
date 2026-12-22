@@ -16,9 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Metadata draft: `--omit PART[,PART]` (comma-separated and repeatable) and `metadata.omit` in the config leave the named description parts (`subscribe`, `closing`, `members`) out of both the RO and the EN description; `--omit` replaces the config list and with neither set nothing is omitted.
 - Mode B rough cut: Whisper segments that are not speech are dropped as hallucinations — a stock phrase from the `hallucinations` list, a word in a script other than the session `language`, or a segment over the `hallucination_no_speech_prob` / `hallucination_avg_logprob` thresholds; each drop is a cut with reason `hallucination '...'` and a count in the summary.
 - Mode B: `edit_select.py` writes `chapters.json` for the new cut when a selection span carries `chapter: "<title>"` — the first span with a new title starts a chapter, each start is the kept length before it on the new timeline, and `--chapters-out` overrides the path next to `--out`.
+- Publish kit: `metadata.py` writes `titles_en` (3 English titles, same order as `titles`) into `metadata.json` and shows them under `## Titles (EN)` in `metadata.md`; `studio.md` gains an English title block matched to the chosen Romanian title by index and a Tags-for-Shorts block.
 
 ### Changed
 
+- Publish kit: the kit is written next to the final video (`<final video folder>/kit/`) instead of `<project>/publish-kit/`; a non-empty `kit/` folder that is not a publish kit (no `studio.md` starting with `# Studio kit`) is refused with exit 2 and nothing is deleted.
 - FilmCraft export: `chapters.json` accepts hand-written files — `generated_at` and each chapter's `summary` are optional, so `start_s` + `title` per chapter is enough; a chapter without a summary gets an empty marker comment.
 - FilmCraft export: slot markers are off by default (`--slot-markers` adds them); Rose redo markers and chapter markers stay on.
 

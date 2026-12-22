@@ -502,6 +502,7 @@ def write_mock_config(tmp_path):
             "metadata": json.dumps(
                 {
                     "titles": ["T1", "T2", "T3"],
+                    "titles_en": ["T1 EN", "T2 EN", "T3 EN"],
                     "intro": {"ro": "Intro RO", "en": "Intro EN"},
                     "github_line": None,
                     "previous_line": None,
@@ -603,6 +604,7 @@ def test_end_to_end_with_mock_llm(tmp_path):
 KIT_METADATA = {
     "name": "proj",
     "titles": ["Title one", "Title two", "Title three"],
+    "titles_en": ["English one", "English two", "English three"],
     "description_ro": "Desc RO",
     "description_en": "Desc EN",
     "chapters": [{"timestamp": "00:00:00", "title": "Intro"}],
@@ -681,7 +683,8 @@ def test_kit_builds_the_folder(tmp_path, capsys):
     summary = json.loads(capsys.readouterr().out)
     statuses = {entry["name"]: entry["status"] for entry in summary["steps"]}
     assert statuses["verify"] == "done"
-    kit = project / "publish-kit"
+    kit = clip.parent / "kit"
+    assert not (project / "publish-kit").exists()
     assert (kit / "final.mp4").is_file()
     assert (kit / f"{project.name}_RO.srt").is_file()
     assert (kit / f"{project.name}_EN.srt").is_file()
@@ -696,16 +699,18 @@ def test_kit_builds_the_folder(tmp_path, capsys):
     en_block = studio.split("## Description (EN)\n\n```\n", 1)[1].split("\n```", 1)[0]
     assert ro_block.endswith("00:00 Intro")
     assert en_block.endswith("00:00 Intro")
-    assert summary["kit"]["output"] == "publish-kit/studio.md"
+    assert summary["kit"]["output"] == str(kit / "studio.md")
+    assert Path(summary["kit"]["output"]).is_absolute()
     assert summary["kit"]["video"] == "final.mp4"
     assert summary["kit"]["title"] == "Title one"
+    assert summary["kit"]["title_en"] == "English one"
     assert summary["kit"]["checks"]
 
 
 def test_kit_title_override(tmp_path, capsys):
     project, clip = build_kit_project(tmp_path)
     assert run_kit(project, clip, extra=["--kit-title", "Custom title"]) == 0
-    studio = (project / "publish-kit" / "studio.md").read_text(encoding="utf-8")
+    studio = (clip.parent / "kit" / "studio.md").read_text(encoding="utf-8")
     assert "Custom title" in studio
     assert "Title one" in studio
 
@@ -714,7 +719,7 @@ def test_kit_without_thumbnail_builds_the_kit(tmp_path, capsys):
     project, clip = build_kit_project(tmp_path)
     (project / "thumbnail.jpg").unlink()
     assert run_kit(project, clip) == 0
-    kit = project / "publish-kit"
+    kit = clip.parent / "kit"
     assert (kit / "studio.md").is_file()
     assert not (kit / "thumbnail.jpg").exists()
     studio = (kit / "studio.md").read_text(encoding="utf-8")
@@ -726,7 +731,7 @@ def test_kit_long_title_fails(tmp_path, capsys):
     assert run_kit(project, clip, extra=["--kit-title", "x" * 101]) == 2
     err = capsys.readouterr().err
     assert "101" in err
-    assert not (project / "publish-kit").exists()
+    assert not (clip.parent / "kit").exists()
 
 
 def test_kit_missing_en_srt_fails(tmp_path, monkeypatch, capsys):
@@ -751,7 +756,7 @@ def test_kit_missing_en_srt_fails(tmp_path, monkeypatch, capsys):
     assert run_kit(project, clip) == 2
     err = capsys.readouterr().err
     assert "_EN.srt" in err
-    assert not (project / "publish-kit").exists()
+    assert not (clip.parent / "kit").exists()
 
 
 def test_kit_bad_thumbnail_dimensions_fails(tmp_path, capsys):
@@ -760,7 +765,7 @@ def test_kit_bad_thumbnail_dimensions_fails(tmp_path, capsys):
     assert run_kit(project, clip) == 2
     err = capsys.readouterr().err
     assert "1281x720" in err
-    assert not (project / "publish-kit").exists()
+    assert not (clip.parent / "kit").exists()
 
 
 def test_kit_oversized_thumbnail_fails(tmp_path, capsys):
@@ -770,7 +775,7 @@ def test_kit_oversized_thumbnail_fails(tmp_path, capsys):
     assert run_kit(project, clip) == 2
     err = capsys.readouterr().err
     assert "2 MB" in err
-    assert not (project / "publish-kit").exists()
+    assert not (clip.parent / "kit").exists()
 
 
 def test_kit_long_tags_fails(tmp_path, capsys):
@@ -781,7 +786,7 @@ def test_kit_long_tags_fails(tmp_path, capsys):
     assert run_kit(project, clip) == 2
     err = capsys.readouterr().err
     assert "501" in err
-    assert not (project / "publish-kit").exists()
+    assert not (clip.parent / "kit").exists()
 
 
 def test_kit_missing_metadata_json_fails(tmp_path, capsys):
@@ -790,7 +795,7 @@ def test_kit_missing_metadata_json_fails(tmp_path, capsys):
     assert run_kit(project, clip) == 2
     err = capsys.readouterr().err
     assert "metadata.json" in err
-    assert not (project / "publish-kit").exists()
+    assert not (clip.parent / "kit").exists()
 
 
 def test_kit_missing_final_video_fails(tmp_path, capsys):
@@ -799,7 +804,7 @@ def test_kit_missing_final_video_fails(tmp_path, capsys):
     assert run_kit(project, clip) == 2
     err = capsys.readouterr().err
     assert "final video not found" in err
-    assert not (project / "publish-kit").exists()
+    assert not (clip.parent / "kit").exists()
 
 
 def test_kit_requires_final_video_for_fcproj(tmp_path, capsys):
@@ -836,7 +841,7 @@ def test_verify_fails_when_srt_ends_past_the_video(tmp_path, capsys):
     err = capsys.readouterr().err
     assert "00:30" in err
     assert "00:10" in err
-    assert not (project / "publish-kit").exists()
+    assert not (clip.parent / "kit").exists()
 
 
 def test_verify_fails_when_srt_is_older_than_the_video(tmp_path, capsys):
@@ -847,7 +852,7 @@ def test_verify_fails_when_srt_is_older_than_the_video(tmp_path, capsys):
     assert run_kit(project, clip) == 2
     err = capsys.readouterr().err
     assert "older than the final video" in err
-    assert not (project / "publish-kit").exists()
+    assert not (clip.parent / "kit").exists()
 
 
 def test_verify_skipped_without_final_video(tmp_path, monkeypatch, capsys):
@@ -878,7 +883,7 @@ def test_kit_end_to_end_with_mock_llm(tmp_path):
     )
     assert run.returncode == 0, run.stderr
     summary = json.loads(run.stdout)
-    kit = project / "publish-kit"
+    kit = clip.parent / "kit"
     assert (kit / "final.mp4").is_file()
     assert (kit / f"{project.name}_RO.srt").is_file()
     assert (kit / f"{project.name}_EN.srt").is_file()
@@ -888,6 +893,7 @@ def test_kit_end_to_end_with_mock_llm(tmp_path):
     assert "00:00 Intro" in studio
     assert "a, b" in studio
     assert summary["kit"]["title"] == "T1"
+    assert summary["kit"]["title_en"] == "T1 EN"
 
 
 def write_chapters_file(tmp_path, chapters, name="chapters.json"):
@@ -928,7 +934,7 @@ def test_kit_studio_md_uses_chapters_file(tmp_path):
         ],
     )
     assert run.returncode == 0, run.stderr
-    studio = (project / "publish-kit" / "studio.md").read_text(encoding="utf-8")
+    studio = (clip.parent / "kit" / "studio.md").read_text(encoding="utf-8")
     assert "00:00 FileChapter" in studio
     assert "00:00 Intro" not in studio
 
@@ -944,6 +950,7 @@ def test_kit_skipped_then_forced(tmp_path):
     extra = ["--resume", "--kit", "--final-video", str(clip), "--json"]
     run1 = run_publish_subprocess(project, config_path, context_path, extra=extra)
     assert run1.returncode == 0, run1.stderr
+    assert (clip.parent / "kit" / "studio.md").is_file()
     run2 = run_publish_subprocess(project, config_path, context_path, extra=extra)
     assert run2.returncode == 0, run2.stderr
     statuses = {entry["name"]: entry["status"] for entry in json.loads(run2.stdout)["steps"]}

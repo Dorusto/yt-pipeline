@@ -116,9 +116,10 @@ examples below use that layout; the agent-side eval copy of the clip lives at
 - The kit is its own tool, `publish_kit.py`, so after changing only the
   thumbnail you can rebuild it alone without re-running the chain:
   `.venv/bin/python scripts/publish_kit.py --project <trip-folder> \
-  --final-video final.mp4`. It links the final video into `publish-kit/`
-  (hard link, else symlink, else only its path in `studio.md`) instead of
-  copying it.
+  --final-video final.mp4`. It writes `<final video folder>/kit/` and links the
+  final video into it (hard link, else symlink, else only its path in
+  `studio.md`) instead of copying it; a non-empty `kit/` folder that is not a
+  publish kit is refused with exit 2 and nothing is deleted.
 
 - The folder is `camera/` + `ecran/` (or `screen/`), or one flat folder with
   `camera ` names or phone clip names (`IMG_...`/`VID_...`). A camera pairs with
@@ -144,9 +145,9 @@ examples below use that layout; the agent-side eval copy of the clip lives at
 - From the final FilmCraft edit, `chapters.py --fcproj` and
   `shorts_rank.py --fcproj` read the real timeline (`--words-dir` is the folder
   with one Whisper word JSON per source clip) and write `chapters.json` /
-  `shorts_candidates.json` into the clip's publish folder — next to
-  `publish-kit/`, not next to the `.fcproj`. `publish.py --chapters` uses the
-  chapters file instead of asking the model again.
+  `shorts_candidates.json` into the clip's publish folder, not next to the
+  `.fcproj` (the kit goes next to the final video). `publish.py --chapters` uses
+  the chapters file instead of asking the model again.
 - `shorts_generator.py --words <timeline _words.json> --candidates
   shorts_candidates.json` cuts the ranked Shorts with the real word times and
   the brand look (captions above the Shorts UI, phrase-based line breaks,

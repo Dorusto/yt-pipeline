@@ -4,6 +4,40 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-22] Publish kit next to the final video, English title and Tags for Shorts (V040U lot #174)
+
+**Context:** Issue #174: the kit lived in `<project>/publish-kit/`, far from the
+final video it uploads, and `studio.md` had no English title even though the
+metadata draft now writes `titles_en`; a re-run could also delete a foreign
+`kit/` folder.
+
+**Options:** (A) keep the kit in the project folder and only add the English
+title; (B) move the kit next to the final video, add the English title block and
+the Tags-for-Shorts line, and refuse to overwrite a folder that is not a publish
+kit.
+
+**Decision:** B. `KIT_DIR_NAME` is `kit` and the kit folder is
+`Path(final_video).parent / KIT_DIR_NAME` (also with `--kit-loudness`; the loud
+output is linked, the kit stays next to the original). `metadata.py` validates
+`titles_en` (exactly 3 strings, same order as `titles`) and writes it to
+`metadata.json`; `publish_kit.py` matches the chosen Romanian title to its
+English title by index, checks the 100-character limit on it, and `studio.md`
+carries an `## English title` block (or says to write it by hand when there is
+no match) plus a `## Tags for Shorts` block. `check_kit_dir` refuses a non-empty
+`kit/` folder that is not a publish kit (no `studio.md` whose first line starts
+with `# Studio kit`) with exit 2 and deletes nothing; `publish.py` skip rule and
+summary follow the new path.
+
+**Why not A:** the kit is the upload folder; it belongs next to the video the
+owner uploads, and the safety check is needed before any delete.
+
+**Consequence:** Files touched — `prompts/metadata.md`, `scripts/metadata.py`,
+`scripts/publish_kit.py`, `scripts/publish.py`, `scripts/common/constants.py`,
+`scripts/common/timeline_words.py`, `tests/test_metadata.py`,
+`tests/test_publish_kit.py`, `tests/test_publish.py`, `docs/guides/tools.md`,
+`docs/guides/user-guide.md`, `.claude/skills/yt-publish/SKILL.md`,
+`docs/RULES.md`, `CHANGELOG.md`; no new dependency, no exit-code change.
+
 ## [2026-12-22] Shorts: the words file gives the times, the corrected SRT gives the text (V040U lot #172)
 
 **Context:** Issue #172: `shorts_generator.py --words` burned the words file's

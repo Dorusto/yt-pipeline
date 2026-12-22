@@ -42,6 +42,7 @@ CLOSING_EN = "See you soon."
 
 FULL = {
     "titles": ["Titlu unu", "Titlu doi", "Titlu trei"],
+    "titles_en": ["Title one", "Title two", "Title three"],
     "intro": {"ro": "Intro RO", "en": "Intro EN"},
     "github_line": {"ro": "GitHub RO", "en": "GitHub EN"},
     "previous_line": {"ro": "Previous RO", "en": "Previous EN"},
@@ -162,6 +163,10 @@ def test_end_to_end(tmp_path, monkeypatch):
     assert "1. Titlu unu" in text
     assert "2. Titlu doi" in text
     assert "3. Titlu trei" in text
+    assert "## Titles (EN)" in text
+    assert "1. Title one" in text
+    assert "2. Title two" in text
+    assert "3. Title three" in text
     assert "00:00:00 Intro" in text
     assert "00:00:02 Lume" in text
     assert "tag1, tag2, tag3" in text
@@ -547,6 +552,25 @@ def test_missing_json_key_exits_3(tmp_path, monkeypatch, capsys):
     assert "Traceback" not in err
 
 
+def test_missing_titles_en_exits_3(tmp_path, monkeypatch, capsys):
+    data = dict(FULL)
+    del data["titles_en"]
+    code, _ = run_main(tmp_path, monkeypatch, data)
+    assert code == EXIT_RUNTIME
+    err = capsys.readouterr().err
+    assert "titles_en" in err
+    assert "Traceback" not in err
+
+
+def test_wrong_length_titles_en_exits_3(tmp_path, monkeypatch, capsys):
+    data = dict(FULL, titles_en=["Only one"])
+    code, _ = run_main(tmp_path, monkeypatch, data)
+    assert code == EXIT_RUNTIME
+    err = capsys.readouterr().err
+    assert "titles_en" in err
+    assert "Traceback" not in err
+
+
 class RetryClient(MockClient):
     def __init__(self, answers, **kwargs):
         super().__init__(**kwargs)
@@ -616,6 +640,7 @@ def test_metadata_json_side_output(tmp_path, monkeypatch):
     assert set(data) == {
         "name",
         "titles",
+        "titles_en",
         "description_ro",
         "description_en",
         "chapters",
@@ -624,6 +649,7 @@ def test_metadata_json_side_output(tmp_path, monkeypatch):
     }
     assert data["name"] == "clip"
     assert data["titles"] == FULL["titles"]
+    assert data["titles_en"] == FULL["titles_en"]
     assert data["tags"] == FULL["tags"]
     assert data["pinned_comment"] == FULL["pinned_comment"]
     assert data["chapters"] == [

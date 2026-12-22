@@ -55,7 +55,7 @@ Python and runs `scripts/yt.py`.
 5. Continue past the review stop: repeat step 3 with --resume
 6. Build the manual-upload kit for YouTube Studio:
    .venv/bin/python scripts/publish.py ... --resume --kit --final-video final.mp4 --kit-loudness
-   (publish-kit/: video, RO/EN SRTs, thumbnail, studio.md copy-ready blocks + checklist)
+   (<final video folder>/kit/: video, RO/EN SRTs, thumbnail, studio.md copy-ready blocks + checklist)
 7. For Shorts from the finished video: edit scripts/shorts_config.yaml with the
    segments decided in the project's own planning doc, then
    .venv/bin/python scripts/shorts_generator.py --video Clip.mp4 (skill: yt-shorts)
@@ -485,16 +485,16 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 
 ### Publish kit (publish_kit.py)
 
-`publish_kit.py` is the standalone kit tool. It reads the publish chain's existing outputs (`metadata.json`, `<name>_RO.srt`, `<name>_EN.srt`, `thumbnail.jpg` and the final video) and writes `<project>/publish-kit/` for a manual YouTube Studio upload: the RO/EN subtitles and the thumbnail copied, the final video **linked** (hard link, else symlink, else only its absolute path in `studio.md`) and `studio.md` with one copy-ready block per Studio field plus a checklist in Studio order. It never re-runs or overwrites the chain's outputs, so it can be re-run alone after changing only the thumbnail. Skill: `yt-publish`.
+`publish_kit.py` is the standalone kit tool. It reads the publish chain's existing outputs (`metadata.json`, `<name>_RO.srt`, `<name>_EN.srt`, `thumbnail.jpg` and the final video) and writes `<final video folder>/kit/` for a manual YouTube Studio upload: the RO/EN subtitles and the thumbnail copied, the final video **linked** (hard link, else symlink, else only its absolute path in `studio.md`) and `studio.md` with one copy-ready block per Studio field plus a checklist in Studio order. It never re-runs or overwrites the chain's outputs, so it can be re-run alone after changing only the thumbnail. Skill: `yt-publish`.
 
 ```bash
 .venv/bin/python scripts/publish_kit.py --project out/ --final-video final.mp4 \
   [--name NAME] [--kit-loudness] [--kit-title TITLE] [--json]
 ```
 
-`--kit-loudness` runs `loudness.py --video <final video> --json` as a subprocess first and links its `_loud` output; `--kit-title` picks the Studio title (default: the first `metadata.json` title). Before linking the video it prints one line naming the file and its size, and before the loudness pass one line saying it writes a large file (to stderr with `--json`). Checks that would fail in Studio fail loudly before anything is written (title 100 characters, description 5000, EN subtitles present, thumbnail ≤ 2 MB and 1280x720 when present, tags ≤ 500); a failure exits 2 with one `[error]` line per problem and leaves no `publish-kit/` behind. The thumbnail is optional: when `thumbnail.jpg` is missing the kit is built without it and the checklist says to make and upload one. There is no API upload — an unaudited Google project locks API uploads as private (see `docs/DECISIONS.md`).
+`--kit-loudness` runs `loudness.py --video <final video> --json` as a subprocess first and links its `_loud` output; the kit stays next to the original `--final-video`. `--kit-title` picks the Studio title (default: the first `metadata.json` title). Before linking the video it prints one line naming the file and its size, and before the loudness pass one line saying it writes a large file (to stderr with `--json`). Checks that would fail in Studio fail loudly before anything is written (title 100 characters, English title 100 characters when `titles_en` matches the chosen title, description 5000, EN subtitles present, thumbnail ≤ 2 MB and 1280x720 when present, tags ≤ 500); a failure exits 2 with one `[error]` line per problem and leaves no `kit/` behind. The thumbnail is optional: when `thumbnail.jpg` is missing the kit is built without it and the checklist says to make and upload one. `studio.md` carries an English title block matched to the chosen Romanian title by index (or says to write it by hand when `metadata.json` has no `titles_en` or `--kit-title` is not one of the titles) and a Tags-for-Shorts block with the same tags line. A non-empty `kit/` folder that is not a publish kit (no `studio.md` whose first line starts with `# Studio kit`) is refused with exit 2 naming the folder and nothing is deleted. There is no API upload — an unaudited Google project locks API uploads as private (see `docs/DECISIONS.md`).
 
-`publish.py --kit` is orchestration only: it calls `publish_kit.py` as its last step and forwards `--project`, `--name`, `--final-video`, `--kit-loudness` and `--kit-title`; the child's JSON is the run's `kit` summary. The step is skipped when `publish-kit/studio.md` exists and `--force` re-runs it.
+`publish.py --kit` is orchestration only: it calls `publish_kit.py` as its last step and forwards `--project`, `--name`, `--final-video`, `--kit-loudness` and `--kit-title`; the child's JSON is the run's `kit` summary. The step is skipped when `<final video folder>/kit/studio.md` exists and `--force` re-runs it.
 
 ```bash
 .venv/bin/python scripts/publish.py --project out/ --context ctx.md \
@@ -510,7 +510,7 @@ The `verify` step compares the corrected `<name>_RO.srt` with the final video al
 
 ### Metadata draft (metadata.py)
 
-`metadata.py` turns a corrected Romanian `.srt` plus a context note into a `metadata.md` publish draft: 3 titles, a description in Romanian and English with the channel's fixed CTA wording, chapters from the timeline, tags and a pinned-comment proposal. It writes `metadata.json` next to the draft with the validated fields. Skill: `yt-publish`.
+`metadata.py` turns a corrected Romanian `.srt` plus a context note into a `metadata.md` publish draft: 3 Romanian titles and 3 English titles, a description in Romanian and English with the channel's fixed CTA wording, chapters from the timeline, tags and a pinned-comment proposal. It writes `metadata.json` next to the draft with the validated fields. Skill: `yt-publish`.
 
 ```bash
 .venv/bin/python scripts/metadata.py SRT --context CONTEXT.md [--title TITLE] \
@@ -519,6 +519,7 @@ The `verify` step compares the corrected `<name>_RO.srt` with the final video al
 ```
 
 - `--title` is the chosen title the human already picked; the model gets it in a `## Chosen title` section and uses it verbatim as the first title.
+- The model returns 3 Romanian `titles` and 3 English `titles_en` in the same order (the first English title translates the chosen title when `--title` was given); the draft shows the English titles under `## Titles (EN)` and `metadata.json` keeps `titles_en` right after `titles`.
 - `--chapters` takes a `chapters.json` (validated against `schemas/chapters.schema.json`) and uses its chapters instead of the model's; a hand-written file may carry a numeric `schema_version` (`1` or `1.0`), read as `"1"`.
 - `--omit` leaves the named description parts out of both descriptions; the parts are `subscribe`, `closing` and `members`, comma-separated and repeatable. `metadata.omit` in the config is the same list; `--omit` replaces it, and with neither set nothing is omitted. An unknown part is a usage error naming the valid parts; an unknown name in `metadata.omit` is a config error naming the key.
 - The channel's fixed wording comes from `channel.fixed` in the config, one string per language: `members_sentence` (with `{members}` filled from `channel.members`) and `closing` are inserted verbatim, the RO description getting the RO string and the EN description the EN one. A missing part, a missing language or an empty string leaves that part out — never replaced by built-in text. `channel.members` is required only when a `members_sentence` string contains the `{members}` placeholder; a channel that does not thank members in the description runs without it.

@@ -127,9 +127,10 @@ def words_file_for(words_dir, stem):
 def publish_folder_for(words_dir):
     """Return the clip's publish folder for a words dir: its parent.
 
-    The words JSONs live in the clip's ``json/`` subfolder and the publish chain
-    builds ``publish-kit/`` in the same clip folder, so the parent is where the
-    publish kit's siblings (``chapters.json``, ``shorts_candidates.json``) go.
+    The words JSONs live in the clip's ``json/`` subfolder and the publish
+    siblings (``chapters.json``, ``shorts_candidates.json``) go in the same
+    clip folder, so the parent is where they go. The kit is no longer built
+    there; it goes next to the final video.
     """
     return Path(words_dir).expanduser().resolve().parent
 

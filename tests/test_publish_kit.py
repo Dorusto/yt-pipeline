@@ -22,6 +22,7 @@ SRT_EN = (
 METADATA = {
     "name": "proj",
     "titles": ["Title one", "Title two", "Title three"],
+    "titles_en": ["English one", "English two", "English three"],
     "description_ro": "Desc RO",
     "description_en": "Desc EN",
     "chapters": [{"timestamp": "00:00:00", "title": "Intro"}],
@@ -68,6 +69,10 @@ def build_project(tmp_path, name="proj"):
     return project, clip
 
 
+def kit_dir_for(clip):
+    return clip.parent / "kit"
+
+
 def run_kit(project, clip, extra=None):
     argv = [
         "--project",
@@ -85,7 +90,9 @@ def test_builds_the_kit_and_links_the_video(tmp_path, capsys):
     project, clip = build_project(tmp_path)
     assert run_kit(project, clip) == EXIT_OK
     summary = json.loads(capsys.readouterr().out)
-    kit = project / "publish-kit"
+    kit = kit_dir_for(clip)
+    assert kit == clip.parent / "kit"
+    assert not (project / "publish-kit").exists()
     assert (kit / f"{project.name}_RO.srt").is_file()
     assert (kit / f"{project.name}_EN.srt").is_file()
     assert (kit / "thumbnail.jpg").is_file()
@@ -115,7 +122,7 @@ def test_path_only_fallback(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(publish_kit, "link_video", lambda source, dest: None)
     assert run_kit(project, clip) == EXIT_OK
     summary = json.loads(capsys.readouterr().out)
-    kit = project / "publish-kit"
+    kit = kit_dir_for(clip)
     assert not (kit / "final.mp4").exists()
     assert summary["video_link"] == "path"
     studio = (kit / "studio.md").read_text(encoding="utf-8")
@@ -128,7 +135,7 @@ def test_missing_en_srt_exits_2(tmp_path, capsys):
     assert run_kit(project, clip) == EXIT_USAGE
     err = capsys.readouterr().err
     assert "_EN.srt" in err
-    assert not (project / "publish-kit").exists()
+    assert not kit_dir_for(clip).exists()
 
 
 def test_long_title_exits_2(tmp_path, capsys):
@@ -136,7 +143,7 @@ def test_long_title_exits_2(tmp_path, capsys):
     assert run_kit(project, clip, extra=["--kit-title", "x" * 101]) == EXIT_USAGE
     err = capsys.readouterr().err
     assert "101" in err
-    assert not (project / "publish-kit").exists()
+    assert not kit_dir_for(clip).exists()
 
 
 def test_bad_thumbnail_dimensions_exits_2(tmp_path, capsys):
@@ -145,14 +152,14 @@ def test_bad_thumbnail_dimensions_exits_2(tmp_path, capsys):
     assert run_kit(project, clip) == EXIT_USAGE
     err = capsys.readouterr().err
     assert "1281x720" in err
-    assert not (project / "publish-kit").exists()
+    assert not kit_dir_for(clip).exists()
 
 
 def test_no_thumbnail_builds_the_kit(tmp_path, capsys):
     project, clip = build_project(tmp_path)
     (project / "thumbnail.jpg").unlink()
     assert run_kit(project, clip) == EXIT_OK
-    kit = project / "publish-kit"
+    kit = kit_dir_for(clip)
     assert not (kit / "thumbnail.jpg").exists()
     studio = (kit / "studio.md").read_text(encoding="utf-8")
     assert "Make and upload the thumbnail (none in the kit yet)" in studio
@@ -164,7 +171,7 @@ def test_missing_metadata_json_exits_2(tmp_path, capsys):
     assert run_kit(project, clip) == EXIT_USAGE
     err = capsys.readouterr().err
     assert "metadata.json" in err
-    assert not (project / "publish-kit").exists()
+    assert not kit_dir_for(clip).exists()
 
 
 def test_missing_final_video_exits_2(tmp_path, capsys):
@@ -173,18 +180,42 @@ def test_missing_final_video_exits_2(tmp_path, capsys):
     assert run_kit(project, clip) == EXIT_USAGE
     err = capsys.readouterr().err
     assert "final video not found" in err
-    assert not (project / "publish-kit").exists()
+    assert not kit_dir_for(clip).exists()
 
 
 def test_rerun_overwrites_the_kit(tmp_path, capsys):
     project, clip = build_project(tmp_path)
     assert run_kit(project, clip) == EXIT_OK
     capsys.readouterr()
-    sentinel = project / "publish-kit" / "sentinel.txt"
+    sentinel = kit_dir_for(clip) / "sentinel.txt"
     sentinel.write_text("old", encoding="utf-8")
     assert run_kit(project, clip) == EXIT_OK
     assert not sentinel.exists()
-    assert (project / "publish-kit" / "studio.md").is_file()
+    assert (kit_dir_for(clip) / "studio.md").is_file()
+
+
+def test_foreign_kit_folder_exits_2(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    kit = kit_dir_for(clip)
+    kit.mkdir()
+    sentinel = kit / "keep.txt"
+    sentinel.write_text("mine", encoding="utf-8")
+    assert run_kit(project, clip) == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert str(kit) in err
+    assert "not a publish kit" in err
+    assert sentinel.read_text(encoding="utf-8") == "mine"
+
+
+def test_foreign_studio_md_exits_2(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    kit = kit_dir_for(clip)
+    kit.mkdir()
+    (kit / "studio.md").write_text("# Something else\n", encoding="utf-8")
+    assert run_kit(project, clip) == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert str(kit) in err
+    assert (kit / "studio.md").read_text(encoding="utf-8") == "# Something else\n"
 
 
 def test_loudness_uses_the_loudened_file(tmp_path, monkeypatch, capsys):
@@ -193,7 +224,7 @@ def test_loudness_uses_the_loudened_file(tmp_path, monkeypatch, capsys):
     loud.write_bytes(b"loud")
     monkeypatch.setattr(publish_kit, "run_loudness", lambda final: (loud, None))
     assert run_kit(project, clip, extra=["--kit-loudness"]) == EXIT_OK
-    kit = project / "publish-kit"
+    kit = kit_dir_for(clip)
     assert (kit / "final_loud.mp4").exists()
     assert not (kit / "final.mp4").exists()
 
@@ -204,7 +235,7 @@ def test_loudness_failure_exits_3(tmp_path, monkeypatch, capsys):
     assert run_kit(project, clip, extra=["--kit-loudness"]) == EXIT_RUNTIME
     err = capsys.readouterr().err
     assert "loudness failed" in err
-    assert not (project / "publish-kit").exists()
+    assert not kit_dir_for(clip).exists()
 
 
 def test_help_lists_an_example(capsys):
@@ -220,13 +251,69 @@ def test_json_summary_fields(tmp_path, capsys):
     project, clip = build_project(tmp_path)
     assert run_kit(project, clip) == EXIT_OK
     summary = json.loads(capsys.readouterr().out)
-    assert summary["output"] == "publish-kit/studio.md"
+    assert summary["output"] == str(kit_dir_for(clip) / "studio.md")
+    assert Path(summary["output"]).is_absolute()
     assert summary["video"] == "final.mp4"
     assert summary["video_link"] in {"hardlink", "symlink", "path"}
     assert summary["title"] == "Title one"
+    assert summary["title_en"] == "English one"
     assert summary["checks"]
     assert isinstance(summary["wall_time_s"], (int, float))
     assert summary["llm_cost_usd"] == 0.0
+
+
+def test_english_title_matches_the_chosen_title_by_index(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    assert run_kit(project, clip, extra=["--kit-title", "Title two"]) == EXIT_OK
+    summary = json.loads(capsys.readouterr().out)
+    studio = (kit_dir_for(clip) / "studio.md").read_text(encoding="utf-8")
+    assert "## English title" in studio
+    assert "English two" in studio
+    assert summary["title_en"] == "English two"
+
+
+def test_old_metadata_without_titles_en_builds_the_kit(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    data = json.loads((project / "metadata.json").read_text(encoding="utf-8"))
+    del data["titles_en"]
+    (project / "metadata.json").write_text(json.dumps(data), encoding="utf-8")
+    assert run_kit(project, clip) == EXIT_OK
+    summary = json.loads(capsys.readouterr().out)
+    studio = (kit_dir_for(clip) / "studio.md").read_text(encoding="utf-8")
+    assert "Write the English title by hand" in studio
+    assert any("title_en missing" in check for check in summary["checks"])
+    assert summary["title_en"] is None
+
+
+def test_kit_title_not_in_titles_writes_by_hand(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    assert run_kit(project, clip, extra=["--kit-title", "Custom title"]) == EXIT_OK
+    summary = json.loads(capsys.readouterr().out)
+    studio = (kit_dir_for(clip) / "studio.md").read_text(encoding="utf-8")
+    assert "Write the English title by hand" in studio
+    assert summary["title_en"] is None
+
+
+def test_long_english_title_exits_2(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    data = json.loads((project / "metadata.json").read_text(encoding="utf-8"))
+    data["titles_en"] = ["x" * 101, "English two", "English three"]
+    (project / "metadata.json").write_text(json.dumps(data), encoding="utf-8")
+    assert run_kit(project, clip) == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert "101" in err
+    assert not kit_dir_for(clip).exists()
+
+
+def test_studio_md_has_translation_step_and_tags_for_shorts(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    assert run_kit(project, clip) == EXIT_OK
+    studio = (kit_dir_for(clip) / "studio.md").read_text(encoding="utf-8")
+    translation = "- [ ] Add the English title and description as a translation in Studio (language English)"
+    assert translation in studio
+    assert studio.index("- [ ] Paste the description (RO)") < studio.index(translation)
+    tags_block = studio.split("## Tags for Shorts\n\n```\n", 1)[1].split("\n```", 1)[0]
+    assert tags_block == "a, b"
 
 
 def test_json_failure_is_one_object(tmp_path, capsys):
