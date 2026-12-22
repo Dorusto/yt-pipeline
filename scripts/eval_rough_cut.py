@@ -34,6 +34,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import common  # noqa: F401
 import yaml
 
 from common.constants import TICKS_PER_SECOND

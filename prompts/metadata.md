@@ -21,6 +21,7 @@ Return EXACTLY one JSON object and nothing else:
 ```json
 {
   "titles": ["title 1", "title 2", "title 3"],
+  "titles_en": ["title 1", "title 2", "title 3"],
   "intro": {"ro": "…", "en": "…"},
   "github_line": {"ro": "…", "en": "…"},
   "previous_line": {"ro": "…", "en": "…"},
@@ -35,6 +36,7 @@ Return EXACTLY one JSON object and nothing else:
 Field rules:
 
 - `titles` — exactly 3 titles in Romanian, at most 70 characters each. When the `## Chosen title` section is present, use it verbatim as the first title and make the other two say the same thing in different words. Otherwise write titles that name the viewer's problem or the surprise in plain words, in the creator's voice, the way a person would say it. Do not start with the tool or product name unless that name is the hook, and do not use the "Name: subtitle" pattern. All three say the same thing as the thumbnail text will (title and thumbnail must say the same thing).
+- `titles_en` — exactly 3 English titles, same order as `titles` (the first one translates the chosen title when a `## Chosen title` section is present), at most 70 characters each.
 - `intro` — 2-4 sentences: the hook and what the viewer leaves with, in the clip's own voice (`ro`) and in English (`en`). Claim only what the transcript says; do not invent drama or call anything an enemy unless the creator says so.
 - `github_line` — a line pointing at the code shown in the clip. Use `null` unless the Links section gives `repo_url` or the Context says the clip's code is published in the resources hub (`channel_url`). When `repo_url` is given, link it too. A narrative clip with no code gets `null`; never promise code or a repo the Inputs do not name.
 - `previous_line` — a line linking `previous_url` when it is given ("dacă ți-a plăcut asta, vezi și …"), `null` when it is not.

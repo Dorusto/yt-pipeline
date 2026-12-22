@@ -4,7 +4,7 @@
 
 Usage:
     python3 scripts/mode_b.py FOLDER [--out-dir DIR] [--backend {whisper,mock}]
-        [--config FILE] [--llm] [--force] [--check] [--json]
+        [--config FILE] [--llm] [--force] [--check] [--no-screen] [--json]
 
 ``mode_b.py`` is the single entry point for the Mode B flow: it scans a folder
 of OBS recordings, transcribes every session that has no words JSON yet, writes
@@ -12,34 +12,38 @@ the sessions manifest, runs ``rough_cut.py``, writes ``chapters.json`` with
 ``chapters.py`` and exports the result with ``export_filmcraft.py``. It chains
 the station CLIs as subprocesses and imports none of them. Every step is
 skipped when its output already exists (``--force`` re-runs everything); a
-failing step stops the run and the next run resumes at it. Originals are
-read-only; everything is written under ``--out-dir`` (default
-``<FOLDER>/mode_b/``).
+failing step stops the run and the next run resumes at it. A manifest that
+changed since the previous run (screen pairs added or removed, a new camera
+file) rebuilds the rough cut, the chapters and the export, so the edit always
+matches the manifest. Originals are read-only; everything is written under
+``--out-dir`` (default ``<FOLDER>/mode_b/``).
 
 Two folder layouts are accepted. The subfolder layout has a ``camera/`` folder
 and an ``ecran/`` (or ``screen/``) folder; the flat layout keeps the camera and
-screen files directly in ``FOLDER``. A camera file is paired with the screen
-file whose name timestamp is nearest within ``pair_tolerance_s`` (default
-10 s), so the screen recording that starts a second or two before the camera
-still pairs. The camera-to-screen sync offset is computed in one place,
-``rough_cut.py`` (sound measurement when the voice tracks correlate, else the
-name timestamps plus the container start time); the manifest never carries a
-name-only ``sync_offset_s``.
+screen files directly in ``FOLDER``. ``--no-screen`` (or ``mode_b.screen_dir:
+none``, any case) ignores the screen folder and pairs no screen file in both
+layouts and with ``--check``. A camera file is paired with the screen file
+whose name timestamp is nearest within ``pair_tolerance_s`` (default 10 s), so
+the screen recording that starts a second or two before the camera still pairs.
+The camera-to-screen sync offset is computed in one place, ``rough_cut.py``
+(sound measurement when the voice tracks correlate, else the name timestamps
+plus the container start time); the manifest never carries a name-only
+``sync_offset_s``.
 
 Every session with a screen file is also checked for a mistaken recording: when
 the screen file looks like a camera recording (a face in most sampled frames, or
-high frame similarity to the paired camera file) the run warns loudly and the
-``--json`` summary lists it under ``screen_suspects``. When the face detector
-cannot load the check is incomplete: the run warns
-``screen check incomplete: face detector unavailable: ...`` and the ``--json``
-summary sets ``screen_check_incomplete``. ``--check`` runs only these checks —
-no transcription, nothing written — so it is fast enough to run right after
-recording. Its exit codes are the contract: ``0`` all clear, ``1`` a suspect
-screen file was found, ``2`` the check could not run completely (the face
-detector could not load), ``3`` a usage error (missing folder, not a folder, no
-camera files, bad ``--config``). A suspect found while the detector is
-unavailable still exits ``2``. A normal run exits ``0`` on success, ``2`` when
-a pipeline step failed and ``3`` on a usage error.
+high frame similarity to the paired camera file) the run warns loudly, suggests
+re-running with ``--no-screen`` and the ``--json`` summary lists it under
+``screen_suspects``. When the face detector cannot load the check is incomplete:
+the run warns ``screen check incomplete: face detector unavailable: ...`` and
+the ``--json`` summary sets ``screen_check_incomplete``. ``--check`` runs only
+these checks — no transcription, nothing written — so it is fast enough to run
+right after recording. Its exit codes are the contract: ``0`` all clear, ``1`` a
+suspect screen file was found, ``2`` the check could not run completely (the
+face detector could not load), ``3`` a usage error (missing folder, not a
+folder, no camera files, bad ``--config``). A suspect found while the detector
+is unavailable still exits ``2``. A normal run exits ``0`` on success, ``2``
+when a pipeline step failed and ``3`` on a usage error.
 """
 
 import argparse
@@ -52,8 +56,7 @@ import tempfile
 import time
 from pathlib import Path
 
-import cv2
-import numpy as np
+import common  # noqa: F401
 import yaml
 
 from common.faces import (
@@ -130,10 +133,18 @@ def load_mode_b_config(path=None):
     return config
 
 
+def screen_disabled(config):
+    """True when ``screen_dir`` is the string ``none`` (any case): no screen folder."""
+    value = config.get("screen_dir")
+    return isinstance(value, str) and value.strip().lower() == "none"
+
+
 def resolve_layout(folder, config):
     """Return ``(kind, camera_dir, screen_dir)`` for the folder layout."""
     camera_dir = folder / config["camera_dir"]
     if camera_dir.is_dir():
+        if screen_disabled(config):
+            return "subfolder", camera_dir, None
         screen_name = config["screen_dir"]
         if screen_name is None:
             for candidate in SCREEN_DIR_CANDIDATES:
@@ -156,8 +167,10 @@ def layout_camera_files(kind, camera_dir, screen_dir):
     ]
 
 
-def layout_screen_files(kind, camera_dir, screen_dir):
-    """Return the screen files for the resolved layout."""
+def layout_screen_files(kind, camera_dir, screen_dir, no_screen=False):
+    """Return the screen files for the resolved layout; none when the screen is off."""
+    if no_screen:
+        return []
     if kind == "subfolder":
         return video_files(screen_dir, exclude_matte=True)
     return [
@@ -275,7 +288,9 @@ def scan_sessions(folder, out_dir, warnings, config=None):
     kind, camera_dir, screen_dir = resolve_layout(folder, config)
     cameras = layout_camera_files(kind, camera_dir, screen_dir)
     cameras = dedupe_cameras(cameras, warnings)
-    screens = layout_screen_files(kind, camera_dir, screen_dir)
+    screens = layout_screen_files(
+        kind, camera_dir, screen_dir, no_screen=screen_disabled(config)
+    )
     pairs, used = pair_screens(cameras, screens, config["pair_tolerance_s"], warnings)
     words_dir = out_dir / "words"
     sessions = []
@@ -303,7 +318,9 @@ def scan_sessions(folder, out_dir, warnings, config=None):
 def pairing_summary(sessions, folder, config):
     """Return the pairing counts after the scan."""
     kind, camera_dir, screen_dir = resolve_layout(folder, config)
-    screens = layout_screen_files(kind, camera_dir, screen_dir)
+    screens = layout_screen_files(
+        kind, camera_dir, screen_dir, no_screen=screen_disabled(config)
+    )
     paired_screens = {
         session["screen"] for session in sessions if session["screen"] is not None
     }
@@ -385,6 +402,25 @@ def write_manifest(path, sessions, previous=None):
         if os.path.exists(tmp_name):
             os.unlink(tmp_name)
         raise
+
+
+def keep_previous_outputs(out_dir):
+    """Rename the previous edit, chapters and project aside; return the new names."""
+    out_dir = Path(out_dir)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    kept = []
+    for name in ("edit.json", "chapters.json", "project.fcproj"):
+        path = out_dir / name
+        if not path.is_file():
+            continue
+        target = out_dir / f"{path.stem}.before-{stamp}{path.suffix}"
+        counter = 2
+        while target.exists():
+            target = out_dir / f"{path.stem}.before-{stamp}-{counter}{path.suffix}"
+            counter += 1
+        os.replace(path, target)
+        kept.append(target.name)
+    return kept
 
 
 def run_command(command):
@@ -478,6 +514,8 @@ def chapters_command(edit_path, words_dir, chapters_path):
 
 def media_duration_s(path):
     """Return the media duration in seconds from OpenCV, or None."""
+    import cv2
+
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         return None
@@ -504,6 +542,9 @@ def read_frames(path, times):
 
 def frame_similarity(first, second):
     """Normalised correlation of two frames on a 64x36 grey thumbnail, in ``[-1, 1]``."""
+    import cv2
+    import numpy as np
+
     grey_a = cv2.cvtColor(first, cv2.COLOR_BGR2GRAY)
     grey_b = cv2.cvtColor(second, cv2.COLOR_BGR2GRAY)
     thumb_a = cv2.resize(grey_a, (64, 36), interpolation=cv2.INTER_AREA).astype(np.float64)
@@ -535,6 +576,9 @@ def screen_camera_similarity(screen_frames, camera_frames):
 
 def frozen_fraction(frames):
     """Share of neighbouring sampled frames that are the same picture."""
+    import cv2
+    import numpy as np
+
     if len(frames) < 2:
         return 0.0
     same = sum(
@@ -590,8 +634,14 @@ def screen_camera_check(session, get_detector):
 
 def screen_warning(suspect):
     if suspect["reason"] == "frozen_screen":
-        return f"screen file '{suspect['screen']}' looks FROZEN: {suspect['detail']}"
-    return f"screen file '{suspect['screen']}' looks like a CAMERA recording: {suspect['detail']}"
+        return (
+            f"screen file '{suspect['screen']}' looks FROZEN: {suspect['detail']} "
+            "(re-run with --no-screen to ignore screen files)"
+        )
+    return (
+        f"screen file '{suspect['screen']}' looks like a CAMERA recording: {suspect['detail']} "
+        "(re-run with --no-screen to ignore screen files)"
+    )
 
 
 def run_screen_checks(sessions, warnings, state=None):
@@ -674,7 +724,16 @@ def run(folder, out_dir, backend, config, use_llm, force, mode_b_config=None, st
     consolidate_words(sessions, words_dir)
 
     sessions_path = out_dir / "sessions.yaml"
-    write_manifest(sessions_path, sessions, load_manifest(sessions_path))
+    previous_manifest = load_manifest(sessions_path)
+    manifest_changed = manifest_document(sessions, previous_manifest) != previous_manifest
+    kept_previous = []
+    if manifest_changed:
+        kept_previous = keep_previous_outputs(out_dir)
+        if kept_previous:
+            warnings.append(
+                "manifest changed: kept previous outputs as " + ", ".join(kept_previous)
+            )
+    write_manifest(sessions_path, sessions, previous_manifest)
 
     edit_path = out_dir / "edit.json"
     rough_cut_skipped = edit_path.is_file() and not force
@@ -735,6 +794,7 @@ def run(folder, out_dir, backend, config, use_llm, force, mode_b_config=None, st
         "screen_check_incomplete": screen_check_incomplete,
         "transcribed": transcribed,
         "coverage_gaps": coverage_gaps,
+        "kept_previous": kept_previous,
         "skipped": {
             "transcribe": skipped_transcribe,
             "rough_cut": rough_cut_skipped,
@@ -803,17 +863,21 @@ def build_parser():
         prog="mode_b.py",
         usage=(
             "mode_b.py FOLDER [--out-dir DIR] [--backend {whisper,mock}]"
-            " [--config FILE] [--llm] [--force] [--json]"
+            " [--config FILE] [--llm] [--force] [--no-screen] [--json]"
         ),
         description=(
             "Run the whole Mode B flow on a folder of OBS recordings: transcribe what has no "
             "words JSON yet, rough-cut it and export a FilmCraft project. Two layouts are "
             "accepted: a camera/ folder plus an ecran/ (or screen/) folder, or the flat layout "
-            "with the camera and screen files directly in FOLDER. A camera file is paired with "
-            "the screen file whose name timestamp is nearest within pair_tolerance_s (default "
-            "10 s), so a screen recording that starts a second or two before the camera still "
-            "pairs; rough_cut.py computes the sync offset (by sound when possible, else the "
-            "name timestamps plus the container start time)."
+            "with the camera and screen files directly in FOLDER. --no-screen (or "
+            "mode_b.screen_dir: none, any case) ignores the screen folder and pairs no screen "
+            "file in both layouts and with --check. A camera file is paired with the screen "
+            "file whose name timestamp is nearest within pair_tolerance_s (default 10 s), so a "
+            "screen recording that starts a second or two before the camera still pairs; "
+            "rough_cut.py computes the sync offset (by sound when possible, else the name "
+            "timestamps plus the container start time). A manifest that changed since the "
+            "previous run (screen pairs added or removed, a new camera file) rebuilds the "
+            "rough cut, the chapters and the export."
         ),
         epilog=(
             "examples:\n"
@@ -856,6 +920,14 @@ def build_parser():
             "camera files, bad --config)"
         ),
     )
+    parser.add_argument(
+        "--no-screen",
+        action="store_true",
+        help=(
+            "ignore the screen folder and pair no screen file, in both layouts and with "
+            "--check (same as mode_b.screen_dir: none)"
+        ),
+    )
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
     return parser
 
@@ -870,6 +942,8 @@ def main(argv=None):
             raise ModeBError(f"not a folder: {folder}")
         config = Path(args.config).expanduser() if args.config else None
         mode_b_config = load_mode_b_config(config)
+        if args.no_screen:
+            mode_b_config["screen_dir"] = "none"
         kind, camera_dir, screen_dir = resolve_layout(folder, mode_b_config)
         if not layout_camera_files(kind, camera_dir, screen_dir):
             raise ModeBError(f"no camera files in {folder}")

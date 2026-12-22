@@ -33,6 +33,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+import common  # noqa: F401
 from filelock import FileLock
 
 from common.channel import CHANNEL_FIXED_PARTS

@@ -23,6 +23,7 @@ import time
 import unicodedata
 from pathlib import Path
 
+import common  # noqa: F401
 import yaml
 
 from common.cli import handle_help

@@ -32,8 +32,6 @@ import tempfile
 import time
 from pathlib import Path
 
-import numpy as np
-
 from common.config import BEATS_ENGINES, ConfigError, beats_engine
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from common.errors import report_error
@@ -75,6 +73,8 @@ _BEAT_THIS_MODEL = None
 
 def beat_this_beats(samples, rate=ANALYSIS_RATE):
     """Return (beat_s, downbeat_s) from the Beat This! model, or raise BeatsError."""
+    import numpy as np
+
     global _BEAT_THIS_MODEL
     try:
         from beat_this.inference import Audio2Beats
@@ -188,6 +188,8 @@ def has_audio_stream(path):
 
 def decode_mono(path, directory):
     """Decode ``path`` to mono 22.05 kHz PCM in ``directory`` and return float samples."""
+    import numpy as np
+
     target = Path(directory) / "beat_analysis.pcm"
     command = [
         ffmpeg_path(),
@@ -220,6 +222,8 @@ def decode_mono(path, directory):
 
 def onset_envelope(samples, rate=ANALYSIS_RATE, window=STFT_WINDOW, hop=STFT_HOP):
     """Return the spectral-flux onset envelope of mono samples."""
+    import numpy as np
+
     padded = np.concatenate([np.zeros(window), samples])
     if len(padded) < window:
         return np.zeros(0)
@@ -232,6 +236,8 @@ def onset_envelope(samples, rate=ANALYSIS_RATE, window=STFT_WINDOW, hop=STFT_HOP
 
 def pick_onsets(envelope, rate=ANALYSIS_RATE, hop=STFT_HOP, min_beat_s=0.25, half=PEAK_HALF_WINDOW):
     """Peak-pick the onset envelope with a local adaptive threshold and return onset times."""
+    import numpy as np
+
     count = len(envelope)
     if count == 0:
         return np.zeros(0)
@@ -259,6 +265,8 @@ def _is_local_max(values, index, half):
 
 def autocorrelation(signal):
     """Return the normalized autocorrelation of a real signal."""
+    import numpy as np
+
     centred = signal - signal.mean()
     count = len(centred)
     if count == 0:
@@ -272,6 +280,8 @@ def autocorrelation(signal):
 
 def estimate_beat_period(envelope, rate=ANALYSIS_RATE, hop=STFT_HOP, min_beat_s=0.25, max_beat_s=2.0):
     """Return ``(period_s, bpm)`` from the onset envelope's autocorrelation."""
+    import numpy as np
+
     min_lag = max(1, int(round(min_beat_s * rate / hop)))
     max_lag = max(min_lag + 1, int(round(max_beat_s * rate / hop)))
     correlation = autocorrelation(envelope)
@@ -294,6 +304,8 @@ def estimate_beat_period(envelope, rate=ANALYSIS_RATE, hop=STFT_HOP, min_beat_s=
 
 def refine_period(envelope, period, rate=ANALYSIS_RATE, hop=STFT_HOP, min_beat_s=0.25, max_beat_s=2.0):
     """Return the period whose best-phase comb best matches the onset envelope."""
+    import numpy as np
+
     if len(envelope) == 0 or period <= 0:
         return period
     low = max(min_beat_s, period * (1.0 - PERIOD_REFINE_RANGE))
@@ -334,6 +346,8 @@ def refine_period(envelope, period, rate=ANALYSIS_RATE, hop=STFT_HOP, min_beat_s
 
 def track_beats(envelope, period, duration_s, rate=ANALYSIS_RATE, hop=STFT_HOP):
     """Return ``(beat_times, period)`` by dynamic-programming beat tracking (Ellis 2007)."""
+    import numpy as np
+
     if len(envelope) == 0 or period <= 0:
         return np.zeros(0), period
     peak = float(envelope.max())
@@ -376,6 +390,8 @@ def track_beats(envelope, period, duration_s, rate=ANALYSIS_RATE, hop=STFT_HOP):
 
 def find_downbeats(beat_s, envelope, rate=ANALYSIS_RATE, hop=STFT_HOP, half=DOWNBEAT_HALF_WINDOW):
     """Return the downbeat times: every fourth beat from the strongest bar phase."""
+    import numpy as np
+
     if len(beat_s) == 0:
         return np.zeros(0)
     strengths = np.array([_onsets_near(envelope, beat, rate, hop, half) for beat in beat_s])
@@ -395,6 +411,8 @@ def _onsets_near(envelope, time_s, rate, hop, half):
 
 def energy_curve(samples, rate=ANALYSIS_RATE, window_s=ENERGY_WINDOW_S):
     """Return the per-window RMS energy in dBFS as ``[{t_s, dbfs}]``."""
+    import numpy as np
+
     size = max(1, int(round(window_s * rate)))
     curve = []
     for start in range(0, len(samples), size):
@@ -406,6 +424,8 @@ def energy_curve(samples, rate=ANALYSIS_RATE, window_s=ENERGY_WINDOW_S):
 
 def measure(samples, min_beat_s=0.25, max_beat_s=2.0, engine="numpy"):
     """Measure tempo, beats, downbeats and energy of mono samples."""
+    import numpy as np
+
     duration_s = len(samples) / ANALYSIS_RATE
     warnings = []
     if engine == "beat_this":
@@ -448,6 +468,8 @@ def _distribute(total, parts):
 
 
 def _nearest_beat(value, beat_s):
+    import numpy as np
+
     beats = np.asarray(beat_s, dtype=float)
     if beats.size == 0:
         return value
@@ -464,6 +486,8 @@ def default_slots(target_duration_s):
 
 def build_cut_grid(beat_s, beat_period_s, duration_s, target_duration_s, slots):
     """Return ``(rows, music_shorter, warnings)`` for a beat-aligned cut grid."""
+    import numpy as np
+
     warnings = []
     if target_duration_s is None:
         return None, None, warnings

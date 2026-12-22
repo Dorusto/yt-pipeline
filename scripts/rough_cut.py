@@ -29,7 +29,7 @@ import unicodedata
 from datetime import timedelta
 from pathlib import Path
 
-import numpy as np
+import common  # noqa: F401
 import yaml
 
 from common.config import ConfigError
@@ -303,6 +303,8 @@ def absolute_start(path, start_time_s):
 
 def extract_audio_mono16k(path, max_s=AUDIO_SYNC_MAX_S):
     """Return the first ``max_s`` seconds of audio as mono 16 kHz floats, or None."""
+    import numpy as np
+
     command = [
         "ffmpeg", "-v", "error", "-nostdin", "-i", str(path),
         "-vn", "-ac", "1", "-ar", str(AUDIO_SYNC_SAMPLE_RATE),
@@ -327,6 +329,8 @@ def measure_audio_offset(camera, screen):
     camera time to get the screen time); confidence is the normalised correlation
     peak in ``[0, 1]``.
     """
+    import numpy as np
+
     camera_audio = extract_audio_mono16k(camera)
     screen_audio = extract_audio_mono16k(screen)
     if camera_audio is None or screen_audio is None:

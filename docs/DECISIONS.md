@@ -4,6 +4,164 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-22] Mode B can ignore the screen folder (V040U lot #164)
+
+**Context:** Issue #164: a folder with a junk `ecran/` folder (or a screen file
+that is really a camera recording) could not be run camera-only without moving
+files; `--check` flagged the screen file but the warning did not say how to
+ignore it, and a previous run's screen pairs leaked into a later `--no-screen`
+run in the same `--out-dir` because the manifest rewrite did not rebuild the
+rough cut, the chapters or the export.
+
+**Options:** (A) add a `--no-screen` flag only; (B) add the flag plus the
+`mode_b.screen_dir: none` config value, make the warning suggest the flag, and
+rebuild the rough cut, the chapters and the export when the manifest changed
+since the previous run.
+
+**Decision:** B. `screen_disabled(config)` is true when `screen_dir` is the
+string `none` (stripped, any case); `resolve_layout` returns no screen folder
+for the subfolder layout and `layout_screen_files` returns no screen files
+before any scan, so both layouts and `--check` pair nothing. `--no-screen` sets
+`mode_b_config["screen_dir"] = "none"` after the config load, so the flag wins
+over the config. `screen_warning` ends both variants with
+`(re-run with --no-screen to ignore screen files)`. `run()` compares the
+manifest it would write with the one on disk; when it changed,
+`keep_previous_outputs` renames the existing `edit.json`, `chapters.json` and
+`project.fcproj` to `<stem>.before-<YYYYMMDD-HHMMSS><suffix>` (never
+overwriting an existing file) before `write_manifest`, one warning names them
+and the summary lists them as `kept_previous`, and the missing files rebuild by
+the normal skip rule, so the owner's FilmCraft cuts in `project.fcproj` are
+never destroyed; an unchanged manifest renames nothing and keeps the skip.
+
+**Why not A:** the config value lets a project keep the screen off without
+repeating the flag, and the leak is a correctness bug: without the rebuild the
+edit would keep the old screen pairs.
+
+**Consequence:** Files touched — `scripts/mode_b.py`, `tests/test_mode_b.py`,
+`.claude/skills/yt-mode-b/SKILL.md`, `docs/guides/tools.md`, `CHANGELOG.md`,
+`docs/DECISIONS.md`; no new dependency, no exit-code change.
+
+---
+
+## [2026-12-22] Entry points use the system python3 (V040U lot #165)
+
+**Context:** Issue #165: `bin/yt` always ran `python3`, so a fresh machine
+without the repo venv on `PATH` got a traceback from the first `import cv2` or
+`import numpy` instead of a clear message, and `doctor.py` did not say which
+interpreter it checked.
+
+**Options:** (A) keep the module-level imports and wrap them in `try/except`
+with a message; (B) move the `cv2`/`numpy` imports into the functions that use
+them and make `bin/yt` prefer the repo venv.
+
+**Decision:** B. `bin/yt` runs `scripts/yt.py` with `<repo>/.venv/bin/python`
+when it is executable, else `python3`. Every tool imports `cv2`/`numpy` lazily
+inside the functions that need them (the pattern `common/photos.py` already
+used), so `--help` works without them; `doctor.py` names `sys.executable` in
+the `python_deps` detail in both outcomes. No function signature, output, exit
+code or numeric constant changed.
+
+**Why not A:** a `try/except` around the import would still fail on a real run
+with a message instead of the tool's own error, and the lazy import is the
+pattern already in the repo.
+
+**Consequence:** Files touched — `bin/yt`, `scripts/audio_clean.py`,
+`scripts/beats.py`, `scripts/colour.py`, `scripts/describe.py`,
+`scripts/matte.py`, `scripts/mode_b.py`, `scripts/motion.py`,
+`scripts/quality.py`, `scripts/reframe.py`, `scripts/rough_cut.py`,
+`scripts/shorts_generator.py`, `scripts/similarity.py`, `scripts/thumbnail.py`,
+`scripts/common/embed.py`, `scripts/common/faces.py`, `scripts/common/frames.py`,
+`scripts/common/window_similarity.py`, `scripts/doctor.py`,
+`tests/test_help_without_cv2.py`, `tests/test_yt_entry.py`,
+`tests/test_doctor.py`, `docs/guides/tools.md`, `docs/AGENT_SETUP.md`,
+`docs/RULES.md`, `CHANGELOG.md`; no new dependency, no exit-code change.
+
+**Fix round 2:** a tool started with a Python that lacks a third-party package
+now prints one line naming the package and the interpreter and exits 2 instead
+of a traceback. `scripts/common/missing_package.py` holds
+`missing_package_message` (the venv command when `<repo>/.venv` exists and is
+not the running one, else the pip install command) and `install_hook`, which
+`common/__init__.py` installs on import; the hook handles only a
+`ModuleNotFoundError` whose top-level name is not `common` and has no
+`scripts/<name>.py`, calls `report_error` (so `--json` gets the usual error
+object) and exits 2. The 16 tools whose first third-party import came before
+any `common` import now carry `import common` directly before it. Files touched
+— `scripts/common/missing_package.py`, `scripts/common/__init__.py`, the 16
+tools, `tests/test_help_without_cv2.py`, `tests/test_missing_package.py`,
+`docs/RULES.md`, `docs/guides/tools.md`, `CHANGELOG.md`, `docs/DECISIONS.md`;
+no new dependency, no exit-code change.
+
+---
+
+## [2026-12-22] Publish kit next to the final video, English title and Tags for Shorts (V040U lot #174)
+
+**Context:** Issue #174: the kit lived in `<project>/publish-kit/`, far from the
+final video it uploads, and `studio.md` had no English title even though the
+metadata draft now writes `titles_en`; a re-run could also delete a foreign
+`kit/` folder.
+
+**Options:** (A) keep the kit in the project folder and only add the English
+title; (B) move the kit next to the final video, add the English title block and
+the Tags-for-Shorts line, and refuse to overwrite a folder that is not a publish
+kit.
+
+**Decision:** B. `KIT_DIR_NAME` is `kit` and the kit folder is
+`Path(final_video).parent / KIT_DIR_NAME` (also with `--kit-loudness`; the loud
+output is linked, the kit stays next to the original). `metadata.py` validates
+`titles_en` (exactly 3 strings, same order as `titles`) and writes it to
+`metadata.json`; `publish_kit.py` matches the chosen Romanian title to its
+English title by index, checks the 100-character limit on it, and `studio.md`
+carries an `## English title` block (or says to write it by hand when there is
+no match) plus a `## Tags for Shorts` block. `check_kit_dir` refuses a non-empty
+`kit/` folder that is not a publish kit (no `studio.md` whose first line starts
+with `# Studio kit`) with exit 2 and deletes nothing, and a publish kit whose
+first line names another clip than the current `--name` is refused the same way
+(exit 2, naming the folder and the other clip, nothing deleted); `publish.py`
+skips the kit step only when the name matches, and its summary follows the new
+path.
+
+**Why not A:** the kit is the upload folder; it belongs next to the video the
+owner uploads, and the safety check is needed before any delete.
+
+**Consequence:** Files touched — `prompts/metadata.md`, `scripts/metadata.py`,
+`scripts/publish_kit.py`, `scripts/publish.py`, `scripts/common/constants.py`,
+`scripts/common/timeline_words.py`, `tests/test_metadata.py`,
+`tests/test_publish_kit.py`, `tests/test_publish.py`, `docs/guides/tools.md`,
+`docs/guides/user-guide.md`, `.claude/skills/yt-publish/SKILL.md`,
+`docs/RULES.md`, `CHANGELOG.md`; no new dependency, no exit-code change.
+
+## [2026-12-22] Shorts: the words file gives the times, the corrected SRT gives the text (V040U lot #172)
+
+**Context:** Issue #172: `shorts_generator.py --words` burned the words file's
+text, so a misheard word from the raw transcript appeared in the Short even
+though the corrected SRT had the right one; the publish `_words.json` (the
+Whisper result object) was also rejected by the flat-list reader.
+
+**Options:** (A) keep the words file's text and only accept the object shape;
+(B) burn the corrected SRT text and take the times from the words file, aligned
+token by token.
+
+**Decision:** B. `timeline_words_from_file` accepts both the flat timeline list
+and the Whisper result object (one shared segment extraction with
+`load_source_words`). `align_srt_words` builds the SRT token list, normalises
+tokens (lowercase, alphanumeric only) and aligns them to the timed words with
+`difflib.SequenceMatcher` (`autojunk=False`): equal tokens take the word's
+times; a `replace` run pairs one to one when the lengths are equal and spreads
+from the first replaced word's start to the last one's end otherwise;
+`insert`/`delete` spread between the surrounding times; words absent from the
+SRT are dropped. Matched times are clamped monotonic. Corrections still apply
+to the resulting text and `words_source` stays `words.json`.
+
+**Why not A:** the corrected SRT is the human-checked text; the words file is
+only a timing source, and its raw text can carry Whisper mistakes.
+
+**Consequence:** Files touched — `scripts/common/timeline_words.py`,
+`scripts/shorts_generator.py`, `tests/test_common_timeline_words.py`,
+`tests/test_shorts_generator.py`, `docs/RULES.md`,
+`.claude/skills/yt-shorts/SKILL.md`, `CHANGELOG.md`; no new dependency
+(`difflib` is the standard library), no exit-code change, no change to
+`subs_from_edit.py`, `chapters.py` or `shorts_rank.py`.
+
 ## [2026-11-21] Transcription: conditioning off by default and a coverage check (V040T lot T1)
 
 **Context:** Issue #135: Whisper can lose a stretch of real speech when a bad

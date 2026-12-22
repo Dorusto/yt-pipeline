@@ -27,6 +27,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import common  # noqa: F401
 import yaml
 
 from common.exit_codes import EXIT_ATTENTION, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE

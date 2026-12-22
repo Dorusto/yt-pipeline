@@ -27,9 +27,6 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import cv2
-import numpy as np
-
 from common.config import ConfigError, WHIP_MIN_HOLD_S, load_config, whip_min_hold_s
 from common.excluded import filter_excluded, load_excluded
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
@@ -168,6 +165,9 @@ def _horizon_angle(gray):
     Returns None when no dominant sea/sky line is found instead of guessing from
     arbitrary edges.
     """
+    import cv2
+    import numpy as np
+
     width = gray.shape[1]
     min_length = HORIZON_MIN_LENGTH_FRAC * width
     edges = cv2.Canny(gray, 50, 150)
@@ -205,6 +205,9 @@ def _horizon_angle(gray):
 
 def measure_frame(gray, prev_gray=None):
     """Measure blur, exposure, obstruction, frame difference and horizon on one gray frame."""
+    import cv2
+    import numpy as np
+
     laplacian = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     mean_luma = float(gray.mean())
     clip_high_pct = float((gray >= 250).mean() * 100.0)
@@ -1022,6 +1025,8 @@ def apply_whip_rules(segments, min_hold_s):
 
 
 def _to_analysis_gray(frame, width):
+    import cv2
+
     height, frame_width = frame.shape[:2]
     if frame_width != width:
         scaled_height = max(1, int(round(height * width / frame_width)))
@@ -1046,6 +1051,8 @@ def _load_motion(motion_path):
 
 def analyze_clip(path, motion_path=None, sample_fps=2.0, width=320, detector=None, min_hold_s=WHIP_MIN_HOLD_S):
     """Analyse one clip and return its full quality record."""
+    import cv2
+
     path = Path(path)
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
@@ -1161,6 +1168,8 @@ def _atomic_write_json(path, data):
 
 def _build_detector(enabled):
     """The YuNet detector, or None when faces are off or the model is unavailable."""
+    import cv2
+
     if not enabled:
         return None
     try:

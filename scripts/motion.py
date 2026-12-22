@@ -27,9 +27,6 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import cv2
-import numpy as np
-
 from common.excluded import filter_excluded, load_excluded
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from common.errors import report_error
@@ -165,6 +162,9 @@ def _invalid_pair():
 
 def _parallax_score(source_points, target_points, width):
     """Homography-fit residual score for one frame pair, 0..1."""
+    import cv2
+    import numpy as np
+
     if source_points is None or target_points is None or width <= 0:
         return 0.0
     source = np.asarray(source_points, dtype=np.float64).reshape(-1, 2)
@@ -184,6 +184,8 @@ def _parallax_score(source_points, target_points, width):
 
 def _subject_residuals(source_points, target_points, matrix, width, height):
     """Centre/periphery residual sums after removing the global affine motion."""
+    import numpy as np
+
     if source_points is None or target_points is None or matrix is None:
         return 0.0, 0, 0.0, 0
     source = np.asarray(source_points, dtype=np.float64).reshape(-1, 2)
@@ -212,6 +214,8 @@ def _residual_activity(source_points, target_points, matrix, height):
     shot of still scenery stays near zero while an independent subject moving
     through the scene raises it.
     """
+    import numpy as np
+
     if source_points is None or target_points is None or matrix is None or height <= 0:
         return 0.0
     source = np.asarray(source_points, dtype=np.float64).reshape(-1, 2)
@@ -229,6 +233,8 @@ def _residual_activity(source_points, target_points, matrix, height):
 
 def _focus_of_expansion(matrix, width, height):
     """Fixed point of the affine flow, or the frame centre when it is unusable."""
+    import numpy as np
+
     system = np.eye(2) - matrix[:, :2]
     translation = matrix[:, 2]
     try:
@@ -244,6 +250,8 @@ def _focus_of_expansion(matrix, width, height):
 
 def _radial_flow_signals(source, target, matrix, width, height):
     """Signed radial flow, residual share and flow magnitude for one frame pair."""
+    import numpy as np
+
     flow = target - source
     foe = _focus_of_expansion(matrix, width, height)
     offsets = source - foe
@@ -271,6 +279,9 @@ def _radial_flow_signals(source, target, matrix, width, height):
 
 def compute_trajectory(prev_gray, next_gray):
     """Estimate the image motion between two sampled frames as a partial affine fit."""
+    import cv2
+    import numpy as np
+
     height, width = prev_gray.shape[:2]
     points = cv2.goodFeaturesToTrack(
         prev_gray,
@@ -1293,6 +1304,8 @@ def build_moves(phases, rows, sample_fps, bob_spans=None):
 
 
 def _to_analysis_gray(frame, width):
+    import cv2
+
     height, frame_width = frame.shape[:2]
     if frame_width != width:
         scaled_height = max(1, int(round(height * width / frame_width)))
@@ -1302,6 +1315,8 @@ def _to_analysis_gray(frame, width):
 
 def analyze_clip(path, sample_fps=10.0, width=320):
     """Analyse one clip and return its full motion record."""
+    import cv2
+
     path = Path(path)
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():

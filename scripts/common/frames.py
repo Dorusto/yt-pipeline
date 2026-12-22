@@ -10,8 +10,6 @@ import base64
 import subprocess
 from pathlib import Path
 
-import cv2
-
 from common.ffmpeg_tools import ffmpeg_path
 
 THUMBNAIL_WIDTH = 320
@@ -46,6 +44,8 @@ def read_frame_pairs(path, times, error=FramesError, near_seek=False, skip_missi
     end of the clip. ``skip_missing`` returns the frames found (and ``[]`` for an
     unopenable clip) instead of raising ``error``.
     """
+    import cv2
+
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         if skip_missing:
@@ -68,6 +68,8 @@ def read_frame_pairs(path, times, error=FramesError, near_seek=False, skip_missi
 
 def read_frame(path, t_s):
     """Return the BGR frame at ``t_s`` from ``path``, or None when it cannot be read."""
+    import cv2
+
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         capture.release()
@@ -90,6 +92,8 @@ def thumbnail_data_uri(path, t_s):
 
 def encode_thumbnail(frame):
     """Encode a BGR frame as a width-capped JPEG base64 data URI, or None."""
+    import cv2
+
     height, width = frame.shape[:2]
     if width > THUMBNAIL_WIDTH:
         scaled_height = max(1, int(round(height * THUMBNAIL_WIDTH / width)))
@@ -110,6 +114,8 @@ def file_data_uri(path):
 
 
 def _read_frame(capture, t_s):
+    import cv2
+
     capture.set(cv2.CAP_PROP_POS_MSEC, max(0.0, float(t_s)) * 1000.0)
     ok, frame = capture.read()
     return frame if ok and frame is not None else None
@@ -117,6 +123,8 @@ def _read_frame(capture, t_s):
 
 def _read_frame_near(capture, t_s, fps):
     """Read the frame at t_s, stepping one frame back when the seek lands past the end."""
+    import cv2
+
     step = 1.0 / fps if fps and fps > 0 else 0.04
     for attempt in range(4):
         capture.set(cv2.CAP_PROP_POS_MSEC, max(0.0, t_s - attempt * step) * 1000.0)

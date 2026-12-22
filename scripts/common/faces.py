@@ -6,8 +6,6 @@ import sys
 import urllib.request
 from pathlib import Path
 
-import cv2
-
 DEFAULT_MODEL_URL = (
     "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/"
     "face_detection_yunet_2026may.onnx"
@@ -44,6 +42,8 @@ def ensure_model(path, url=DEFAULT_MODEL_URL):
 
 def make_detector(model_path):
     """Create the YuNet face detector on the given ONNX model."""
+    import cv2
+
     detector = cv2.FaceDetectorYN_create(
         str(model_path), "", (DETECT_WIDTH, DETECT_WIDTH), SCORE_THRESHOLD, NMS_THRESHOLD, 5000
     )
@@ -52,6 +52,8 @@ def make_detector(model_path):
 
 def detect_faces(detector, frame):
     """Detect faces on a DETECT_WIDTH copy and return boxes in source pixels."""
+    import cv2
+
     height, width = frame.shape[:2]
     scale = DETECT_WIDTH / width
     small = cv2.resize(frame, (DETECT_WIDTH, max(1, int(round(height * scale)))), interpolation=cv2.INTER_AREA)

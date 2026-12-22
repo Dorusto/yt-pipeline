@@ -66,7 +66,11 @@ repository root from `YT_PIPELINE_HOME` (else by walking up from the script to
 the folder holding `scripts/` and `requirements.txt`) and the interpreter for
 the tools from `YT_PIPELINE_VENV`, else `<root>/.venv/bin/python`, else the
 plugin's own virtual environment under `~/.claude/plugins/data/`, else `python3`.
-`bin/yt` is a thin launcher that finds a Python and runs `scripts/yt.py`.
+`bin/yt` is a thin launcher that runs `scripts/yt.py` with
+`<repo>/.venv/bin/python` when it is executable, else with `python3`. Every tool
+answers `--help` without `cv2` and `numpy` installed (they are imported lazily
+inside the functions that need them), and `doctor.py` names the interpreter it
+checked when a dependency is missing.
 
 Put `bin/yt` on `PATH` once, for example with a symlink:
 

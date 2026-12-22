@@ -43,9 +43,8 @@ def word_in_window(word, start, end):
     return start <= midpoint < end
 
 
-def load_source_words(path):
-    """Return ``[{word, start, end}]`` for every word of a Whisper word JSON file."""
-    data = load_json(path)
+def _words_from_segments(data, path):
+    """Extract ``[{word, start, end}]`` from a Whisper result object's segments."""
     words = []
     for segment in data.get("segments") or []:
         for word in segment.get("words") or []:
@@ -61,24 +60,34 @@ def load_source_words(path):
     return words
 
 
+def load_source_words(path):
+    """Return ``[{word, start, end}]`` for every word of a Whisper word JSON file."""
+    return _words_from_segments(load_json(path), path)
+
+
 def timeline_words_from_file(path):
-    """Return the flat ``[{word, start, end}]`` list of a timeline ``_words.json``."""
+    """Return the flat ``[{word, start, end}]`` list of a timeline ``_words.json`` or a Whisper result object."""
     data = load_json(path)
-    if not isinstance(data, list):
-        raise TimelineWordsError(f"'{path}': a timeline word file must be a JSON list")
-    words = []
-    for index, word in enumerate(data):
-        if not isinstance(word, dict):
-            raise TimelineWordsError(f"'{path}': word {index} is not an object")
-        text = str(word.get("word", "")).strip()
-        if not text:
-            continue
-        try:
-            start = float(word["start"])
-            end = float(word["end"])
-        except (KeyError, TypeError, ValueError):
-            raise TimelineWordsError(f"'{path}': a word entry has no numeric start/end")
-        words.append({"word": text, "start": start, "end": end})
+    if isinstance(data, list):
+        words = []
+        for index, word in enumerate(data):
+            if not isinstance(word, dict):
+                raise TimelineWordsError(f"'{path}': word {index} is not an object")
+            text = str(word.get("word", "")).strip()
+            if not text:
+                continue
+            try:
+                start = float(word["start"])
+                end = float(word["end"])
+            except (KeyError, TypeError, ValueError):
+                raise TimelineWordsError(f"'{path}': a word entry has no numeric start/end")
+            words.append({"word": text, "start": start, "end": end})
+    elif isinstance(data, dict) and isinstance(data.get("segments"), list):
+        words = _words_from_segments(data, path)
+    else:
+        raise TimelineWordsError(
+            f"'{path}': a words file must be a JSON list of words or a Whisper result object with a segments list"
+        )
     words.sort(key=lambda item: (item["start"], item["end"]))
     return words
 
@@ -118,9 +127,10 @@ def words_file_for(words_dir, stem):
 def publish_folder_for(words_dir):
     """Return the clip's publish folder for a words dir: its parent.
 
-    The words JSONs live in the clip's ``json/`` subfolder and the publish chain
-    builds ``publish-kit/`` in the same clip folder, so the parent is where the
-    publish kit's siblings (``chapters.json``, ``shorts_candidates.json``) go.
+    The words JSONs live in the clip's ``json/`` subfolder and the publish
+    siblings (``chapters.json``, ``shorts_candidates.json``) go in the same
+    clip folder, so the parent is where they go. The kit is no longer built
+    there; it goes next to the final video.
     """
     return Path(words_dir).expanduser().resolve().parent
 

@@ -37,8 +37,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import cv2
-import numpy as np
+import common  # noqa: F401
 from PIL import Image
 
 from common.config import ConfigError, load_config
@@ -236,6 +235,9 @@ def frame_times(start_s, end_s):
 
 def detect_scene_changes(path, start_s, end_s):
     """Measure scene-change times inside the segment, strongest first, with OpenCV."""
+    import cv2
+    import numpy as np
+
     span = end_s - start_s
     if span <= 0:
         return []
@@ -356,6 +358,9 @@ def mosaic_groups(times):
 
 def build_mosaic(pairs):
     """Tile (t_s, frame) pairs into one JPEG mosaic with burned-in timestamps."""
+    import cv2
+    import numpy as np
+
     if not pairs:
         raise DescribeError("a mosaic needs at least one frame")
     first = pairs[0][1]
@@ -1158,6 +1163,8 @@ def _skipped_photo_segment(reason, cost_usd):
 
 
 def _encode_jpeg(frame, width):
+    import cv2
+
     height, frame_width = frame.shape[:2]
     if frame_width != width:
         scaled_height = max(1, int(round(height * width / frame_width)))

@@ -27,8 +27,6 @@ import tempfile
 import time
 from pathlib import Path
 
-import numpy as np
-
 from common.ambience import (
     DEFAULT_MODEL,
     DEFAULT_TARGET_LUFS,
@@ -162,6 +160,8 @@ def probe_audio_info(path):
 
 def decode_mono(path, directory):
     """Decode ``path`` to mono 48 kHz PCM in ``directory`` and return float samples."""
+    import numpy as np
+
     target = Path(directory) / "analysis.pcm"
     command = [
         ffmpeg_path(),
@@ -191,6 +191,8 @@ def decode_mono(path, directory):
 
 
 def _wind_energies(chunk, wind_hz):
+    import numpy as np
+
     count = len(chunk)
     if count < 2 or wind_hz <= WIND_BAND_LOW_HZ:
         return 0.0, 0.0
@@ -215,6 +217,8 @@ def _verdict(overall_rms_dbfs, wind_detected, noise_detected):
 
 def measure(samples, wind_hz):
     """Measure the ambient sound of mono samples and return the measurement object."""
+    import numpy as np
+
     count = len(samples)
     duration_s = count / ANALYSIS_RATE
     overall_rms = float(np.sqrt(np.mean(np.square(samples)))) if count else 0.0

@@ -28,9 +28,6 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-import cv2
-import numpy as np
-
 from common.constants import TICKS_PER_SECOND
 from common.errors import report_error
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
@@ -111,6 +108,9 @@ def clamp(value, low, high):
 
 def measure_frames(frames):
     """Average the RGB means, luma and luma standard deviation over BGR frames."""
+    import cv2
+    import numpy as np
+
     if not frames:
         raise ColourError("no frames to measure")
     mean_r = mean_g = mean_b = luma = contrast = 0.0
