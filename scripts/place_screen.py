@@ -25,6 +25,7 @@ import sys
 import time
 from pathlib import Path
 
+import common  # noqa: F401
 import yaml
 
 from common.constants import CAMERA_TRACK, SCREEN_TRACK, TICKS_PER_SECOND

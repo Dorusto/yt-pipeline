@@ -37,6 +37,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+import common  # noqa: F401
 import yaml
 
 from common.ffmpeg_tools import probe_duration

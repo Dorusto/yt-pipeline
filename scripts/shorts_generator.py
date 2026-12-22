@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 
+import common  # noqa: F401
 import pysubs2
 import yaml
 

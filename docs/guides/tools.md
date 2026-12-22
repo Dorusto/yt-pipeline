@@ -24,7 +24,11 @@ resolved root, Python and tool list). `bin/yt` is a thin launcher that runs
 `scripts/yt.py` with `<repo>/.venv/bin/python` when it is executable, else with
 `python3`. Every tool answers `--help` without `cv2` and `numpy` installed
 (they are imported lazily inside the functions that need them), and `doctor.py`
-names the interpreter it checked when a dependency is missing.
+names the interpreter it checked when a dependency is missing. A tool started
+with a Python that lacks another third-party package prints one line naming the
+package and the interpreter — and the `<repo>/.venv/bin/python` command when the
+repo venv exists and is not the running one — and exits 2 instead of a
+traceback.
 
 `scripts/yt_mcp.py` serves one plugin's tools over MCP (`yt yt_mcp --plugin
 <name>`), see `docs/AGENT_SETUP.md`, "Typed tools (MCP)".

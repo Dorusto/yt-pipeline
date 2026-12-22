@@ -22,6 +22,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import common  # noqa: F401
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Image
 

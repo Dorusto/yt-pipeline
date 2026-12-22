@@ -37,6 +37,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import common  # noqa: F401
 from PIL import Image
 
 from common.config import ConfigError, load_config

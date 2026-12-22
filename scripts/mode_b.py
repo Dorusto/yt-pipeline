@@ -56,6 +56,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import common  # noqa: F401
 import yaml
 
 from common.faces import (

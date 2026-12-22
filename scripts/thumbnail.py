@@ -27,6 +27,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import common  # noqa: F401
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from common.brand import BrandError, parse_hex_color

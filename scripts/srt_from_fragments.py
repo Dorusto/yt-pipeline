@@ -16,6 +16,7 @@ import re
 import sys
 import time
 
+import common  # noqa: F401
 import yaml
 
 from common.overlap import overlap_bounds

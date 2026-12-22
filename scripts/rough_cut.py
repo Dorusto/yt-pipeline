@@ -29,6 +29,7 @@ import unicodedata
 from datetime import timedelta
 from pathlib import Path
 
+import common  # noqa: F401
 import yaml
 
 from common.config import ConfigError

@@ -76,6 +76,21 @@ pattern already in the repo.
 `tests/test_doctor.py`, `docs/guides/tools.md`, `docs/AGENT_SETUP.md`,
 `docs/RULES.md`, `CHANGELOG.md`; no new dependency, no exit-code change.
 
+**Fix round 2:** a tool started with a Python that lacks a third-party package
+now prints one line naming the package and the interpreter and exits 2 instead
+of a traceback. `scripts/common/missing_package.py` holds
+`missing_package_message` (the venv command when `<repo>/.venv` exists and is
+not the running one, else the pip install command) and `install_hook`, which
+`common/__init__.py` installs on import; the hook handles only a
+`ModuleNotFoundError` whose top-level name is not `common` and has no
+`scripts/<name>.py`, calls `report_error` (so `--json` gets the usual error
+object) and exits 2. The 16 tools whose first third-party import came before
+any `common` import now carry `import common` directly before it. Files touched
+— `scripts/common/missing_package.py`, `scripts/common/__init__.py`, the 16
+tools, `tests/test_help_without_cv2.py`, `tests/test_missing_package.py`,
+`docs/RULES.md`, `docs/guides/tools.md`, `CHANGELOG.md`, `docs/DECISIONS.md`;
+no new dependency, no exit-code change.
+
 ---
 
 ## [2026-12-22] Publish kit next to the final video, English title and Tags for Shorts (V040U lot #174)
