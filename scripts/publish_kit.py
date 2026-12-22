@@ -27,6 +27,7 @@ from common.constants import KIT_DIR_NAME
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from common.errors import report_error
 from common.jsonio import parse_child_json
+from common.kit import studio_kit_name
 from common.sizes import format_size
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -108,7 +109,7 @@ def load_metadata_json(project):
     return (data if isinstance(data, dict) else None), path
 
 
-def check_kit_dir(kit_dir):
+def check_kit_dir(kit_dir, name):
     """Return None when the kit folder is safe to write; raise ``KitError`` otherwise."""
     kit_dir = Path(kit_dir)
     if not kit_dir.exists():
@@ -117,15 +118,18 @@ def check_kit_dir(kit_dir):
         raise KitError(f"kit path exists but is not a folder: {kit_dir}")
     if not any(kit_dir.iterdir()):
         return None
-    studio = kit_dir / "studio.md"
-    if studio.is_file():
-        try:
-            first_line = studio.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            first_line = []
-        if first_line and first_line[0].startswith("# Studio kit"):
-            return None
-    raise KitError(f"folder is not a publish kit: {kit_dir}")
+    other = studio_kit_name(kit_dir / "studio.md")
+    if other is None:
+        raise KitError(f"folder is not a publish kit: {kit_dir}")
+    if other != name:
+        if other:
+            raise KitError(
+                f"folder is the publish kit of another clip: {kit_dir} (studio.md says '{other}')"
+            )
+        raise KitError(
+            f"folder is the publish kit of another clip: {kit_dir} (studio.md says no clip name)"
+        )
+    return None
 
 
 def english_title(metadata, title):
@@ -431,15 +435,15 @@ def main(argv=None):
     name = args.name or project.name
     final_video = Path(args.final_video).expanduser().resolve()
 
+    kit_dir = final_video.parent / KIT_DIR_NAME
+    try:
+        check_kit_dir(kit_dir, name)
+    except KitError as exc:
+        return report_error(str(exc), EXIT_USAGE, args.json)
+
     checks, errors = collect_kit_checks(project, name, final_video, args.kit_title)
     if errors:
         return report_error("; ".join(errors), EXIT_USAGE, args.json)
-
-    kit_dir = final_video.parent / KIT_DIR_NAME
-    try:
-        check_kit_dir(kit_dir)
-    except KitError as exc:
-        return report_error(str(exc), EXIT_USAGE, args.json)
 
     metadata, _ = load_metadata_json(project)
     titles = (metadata or {}).get("titles") or []

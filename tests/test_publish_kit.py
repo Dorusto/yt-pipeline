@@ -218,6 +218,33 @@ def test_foreign_studio_md_exits_2(tmp_path, capsys):
     assert (kit / "studio.md").read_text(encoding="utf-8") == "# Something else\n"
 
 
+def test_kit_of_another_clip_exits_2(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    assert run_kit(project, clip) == EXIT_OK
+    capsys.readouterr()
+    kit = kit_dir_for(clip)
+    sentinel = kit / "sentinel.txt"
+    sentinel.write_text("old", encoding="utf-8")
+    assert run_kit(project, clip, extra=["--name", "other"]) == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert str(kit) in err
+    assert "proj" in err
+    assert sentinel.read_text(encoding="utf-8") == "old"
+    assert (kit / "studio.md").read_text(encoding="utf-8").splitlines()[0] == "# Studio kit — proj"
+
+
+def test_kit_without_clip_name_exits_2(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    kit = kit_dir_for(clip)
+    kit.mkdir()
+    studio = kit / "studio.md"
+    studio.write_text("# Studio kit\n", encoding="utf-8")
+    assert run_kit(project, clip) == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert str(kit) in err
+    assert studio.read_text(encoding="utf-8") == "# Studio kit\n"
+
+
 def test_loudness_uses_the_loudened_file(tmp_path, monkeypatch, capsys):
     project, clip = build_project(tmp_path)
     loud = tmp_path / "final_loud.mp4"

@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Publish kit: the kit is written next to the final video (`<final video folder>/kit/`) instead of `<project>/publish-kit/`; a non-empty `kit/` folder that is not a publish kit (no `studio.md` starting with `# Studio kit`) is refused with exit 2 and nothing is deleted.
+- Publish kit: the kit is written next to the final video (`<final video folder>/kit/`) instead of `<project>/publish-kit/`; a non-empty `kit/` folder that is not a publish kit (no `studio.md` starting with `# Studio kit`) is refused with exit 2 and nothing is deleted, and a publish kit whose first line names another clip than the current `--name` is refused the same way (exit 2, naming the folder and the other clip, nothing deleted).
 - FilmCraft export: `chapters.json` accepts hand-written files — `generated_at` and each chapter's `summary` are optional, so `start_s` + `title` per chapter is enough; a chapter without a summary gets an empty marker comment.
 - FilmCraft export: slot markers are off by default (`--slot-markers` adds them); Rose redo markers and chapter markers stay on.
 

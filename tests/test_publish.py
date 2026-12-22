@@ -964,3 +964,26 @@ def test_kit_skipped_then_forced(tmp_path):
     assert run3.returncode == 0, run3.stderr
     statuses = {entry["name"]: entry["status"] for entry in json.loads(run3.stdout)["steps"]}
     assert statuses["kit"] == "done"
+
+
+def test_kit_step_runs_when_the_studio_name_differs(tmp_path):
+    project = tmp_path / "project"
+    config_path = write_mock_config(tmp_path)
+    context_path = write_context(tmp_path)
+    project.mkdir()
+    make_thumbnail(project / "thumbnail.jpg")
+    clip = tmp_path / "final.mp4"
+    make_clip(clip)
+    extra = ["--resume", "--kit", "--final-video", str(clip), "--json"]
+    run1 = run_publish_subprocess(project, config_path, context_path, extra=extra)
+    assert run1.returncode == 0, run1.stderr
+    studio = clip.parent / "kit" / "studio.md"
+    assert studio.read_text(encoding="utf-8").startswith("# Studio kit — project")
+    lines = studio.read_text(encoding="utf-8").splitlines()
+    lines[0] = "# Studio kit — other"
+    studio.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    run2 = run_publish_subprocess(project, config_path, context_path, extra=extra)
+    assert run2.returncode == 2
+    assert "another clip" in run2.stderr
+    statuses = {entry["name"]: entry["status"] for entry in json.loads(run2.stdout)["steps"]}
+    assert statuses["kit"] == "failed"

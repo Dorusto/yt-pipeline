@@ -99,8 +99,11 @@ English title by index, checks the 100-character limit on it, and `studio.md`
 carries an `## English title` block (or says to write it by hand when there is
 no match) plus a `## Tags for Shorts` block. `check_kit_dir` refuses a non-empty
 `kit/` folder that is not a publish kit (no `studio.md` whose first line starts
-with `# Studio kit`) with exit 2 and deletes nothing; `publish.py` skip rule and
-summary follow the new path.
+with `# Studio kit`) with exit 2 and deletes nothing, and a publish kit whose
+first line names another clip than the current `--name` is refused the same way
+(exit 2, naming the folder and the other clip, nothing deleted); `publish.py`
+skips the kit step only when the name matches, and its summary follows the new
+path.
 
 **Why not A:** the kit is the upload folder; it belongs next to the video the
 owner uploads, and the safety check is needed before any delete.

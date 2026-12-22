@@ -33,6 +33,7 @@ from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 from common.ffmpeg_tools import probe_duration
 from common.jsonio import now_iso, parse_child_json
+from common.kit import studio_kit_name
 from common.srt import srt_end_seconds
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -511,7 +512,11 @@ def step_outputs(name, ctx):
 def step_outputs_exist(name, ctx):
     """True when every output of a step already exists (the skip rule)."""
     outputs = step_outputs(name, ctx)
-    return bool(outputs) and all(Path(path).is_file() for path in outputs)
+    if not outputs or not all(Path(path).is_file() for path in outputs):
+        return False
+    if name == "kit":
+        return studio_kit_name(outputs[0]) == ctx.name
+    return True
 
 
 def normalize_subs_output(ctx):
