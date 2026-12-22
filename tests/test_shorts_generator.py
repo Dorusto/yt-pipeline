@@ -71,6 +71,16 @@ def write_srt(tmp_path):
     return path
 
 
+def write_words_srt(tmp_path):
+    path = tmp_path / "Clip_RO.srt"
+    path.write_text(
+        "1\n00:00:00,000 --> 00:00:05,000\nchezve bun trei\n\n"
+        "2\n00:00:05,000 --> 00:00:10,000\npatru cinci\n\n",
+        encoding="utf-8",
+    )
+    return path
+
+
 def test_format_time_round_trips():
     assert sg.format_time(0.0) == "00:00:00.0"
     assert sg.format_time(12.5) == "00:00:12.5"
@@ -196,6 +206,76 @@ def test_words_for_segment_uses_midpoint_and_shifts():
     assert [word["word"] for word in selected] == ["inside"]
     assert selected[0]["start"] == 0.0
     assert selected[0]["end"] == pytest.approx(0.4)
+
+
+def test_align_srt_words_keeps_the_srt_text_and_the_word_time():
+    srt_segments = [{"text": "cezve bun", "start": 0.0, "end": 2.0}]
+    timed_words = [
+        {"word": "chezve", "start": 0.5, "end": 1.0},
+        {"word": "bun", "start": 1.1, "end": 1.5},
+    ]
+    aligned = sg.align_srt_words(srt_segments, timed_words, 2.0)
+    assert [word["word"] for word in aligned] == ["cezve", "bun"]
+    assert (aligned[1]["start"], aligned[1]["end"]) == (1.1, 1.5)
+
+
+def test_align_srt_words_drops_a_word_absent_from_the_srt():
+    srt_segments = [{"text": "unu doi", "start": 0.0, "end": 2.0}]
+    timed_words = [
+        {"word": "unu", "start": 0.5, "end": 1.0},
+        {"word": "prea", "start": 1.0, "end": 1.2},
+        {"word": "doi", "start": 1.2, "end": 1.6},
+    ]
+    aligned = sg.align_srt_words(srt_segments, timed_words, 2.0)
+    assert [word["word"] for word in aligned] == ["unu", "doi"]
+    assert (aligned[1]["start"], aligned[1]["end"]) == (1.2, 1.6)
+
+
+def test_align_srt_words_spreads_a_word_missing_from_the_words_file():
+    srt_segments = [{"text": "unu lipsa doi", "start": 0.0, "end": 3.0}]
+    timed_words = [
+        {"word": "unu", "start": 0.5, "end": 1.0},
+        {"word": "doi", "start": 2.0, "end": 2.5},
+    ]
+    aligned = sg.align_srt_words(srt_segments, timed_words, 3.0)
+    assert [word["word"] for word in aligned] == ["unu", "lipsa", "doi"]
+    assert (aligned[1]["start"], aligned[1]["end"]) == (1.0, 2.0)
+
+
+def test_align_srt_words_keeps_times_monotonic():
+    srt_segments = [{"text": "unu lipsa doi", "start": 0.0, "end": 3.0}]
+    timed_words = [
+        {"word": "unu", "start": 1.5, "end": 2.0},
+        {"word": "doi", "start": 1.0, "end": 1.2},
+    ]
+    aligned = sg.align_srt_words(srt_segments, timed_words, 3.0)
+    starts = [word["start"] for word in aligned]
+    ends = [word["end"] for word in aligned]
+    assert starts == sorted(starts)
+    assert all(end >= start for start, end in zip(starts, ends))
+    assert all(ends[index] <= starts[index + 1] for index in range(len(starts) - 1))
+
+
+def test_align_srt_words_spreads_unmatched_runs_to_the_segment_bounds():
+    srt_segments = [{"text": "unu doi trei", "start": 0.0, "end": 3.0}]
+    timed_words = [{"word": "doi", "start": 1.0, "end": 1.5}]
+    aligned = sg.align_srt_words(srt_segments, timed_words, 3.0)
+    assert [word["word"] for word in aligned] == ["unu", "doi", "trei"]
+    assert (aligned[0]["start"], aligned[0]["end"]) == (0.0, 1.0)
+    assert (aligned[1]["start"], aligned[1]["end"]) == (1.0, 1.5)
+    assert (aligned[2]["start"], aligned[2]["end"]) == (1.5, 3.0)
+
+
+def test_align_srt_words_never_matches_empty_tokens():
+    srt_segments = [{"text": "unu - doi", "start": 0.0, "end": 3.0}]
+    timed_words = [
+        {"word": "unu", "start": 0.5, "end": 1.0},
+        {"word": "-", "start": 2.0, "end": 2.2},
+        {"word": "doi", "start": 2.2, "end": 2.6},
+    ]
+    aligned = sg.align_srt_words(srt_segments, timed_words, 3.0)
+    assert [word["word"] for word in aligned] == ["unu", "-", "doi"]
+    assert (aligned[1]["start"], aligned[1]["end"]) == (1.0, 2.2)
 
 
 def test_split_phrases_on_punctuation_and_pause():
@@ -351,7 +431,7 @@ def test_main_with_words_applies_corrections_and_reports_source(monkeypatch, tmp
     monkeypatch.setattr(sg, "CONFIG_PATH", cfg)
     video = tmp_path / "Clip.mp4"
     video.write_bytes(b"")
-    srt = write_srt(tmp_path)
+    srt = write_words_srt(tmp_path)
     words = write_words(tmp_path)
     corrections = write_corrections(tmp_path)
     candidates = write_candidates(tmp_path)
@@ -379,6 +459,55 @@ def test_main_with_words_applies_corrections_and_reports_source(monkeypatch, tmp
     text = ass.read_text(encoding="utf-8")
     assert "cezve" in text
     assert "chezve" not in text
+    assert "prea" not in text
+    subs = pysubs2.load(str(ass))
+    assert subs[0].start == 500
+
+
+def test_main_with_words_object_shape(monkeypatch, tmp_path, capsys):
+    cfg = write_config(tmp_path, 'video: "Clip.mp4"\nsrt: "Clip_RO.srt"\n')
+    monkeypatch.setattr(sg, "CONFIG_PATH", cfg)
+    video = tmp_path / "Clip.mp4"
+    video.write_bytes(b"")
+    srt = write_srt(tmp_path)
+    words = tmp_path / "Clip_words.json"
+    words.write_text(json.dumps({
+        "text": "unu doi",
+        "segments": [
+            {
+                "start": 0.0,
+                "end": 3.0,
+                "text": "unu doi",
+                "words": [
+                    {"word": "unu", "start": 2.0, "end": 2.5},
+                    {"word": "doi", "start": 2.6, "end": 3.0},
+                ],
+            },
+        ],
+        "language": "ro",
+    }), encoding="utf-8")
+    candidates = write_candidates(tmp_path)
+
+    record = {
+        "crop_w": 608,
+        "crop_h": 1080,
+        "points": [{"t_s": 0.0, "x": 656, "y": 0, "source": "face", "confidence": 0.9}],
+    }
+    monkeypatch.setattr(sg, "reframe_crop_path", lambda *args, **kwargs: record)
+    monkeypatch.setattr(sg, "render_short", lambda *args, **kwargs: "libx264")
+
+    code = sg.main([
+        "--video", str(video), "--srt", str(srt), "--candidates", str(candidates),
+        "--words", str(words), "--yes", "--json", "--encoder", "libx264",
+    ])
+    assert code == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert [short["words_source"] for short in summary["shorts"]] == ["words.json", "words.json"]
+
+    ass = tmp_path / "auto" / "short1_karaoke.ass"
+    text = ass.read_text(encoding="utf-8")
+    assert "unu" in text
+    assert "doi" in text
     subs = pysubs2.load(str(ass))
     assert subs[0].start == 500
 

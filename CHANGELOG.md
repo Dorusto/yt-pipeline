@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Shorts: `shorts_generator.py --words` accepts the publish `_words.json` (the Whisper result object) as well as the flat timeline list, and with a words file the burned caption text comes from the corrected SRT while the word times come from the words file, aligned with `difflib` on normalised tokens.
 - Mode B rough cut: a run of very short Whisper segments with small gaps (a slowly spoken passage) is kept whole — no pause cut inside the run, while the pause between the passage and its neighbours is still cut.
 - Watchdog: a started run that ended without a done message sends one alert per run start (an ntfy JSON poll plus a working-tree check), so a silent death is noticed.
 - Watchdog: the run-spend ledger keeps the last-seen daily usage per API key (a short fingerprint, never the key) and clears it when a run starts, so a second watchdog reading another key or a reset state can no longer inflate `run_spend_usd`.

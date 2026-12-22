@@ -4,6 +4,37 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-22] Shorts: the words file gives the times, the corrected SRT gives the text (V040U lot #172)
+
+**Context:** Issue #172: `shorts_generator.py --words` burned the words file's
+text, so a misheard word from the raw transcript appeared in the Short even
+though the corrected SRT had the right one; the publish `_words.json` (the
+Whisper result object) was also rejected by the flat-list reader.
+
+**Options:** (A) keep the words file's text and only accept the object shape;
+(B) burn the corrected SRT text and take the times from the words file, aligned
+token by token.
+
+**Decision:** B. `timeline_words_from_file` accepts both the flat timeline list
+and the Whisper result object (one shared segment extraction with
+`load_source_words`). `align_srt_words` builds the SRT token list, normalises
+tokens (lowercase, alphanumeric only) and aligns them to the timed words with
+`difflib.SequenceMatcher` (`autojunk=False`): equal tokens take the word's
+times, unmatched SRT tokens spread evenly between the surrounding matched times
+(segment bounds at the ends), words absent from the SRT are dropped. Matched
+times are clamped monotonic. Corrections still apply to the resulting text and
+`words_source` stays `words.json`.
+
+**Why not A:** the corrected SRT is the human-checked text; the words file is
+only a timing source, and its raw text can carry Whisper mistakes.
+
+**Consequence:** Files touched — `scripts/common/timeline_words.py`,
+`scripts/shorts_generator.py`, `tests/test_common_timeline_words.py`,
+`tests/test_shorts_generator.py`, `docs/RULES.md`,
+`.claude/skills/yt-shorts/SKILL.md`, `CHANGELOG.md`; no new dependency
+(`difflib` is the standard library), no exit-code change, no change to
+`subs_from_edit.py`, `chapters.py` or `shorts_rank.py`.
+
 ## [2026-11-21] Transcription: conditioning off by default and a coverage check (V040T lot T1)
 
 **Context:** Issue #135: Whisper can lose a stretch of real speech when a bad

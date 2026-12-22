@@ -6,6 +6,7 @@ Run from the shorts-generator folder — no arguments needed.
 """
 
 import argparse
+import difflib
 import json
 import os
 import subprocess
@@ -541,6 +542,55 @@ def words_for_segment(words: list, start: float, end: float) -> list:
     ]
 
 
+def align_srt_words(srt_segments: list, timed_words: list, duration: float) -> list:
+    """Return the SRT tokens with the words file's times (the SRT text wins)."""
+    srt_tokens = [token for segment in srt_segments for token in segment["text"].split()]
+    word_tokens = [word["word"] for word in timed_words]
+
+    def normalise(token):
+        return "".join(ch for ch in token.lower() if ch.isalnum())
+
+    srt_norm = [normalise(token) or f"\x00srt{index}" for index, token in enumerate(srt_tokens)]
+    word_norm = [normalise(token) or f"\x00word{index}" for index, token in enumerate(word_tokens)]
+
+    matched = [None] * len(srt_tokens)
+    matcher = difflib.SequenceMatcher(None, srt_norm, word_norm, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag != "equal":
+            continue
+        for offset in range(i2 - i1):
+            matched[i1 + offset] = timed_words[j1 + offset]
+
+    aligned = []
+    previous_end = 0.0
+    index = 0
+    while index < len(srt_tokens):
+        if matched[index] is not None:
+            start = max(float(matched[index]["start"]), previous_end)
+            end = max(float(matched[index]["end"]), start)
+            aligned.append({"word": srt_tokens[index], "start": start, "end": end})
+            previous_end = end
+            index += 1
+            continue
+        run_end = index
+        while run_end < len(srt_tokens) and matched[run_end] is None:
+            run_end += 1
+        left = previous_end
+        right = float(matched[run_end]["start"]) if run_end < len(srt_tokens) else float(duration)
+        if right < left:
+            right = left
+        step = (right - left) / (run_end - index)
+        for offset in range(run_end - index):
+            aligned.append({
+                "word": srt_tokens[index + offset],
+                "start": left + offset * step,
+                "end": left + (offset + 1) * step,
+            })
+        previous_end = right
+        index = run_end
+    return aligned
+
+
 def karaoke_settings(config: dict):
     """Return ``(safe_zone_frac, scale_active_word)`` from the config's ``karaoke:`` mapping."""
     karaoke = config.get("karaoke")
@@ -734,7 +784,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--candidates", type=str, default=None,
                         help="shorts_candidates.json; use its candidates as the segments instead of shorts_config.yaml")
     parser.add_argument("--words", type=str, default=None,
-                        help="timeline _words.json (subs_from_edit.py output); real word times instead of SRT interpolation")
+                        help="timeline _words.json (subs_from_edit.py output) or a Whisper result object; real word times instead of SRT interpolation")
     parser.add_argument("--corrections", type=str, default=None,
                         help="wrong|correct corrections file applied to --words text (default: scripts/corrections.txt)")
     parser.add_argument("--brand", type=str, default=None,
@@ -865,14 +915,20 @@ def main(argv=None) -> int:
 
         if timeline_words is not None:
             log("  → cuvinte din timeline _words.json (timpi reali)...")
-            words = words_for_segment(timeline_words, start, end)
+            srt_segments = parse_srt_for_alignment(str(srt_path), start, end)
+            timed_words = words_for_segment(timeline_words, start, end)
+            if any(segment["text"].split() for segment in srt_segments):
+                words = align_srt_words(srt_segments, timed_words, end - start)
+                log(f"     {len(words)} cuvinte (text din .srt corectat, timpi din _words.json)")
+            else:
+                words = timed_words
+                log(f"     {len(words)} cuvinte (timpi din _words.json)")
             words = merge_hyphenated(words)
             words = [
                 {"word": apply_corrections(word["word"], corrections), "start": word["start"], "end": word["end"]}
                 for word in words
             ]
             words_source = "words.json"
-            log(f"     {len(words)} cuvinte (timpi din _words.json)")
         else:
             log("  → cuvinte din .srt corectat (fără WhisperX — nu pierde cuvinte)...")
             srt_segments = parse_srt_for_alignment(str(srt_path), start, end)
