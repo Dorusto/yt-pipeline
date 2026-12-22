@@ -1063,3 +1063,142 @@ def test_run_detector_unavailable_warns_and_exits_zero(tmp_path, capsys, monkeyp
         for warning in summary["warnings"]
     )
     assert "screen check incomplete: face detector unavailable" in err
+
+
+def test_no_screen_flag_ignores_screen_folder(tmp_path, capsys):
+    folder = tmp_path / "obs"
+    camera_dir, screen_dir = make_subfolders(folder)
+    make_camera(camera_dir, "camera 2026-09-29 20-58-37.mp4")
+    make_camera(screen_dir, "2026-09-29 20-58-35.mp4")
+    code, out, err = run_main(
+        [str(folder), "--backend", "mock", "--no-screen", "--json"], capsys
+    )
+    assert code == 0
+    summary = json.loads(out)
+    assert summary["pairing"] == {"paired": 0, "camera_only": 1, "screen_only": 0}
+    assert not any("unpaired screen file" in warning for warning in summary["warnings"])
+    manifest = yaml.safe_load((folder / "mode_b" / "sessions.yaml").read_text(encoding="utf-8"))
+    assert all("screen" not in entry for entry in manifest["sessions"])
+
+
+@pytest.mark.parametrize("value", ["none", "None", "NONE"])
+def test_config_screen_dir_none_ignores_screen_folder(tmp_path, capsys, value):
+    folder = tmp_path / "obs"
+    camera_dir, screen_dir = make_subfolders(folder)
+    make_camera(camera_dir, "camera 2026-09-29 20-58-37.mp4")
+    make_camera(screen_dir, "2026-09-29 20-58-35.mp4")
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        yaml.safe_dump({"mode_b": {"screen_dir": value}}), encoding="utf-8"
+    )
+    code, out, err = run_main(
+        [str(folder), "--backend", "mock", "--config", str(config_path), "--json"], capsys
+    )
+    assert code == 0
+    summary = json.loads(out)
+    assert summary["pairing"] == {"paired": 0, "camera_only": 1, "screen_only": 0}
+    assert not any("unpaired screen file" in warning for warning in summary["warnings"])
+
+
+def test_check_no_screen_ignores_suspect_screen(tmp_path, capsys, monkeypatch):
+    folder = tmp_path / "obs"
+    camera_dir, screen_dir = make_subfolders(folder)
+    make_camera(camera_dir, "camera 2026-09-29 20-58-37.mp4")
+    write_video(screen_dir / "2026-09-29 20-58-35.mp4", rect_frames())
+    install_detector(monkeypatch, [[(100.0, 100.0, 80.0, 80.0, 0.9)]] * 8)
+    code, out, err = run_main([str(folder), "--check", "--no-screen", "--json"], capsys)
+    assert code == 0
+    summary = json.loads(out)
+    assert summary["screen_suspects"] == []
+    assert summary["pairing"] == {"paired": 0, "camera_only": 1, "screen_only": 0}
+
+
+def test_flat_layout_no_screen_pairs_nothing(tmp_path, capsys):
+    folder = tmp_path / "obs"
+    folder.mkdir()
+    make_camera(folder, "camera 2026-09-29 20-58-37.mp4")
+    make_camera(folder, "2026-09-29 20-58-35.mp4")
+    code, out, err = run_main(
+        [str(folder), "--backend", "mock", "--no-screen", "--json"], capsys
+    )
+    assert code == 0
+    summary = json.loads(out)
+    assert summary["pairing"] == {"paired": 0, "camera_only": 1, "screen_only": 0}
+    assert not any("unpaired screen file" in warning for warning in summary["warnings"])
+
+
+def test_no_screen_rebuilds_after_screen_run(tmp_path, capsys):
+    folder = tmp_path / "obs"
+    folder.mkdir()
+    make_camera(folder, "camera 2026-10-17 22-25-44.mp4")
+    make_camera(folder, "2026-10-17 22-25-44.mp4")
+    code, out, err = run_main([str(folder), "--backend", "mock", "--json"], capsys)
+    assert code == 0
+    first = json.loads((folder / "mode_b" / "edit.json").read_text(encoding="utf-8"))
+    first_ids = [slot["id"] for slot in first["video"]]
+    assert len(first_ids) != len(set(first_ids))
+    code, out, err = run_main(
+        [str(folder), "--backend", "mock", "--no-screen", "--json"], capsys
+    )
+    assert code == 0
+    summary = json.loads(out)
+    assert summary["skipped"]["rough_cut"] is False
+    edit = json.loads((folder / "mode_b" / "edit.json").read_text(encoding="utf-8"))
+    ids = [slot["id"] for slot in edit["video"]]
+    assert len(ids) == len(set(ids))
+
+
+def test_no_screen_cut_matches_camera_only_folder(tmp_path, capsys):
+    with_screen = tmp_path / "with-screen"
+    camera_dir, screen_dir = make_subfolders(with_screen)
+    make_camera(camera_dir, "camera 2026-09-29 20-58-37.mp4")
+    make_camera(screen_dir, "2026-09-29 20-58-35.mp4")
+    camera_only = tmp_path / "camera-only"
+    (camera_only / "camera").mkdir(parents=True)
+    make_camera(camera_only / "camera", "camera 2026-09-29 20-58-37.mp4")
+    code, out, err = run_main(
+        [
+            str(with_screen),
+            "--out-dir",
+            str(tmp_path / "out-with-screen"),
+            "--backend",
+            "mock",
+            "--no-screen",
+            "--json",
+        ],
+        capsys,
+    )
+    assert code == 0
+    code, out, err = run_main(
+        [
+            str(camera_only),
+            "--out-dir",
+            str(tmp_path / "out-camera-only"),
+            "--backend",
+            "mock",
+            "--json",
+        ],
+        capsys,
+    )
+    assert code == 0
+    first = json.loads(
+        (tmp_path / "out-with-screen" / "edit.json").read_text(encoding="utf-8")
+    )
+    second = json.loads(
+        (tmp_path / "out-camera-only" / "edit.json").read_text(encoding="utf-8")
+    )
+
+    def slots(edit):
+        return [
+            (slot["id"], slot["clip"], slot["in_s"], slot["out_s"])
+            for slot in edit["video"]
+        ]
+
+    assert slots(first) == slots(second)
+
+
+def test_screen_warning_suggests_no_screen():
+    frozen = {"screen": "a.mp4", "reason": "frozen_screen", "detail": "detail"}
+    camera = {"screen": "b.mp4", "reason": "face_in_most_frames", "detail": "detail"}
+    assert "--no-screen" in mode_b.screen_warning(frozen)
+    assert "--no-screen" in mode_b.screen_warning(camera)

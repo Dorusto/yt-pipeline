@@ -149,6 +149,7 @@ yt eval_rough_cut --edit edit.json --sessions sessions.yaml \
 yt mode_b FOLDER --json
 yt mode_b FOLDER --backend mock --force --json
 yt mode_b FOLDER --check --json
+yt mode_b FOLDER --no-screen --json
 ```
 
 `mode_b.py` is the Mode B front door: it scans `FOLDER`, transcribes every
@@ -161,7 +162,9 @@ station CLIs as subprocesses and imports none of them.
   `ecran/` (or `screen/`) folder; the flat layout keeps the camera and screen
   files directly in `FOLDER` (camera files start with `camera ` or are phone
   clip names `IMG_`/`VID_` + `YYYYMMDD_HHMMSS`, screen files carry a
-  `YYYY-MM-DD HH-MM-SS` name timestamp; other videos are ignored silently). A
+  `YYYY-MM-DD HH-MM-SS` name timestamp; other videos are ignored silently).
+  `--no-screen` (or `mode_b.screen_dir: none`, any case) ignores the screen
+  folder and pairs no screen file in both layouts and with `--check`. A
   camera file that resolves to a file already seen (a symlink) is not a second
   session: the first in sorted order is kept and each duplicate warns once.
   Derived matte exports (`*-Alpha.mov`, `*_matte.mov`) are never camera or
@@ -181,8 +184,9 @@ station CLIs as subprocesses and imports none of them.
   mean frame similarity >= 0.85 to the paired camera file (best match within
   ±2 s of each sample). The run warns loudly per session
   (`screen file '…' looks like a CAMERA recording: …`) and lists them in
-  `screen_suspects`; the pair still runs (the warning is not a stop). When the
-  face detector cannot load the check is incomplete: the run warns
+  `screen_suspects`; the pair still runs (the warning is not a stop). The
+  warning ends with `(re-run with --no-screen to ignore screen files)`. When
+  the face detector cannot load the check is incomplete: the run warns
   `screen check incomplete: face detector unavailable: …` and the `--json`
   summary sets `screen_check_incomplete` to `true` (the run still completes and
   exits `0`).
@@ -209,9 +213,14 @@ station CLIs as subprocesses and imports none of them.
 - `--backend` is passed to `transcribe.py` (`mock` for offline runs).
 - `--config` carries the `mode_b:` keys (`camera_dir`, `screen_dir`,
   `words_dir`, `pair_tolerance_s`) and is passed to `rough_cut.py`, which
-  ignores the keys it does not know. `--llm` is passed to `rough_cut.py`.
+  ignores the keys it does not know. `screen_dir: none` (any case) disables the
+  screen folder like `--no-screen`. `--llm` is passed to `rough_cut.py`.
 - Skip rule: a step is skipped when its output exists (`--force` re-runs every
-  step). A failing step stops the run (exit `2`) and the next run resumes at it.
+  step). A manifest that changed since the previous run (screen pairs added or
+  removed, a new camera file) rebuilds the rough cut, the chapters and the
+  export, so the edit always matches the manifest; a manifest that did not
+  change keeps the skip. A failing step stops the run (exit `2`) and the next
+  run resumes at it.
 - `--json` reports `outputs` (`words_dir`, `sessions`, `edit`, `chapters`,
   `project`), `sessions`, `pairing` (`paired`/`camera_only`/`screen_only`
   counts), `screen_suspects` (per suspect: `screen`, `screen_path`, `camera`,

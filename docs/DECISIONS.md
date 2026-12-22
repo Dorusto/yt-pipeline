@@ -4,6 +4,42 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-22] Mode B can ignore the screen folder (V040U lot #164)
+
+**Context:** Issue #164: a folder with a junk `ecran/` folder (or a screen file
+that is really a camera recording) could not be run camera-only without moving
+files; `--check` flagged the screen file but the warning did not say how to
+ignore it, and a previous run's screen pairs leaked into a later `--no-screen`
+run in the same `--out-dir` because the manifest rewrite did not rebuild the
+rough cut, the chapters or the export.
+
+**Options:** (A) add a `--no-screen` flag only; (B) add the flag plus the
+`mode_b.screen_dir: none` config value, make the warning suggest the flag, and
+rebuild the rough cut, the chapters and the export when the manifest changed
+since the previous run.
+
+**Decision:** B. `screen_disabled(config)` is true when `screen_dir` is the
+string `none` (stripped, any case); `resolve_layout` returns no screen folder
+for the subfolder layout and `layout_screen_files` returns no screen files
+before any scan, so both layouts and `--check` pair nothing. `--no-screen` sets
+`mode_b_config["screen_dir"] = "none"` after the config load, so the flag wins
+over the config. `screen_warning` ends both variants with
+`(re-run with --no-screen to ignore screen files)`. `run()` compares the
+manifest it would write with the one on disk and uses `manifest_changed` in the
+rough-cut, chapters and export skip decisions, so a changed manifest (screen
+pairs added or removed, a new camera file) rebuilds them while an unchanged
+manifest keeps the skip.
+
+**Why not A:** the config value lets a project keep the screen off without
+repeating the flag, and the leak is a correctness bug: without the rebuild the
+edit would keep the old screen pairs.
+
+**Consequence:** Files touched — `scripts/mode_b.py`, `tests/test_mode_b.py`,
+`.claude/skills/yt-mode-b/SKILL.md`, `docs/guides/tools.md`, `CHANGELOG.md`,
+`docs/DECISIONS.md`; no new dependency, no exit-code change.
+
+---
+
 ## [2026-12-22] Entry points use the system python3 (V040U lot #165)
 
 **Context:** Issue #165: `bin/yt` always ran `python3`, so a fresh machine
