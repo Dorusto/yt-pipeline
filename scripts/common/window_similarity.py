@@ -11,8 +11,6 @@ sees; only the neighbour check uses window scores.
 
 from pathlib import Path
 
-import numpy as np
-
 from common.embed import (
     DEFAULT_BACKEND,
     DEFAULT_MODEL_PATH,
@@ -61,6 +59,8 @@ class WindowEmbedder:
 
     def embedding(self, clip, in_s, out_s):
         """The cached embedding of the window, computed and cached on first use."""
+        import numpy as np
+
         key = window_key(clip, in_s, out_s)
         if key not in self._cache:
             path = self._clip_path(clip)
@@ -72,6 +72,8 @@ class WindowEmbedder:
 
     def similarity(self, first, second):
         """The cosine similarity of two slot windows."""
+        import numpy as np
+
         vector_a = self.embedding(first["clip"], first["in_s"], first["out_s"])
         vector_b = self.embedding(second["clip"], second["in_s"], second["out_s"])
         return float(np.dot(vector_a, vector_b))

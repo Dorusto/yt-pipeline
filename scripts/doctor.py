@@ -119,9 +119,11 @@ def check_python_deps():
         except ImportError:
             missing.append(module)
     if missing:
-        detail = "missing: " + ", ".join(missing)
+        detail = "missing: " + ", ".join(missing) + f" (checked with {sys.executable})"
         return result("python_deps", "fail", detail, DEPS_FIX)
-    return result("python_deps", "ok", ", ".join(REQUIRED_IMPORTS))
+    return result(
+        "python_deps", "ok", ", ".join(REQUIRED_IMPORTS) + f" (checked with {sys.executable})"
+    )
 
 
 def check_binary(name):

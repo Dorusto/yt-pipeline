@@ -23,8 +23,6 @@ import tempfile
 import time
 from pathlib import Path
 
-import cv2
-
 from common.ffmpeg_tools import ffmpeg_path
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
@@ -173,6 +171,8 @@ def load_model(torch, device):
 
 def write_foreground(torch, fgr, path):
     """Write the model's RGB foreground frame as a BGR PNG."""
+    import cv2
+
     array = (
         fgr[0]
         .mul(255)
@@ -189,6 +189,8 @@ def write_foreground(torch, fgr, path):
 
 def write_alpha(torch, pha, path):
     """Write the model's single-channel alpha frame as a grayscale PNG."""
+    import cv2
+
     array = (pha[0, 0] * 255).round().clamp(0, 255).to(torch.uint8).cpu().numpy()
     if not cv2.imwrite(str(path), array):
         raise MatteRuntimeError(f"could not write {path}")
@@ -196,6 +198,8 @@ def write_alpha(torch, pha, path):
 
 def process_frames(torch, model, device, video, start_s, end_s, ratio, fgr_dir, pha_dir):
     """Run RVM over the range and write the foreground and alpha PNG sequences."""
+    import cv2
+
     capture = cv2.VideoCapture(str(video))
     if not capture.isOpened():
         raise MatteError(f"could not open video: {video}")

@@ -28,8 +28,6 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import numpy as np
-
 from common.embed import (
     DEFAULT_BACKEND,
     DEFAULT_MODEL_PATH,
@@ -263,6 +261,8 @@ def main(argv=None):
 
 def _similar_pairs(segments, threshold):
     """Every pair at or above the threshold, most similar first, then by key."""
+    import numpy as np
+
     pairs = []
     for i in range(len(segments)):
         first = segments[i]

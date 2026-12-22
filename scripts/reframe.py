@@ -26,9 +26,6 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import cv2
-import numpy as np
-
 from common.faces import (
     DEFAULT_MODEL_PATH,
     FacesError,
@@ -158,6 +155,9 @@ def pick_subject(boxes, current_centre, width):
 
 def spectral_saliency(gray):
     """Spectral residual saliency map of a grayscale frame, min-max normalised."""
+    import cv2
+    import numpy as np
+
     small = cv2.resize(gray, (SALIENCY_SIZE, SALIENCY_SIZE), interpolation=cv2.INTER_AREA).astype(np.float32)
     spectrum = np.fft.fft2(small)
     log_amplitude = np.log1p(np.abs(spectrum))
@@ -169,6 +169,9 @@ def spectral_saliency(gray):
 
 def motion_saliency(previous_gray, gray):
     """Frame-difference saliency map, min-max normalised."""
+    import cv2
+    import numpy as np
+
     if previous_gray is None:
         return np.zeros((SALIENCY_SIZE, SALIENCY_SIZE), dtype=np.float32)
     diff = cv2.absdiff(gray, previous_gray)
@@ -178,6 +181,8 @@ def motion_saliency(previous_gray, gray):
 
 
 def _normalize(map_):
+    import numpy as np
+
     low = float(map_.min())
     high = float(map_.max())
     if high - low <= 1e-6:
@@ -187,6 +192,8 @@ def _normalize(map_):
 
 def saliency_centre(previous_gray, gray, current_centre=None, width=None, height=None):
     """Centre of the salient region near the current centre, or None when flat or unstable."""
+    import numpy as np
+
     combined = 0.35 * spectral_saliency(gray) + 0.65 * motion_saliency(previous_gray, gray)
     band = int(SALIENCY_SIZE * (1.0 - WAKE_BAND))
     combined[band:, :] *= WAKE_WEIGHT
@@ -318,6 +325,8 @@ def steady_targets(targets, width, height):
 
 def read_frame_near(capture, t_s, fps):
     """Read the frame at t_s, stepping one frame back when the seek lands past the end."""
+    import cv2
+
     step = 1.0 / fps if fps and fps > 0 else 0.04
     for attempt in range(4):
         capture.set(cv2.CAP_PROP_POS_MSEC, max(0.0, t_s - attempt * step) * 1000.0)
@@ -329,6 +338,8 @@ def read_frame_near(capture, t_s, fps):
 
 def analyse(video_path, start_s, end_s, aspect, sample_fps, model_path, smooth_s, max_speed):
     """Run detection, tracking and smoothing over the range; return the crop path record."""
+    import cv2
+
     capture = cv2.VideoCapture(str(video_path))
     if not capture.isOpened():
         raise ReframeError(f"cannot read video: {video_path}")

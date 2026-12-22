@@ -20,8 +20,11 @@ else walking up from the script to the folder holding `scripts/` and
 `~/.claude/plugins/data/`, else `python3`), then runs `scripts/<tool>.py` with
 the remaining arguments and propagates its exit code unchanged. `yt --help`
 lists the tools; `yt --json` and `yt --help --json` print the same JSON (the
-resolved root, Python and tool list). `bin/yt` is a thin launcher that finds a
-Python and runs `scripts/yt.py`.
+resolved root, Python and tool list). `bin/yt` is a thin launcher that runs
+`scripts/yt.py` with `<repo>/.venv/bin/python` when it is executable, else with
+`python3`. Every tool answers `--help` without `cv2` and `numpy` installed
+(they are imported lazily inside the functions that need them), and `doctor.py`
+names the interpreter it checked when a dependency is missing.
 
 `scripts/yt_mcp.py` serves one plugin's tools over MCP (`yt yt_mcp --plugin
 <name>`), see `docs/AGENT_SETUP.md`, "Typed tools (MCP)".

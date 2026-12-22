@@ -1,6 +1,7 @@
 import json
 import re
 import shutil
+import sys
 import types
 from pathlib import Path
 
@@ -71,6 +72,29 @@ def test_all_checks_present_in_order(capsys):
         if line.startswith("[")
     ]
     assert names == EXPECTED_NAMES
+
+
+def test_python_deps_names_interpreter(capsys):
+    code, out, err = run_main(capsys, ["--json"])
+    check = find_check(json.loads(out), "python_deps")
+    assert check["status"] == "ok"
+    assert sys.executable in check["detail"]
+
+
+def test_python_deps_fail_names_interpreter(monkeypatch, capsys):
+    real_import = doctor.importlib.import_module
+
+    def fake_import(name):
+        if name == "numpy":
+            raise ImportError("blocked for the test")
+        return real_import(name)
+
+    monkeypatch.setattr(doctor.importlib, "import_module", fake_import)
+    code, out, err = run_main(capsys, ["--json"])
+    check = find_check(json.loads(out), "python_deps")
+    assert check["status"] == "fail"
+    assert "missing: numpy" in check["detail"]
+    assert sys.executable in check["detail"]
 
 
 def test_missing_api_key_fails(monkeypatch, capsys):

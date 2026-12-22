@@ -27,7 +27,6 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from common.brand import BrandError, parse_hex_color
@@ -257,6 +256,8 @@ def fit_kicker(text, font_path, spec, column_width):
 
 
 def blend_blob(image, xx, yy, center, radii, color, weight):
+    import numpy as np
+
     distance = np.sqrt(((xx - center[0]) / radii[0]) ** 2 + ((yy - center[1]) / radii[1]) ** 2)
     weight_map = np.clip(1.0 - distance, 0.0, 1.0) ** 2 * weight
     image *= (1.0 - weight_map)[..., None]
@@ -264,6 +265,8 @@ def blend_blob(image, xx, yy, center, radii, color, weight):
 
 
 def blend_grid(image, xx, yy, grid, color):
+    import numpy as np
+
     step = int(grid["step_px"])
     line_px = int(grid["line_px"])
     lines = ((xx % step) < line_px) | ((yy % step) < line_px)
@@ -273,6 +276,8 @@ def blend_grid(image, xx, yy, grid, color):
 
 
 def apply_vignette(image, xx, yy, width, height, vignette):
+    import numpy as np
+
     distance = np.sqrt(
         ((xx - width / 2) / (width * vignette["scale"])) ** 2
         + ((yy - height / 2) / (height * vignette["scale"])) ** 2
@@ -282,12 +287,16 @@ def apply_vignette(image, xx, yy, width, height, vignette):
 
 
 def apply_grain(image, grain):
+    import numpy as np
+
     rng = np.random.default_rng(grain["seed"])
     image += rng.normal(0.0, grain["sigma"], image.shape)
     np.clip(image, 0.0, 255.0, out=image)
 
 
 def generated_background(brand, width, height):
+    import numpy as np
+
     generated = brand["background"]["generated"]
     colors = brand["colors"]
     image = np.full((height, width, 3), hex_to_rgb(colors["night"]), dtype=np.float64)
@@ -317,6 +326,8 @@ def cover_scale(image, width, height):
 
 
 def photo_background(path, brand, width, height):
+    import numpy as np
+
     frame = open_image(path).convert("RGB")
     image = np.asarray(cover_scale(frame, width, height), dtype=np.float64)
     image *= brand["background"]["photo"]["brightness"]
@@ -350,6 +361,8 @@ def cutout_portrait(photo_image, model_name):
 
 
 def harden_alpha(portrait_rgba, spec):
+    import numpy as np
+
     alpha = np.asarray(portrait_rgba.getchannel("A"))
     hardened = np.where(alpha > spec["harden_threshold"], 255, 0).astype(np.uint8)
     mask = Image.fromarray(hardened, "L")
@@ -360,6 +373,8 @@ def harden_alpha(portrait_rgba, spec):
 
 
 def place_portrait(portrait_rgba, brand):
+    import numpy as np
+
     spec = brand["portrait"]
     alpha = np.asarray(portrait_rgba.getchannel("A"))
     subject = alpha > spec["alpha_subject_min"]
@@ -412,6 +427,8 @@ def paste_layer(canvas, layer, left, top):
 
 
 def screen_blend(canvas, mask, color, left, top):
+    import numpy as np
+
     canvas_w, canvas_h = canvas.size
     mask_w, mask_h = mask.size
     dst_left, dst_top = max(0, left), max(0, top)
@@ -602,6 +619,8 @@ def load_concepts(path, pick):
 
 
 def render(args, started, concepts_file=None, concept_index=None):
+    import numpy as np
+
     brand, brand_path = load_brand(args.brand)
     width = brand["canvas"]["width"]
     height = brand["canvas"]["height"]

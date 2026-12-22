@@ -4,6 +4,41 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-22] Entry points use the system python3 (V040U lot #165)
+
+**Context:** Issue #165: `bin/yt` always ran `python3`, so a fresh machine
+without the repo venv on `PATH` got a traceback from the first `import cv2` or
+`import numpy` instead of a clear message, and `doctor.py` did not say which
+interpreter it checked.
+
+**Options:** (A) keep the module-level imports and wrap them in `try/except`
+with a message; (B) move the `cv2`/`numpy` imports into the functions that use
+them and make `bin/yt` prefer the repo venv.
+
+**Decision:** B. `bin/yt` runs `scripts/yt.py` with `<repo>/.venv/bin/python`
+when it is executable, else `python3`. Every tool imports `cv2`/`numpy` lazily
+inside the functions that need them (the pattern `common/photos.py` already
+used), so `--help` works without them; `doctor.py` names `sys.executable` in
+the `python_deps` detail in both outcomes. No function signature, output, exit
+code or numeric constant changed.
+
+**Why not A:** a `try/except` around the import would still fail on a real run
+with a message instead of the tool's own error, and the lazy import is the
+pattern already in the repo.
+
+**Consequence:** Files touched — `bin/yt`, `scripts/audio_clean.py`,
+`scripts/beats.py`, `scripts/colour.py`, `scripts/describe.py`,
+`scripts/matte.py`, `scripts/mode_b.py`, `scripts/motion.py`,
+`scripts/quality.py`, `scripts/reframe.py`, `scripts/rough_cut.py`,
+`scripts/shorts_generator.py`, `scripts/similarity.py`, `scripts/thumbnail.py`,
+`scripts/common/embed.py`, `scripts/common/faces.py`, `scripts/common/frames.py`,
+`scripts/common/window_similarity.py`, `scripts/doctor.py`,
+`tests/test_help_without_cv2.py`, `tests/test_yt_entry.py`,
+`tests/test_doctor.py`, `docs/guides/tools.md`, `docs/AGENT_SETUP.md`,
+`docs/RULES.md`, `CHANGELOG.md`; no new dependency, no exit-code change.
+
+---
+
 ## [2026-12-22] Publish kit next to the final video, English title and Tags for Shorts (V040U lot #174)
 
 **Context:** Issue #174: the kit lived in `<project>/publish-kit/`, far from the

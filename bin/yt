@@ -11,4 +11,7 @@ while [ -L "$script" ]; do
 done
 root=$(cd "$(dirname "$script")/.." && pwd)
 
+if [ -x "$root/.venv/bin/python" ]; then
+    exec "$root/.venv/bin/python" "$root/scripts/yt.py" "$@"
+fi
 exec python3 "$root/scripts/yt.py" "$@"

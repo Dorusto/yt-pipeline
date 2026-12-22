@@ -52,8 +52,6 @@ import tempfile
 import time
 from pathlib import Path
 
-import cv2
-import numpy as np
 import yaml
 
 from common.faces import (
@@ -478,6 +476,8 @@ def chapters_command(edit_path, words_dir, chapters_path):
 
 def media_duration_s(path):
     """Return the media duration in seconds from OpenCV, or None."""
+    import cv2
+
     capture = cv2.VideoCapture(str(path))
     if not capture.isOpened():
         return None
@@ -504,6 +504,9 @@ def read_frames(path, times):
 
 def frame_similarity(first, second):
     """Normalised correlation of two frames on a 64x36 grey thumbnail, in ``[-1, 1]``."""
+    import cv2
+    import numpy as np
+
     grey_a = cv2.cvtColor(first, cv2.COLOR_BGR2GRAY)
     grey_b = cv2.cvtColor(second, cv2.COLOR_BGR2GRAY)
     thumb_a = cv2.resize(grey_a, (64, 36), interpolation=cv2.INTER_AREA).astype(np.float64)
@@ -535,6 +538,9 @@ def screen_camera_similarity(screen_frames, camera_frames):
 
 def frozen_fraction(frames):
     """Share of neighbouring sampled frames that are the same picture."""
+    import cv2
+    import numpy as np
+
     if len(frames) < 2:
         return 0.0
     same = sum(
