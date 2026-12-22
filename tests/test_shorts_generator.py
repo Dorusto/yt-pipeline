@@ -216,7 +216,39 @@ def test_align_srt_words_keeps_the_srt_text_and_the_word_time():
     ]
     aligned = sg.align_srt_words(srt_segments, timed_words, 2.0)
     assert [word["word"] for word in aligned] == ["cezve", "bun"]
+    assert (aligned[0]["start"], aligned[0]["end"]) == (0.5, 1.0)
     assert (aligned[1]["start"], aligned[1]["end"]) == (1.1, 1.5)
+
+
+def test_align_srt_words_misheard_word_keeps_its_time_after_a_pause():
+    srt_segments = [{"text": "unu cezve", "start": 0.0, "end": 3.0}]
+    timed_words = [
+        {"word": "unu", "start": 0.0, "end": 0.5},
+        {"word": "chezve", "start": 2.5, "end": 3.0},
+    ]
+    aligned = sg.align_srt_words(srt_segments, timed_words, 3.0)
+    assert [word["word"] for word in aligned] == ["unu", "cezve"]
+    assert (aligned[1]["start"], aligned[1]["end"]) == (2.5, 3.0)
+
+
+def test_align_srt_words_one_to_two_replacement_stays_in_span():
+    srt_segments = [{"text": "cezve", "start": 0.0, "end": 3.0}]
+    timed_words = [
+        {"word": "chez", "start": 2.0, "end": 2.4},
+        {"word": "ve", "start": 2.4, "end": 2.6},
+    ]
+    aligned = sg.align_srt_words(srt_segments, timed_words, 3.0)
+    assert [word["word"] for word in aligned] == ["cezve"]
+    assert (aligned[0]["start"], aligned[0]["end"]) == (2.0, 2.6)
+
+
+def test_align_srt_words_two_to_one_replacement_stays_in_span():
+    srt_segments = [{"text": "cez ve", "start": 0.0, "end": 3.0}]
+    timed_words = [{"word": "chezve", "start": 2.0, "end": 2.6}]
+    aligned = sg.align_srt_words(srt_segments, timed_words, 3.0)
+    assert [word["word"] for word in aligned] == ["cez", "ve"]
+    assert (aligned[0]["start"], aligned[0]["end"]) == (2.0, 2.3)
+    assert (aligned[1]["start"], aligned[1]["end"]) == (2.3, 2.6)
 
 
 def test_align_srt_words_drops_a_word_absent_from_the_srt():
@@ -266,7 +298,7 @@ def test_align_srt_words_spreads_unmatched_runs_to_the_segment_bounds():
     assert (aligned[2]["start"], aligned[2]["end"]) == (1.5, 3.0)
 
 
-def test_align_srt_words_never_matches_empty_tokens():
+def test_align_srt_words_pairs_empty_tokens_by_position():
     srt_segments = [{"text": "unu - doi", "start": 0.0, "end": 3.0}]
     timed_words = [
         {"word": "unu", "start": 0.5, "end": 1.0},
@@ -275,7 +307,7 @@ def test_align_srt_words_never_matches_empty_tokens():
     ]
     aligned = sg.align_srt_words(srt_segments, timed_words, 3.0)
     assert [word["word"] for word in aligned] == ["unu", "-", "doi"]
-    assert (aligned[1]["start"], aligned[1]["end"]) == (1.0, 2.2)
+    assert (aligned[1]["start"], aligned[1]["end"]) == (2.0, 2.2)
 
 
 def test_split_phrases_on_punctuation_and_pause():

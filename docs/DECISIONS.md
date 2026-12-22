@@ -128,10 +128,11 @@ and the Whisper result object (one shared segment extraction with
 `load_source_words`). `align_srt_words` builds the SRT token list, normalises
 tokens (lowercase, alphanumeric only) and aligns them to the timed words with
 `difflib.SequenceMatcher` (`autojunk=False`): equal tokens take the word's
-times, unmatched SRT tokens spread evenly between the surrounding matched times
-(segment bounds at the ends), words absent from the SRT are dropped. Matched
-times are clamped monotonic. Corrections still apply to the resulting text and
-`words_source` stays `words.json`.
+times; a `replace` run pairs one to one when the lengths are equal and spreads
+from the first replaced word's start to the last one's end otherwise;
+`insert`/`delete` spread between the surrounding times; words absent from the
+SRT are dropped. Matched times are clamped monotonic. Corrections still apply
+to the resulting text and `words_source` stays `words.json`.
 
 **Why not A:** the corrected SRT is the human-checked text; the words file is
 only a timing source, and its raw text can carry Whisper mistakes.

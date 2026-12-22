@@ -552,41 +552,41 @@ def align_srt_words(srt_segments: list, timed_words: list, duration: float) -> l
     srt_norm = [normalise(token) or f"\x00srt{index}" for index, token in enumerate(srt_tokens)]
     word_norm = [normalise(token) or f"\x00word{index}" for index, token in enumerate(word_tokens)]
 
-    matched = [None] * len(srt_tokens)
     matcher = difflib.SequenceMatcher(None, srt_norm, word_norm, autojunk=False)
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        if tag != "equal":
-            continue
-        for offset in range(i2 - i1):
-            matched[i1 + offset] = timed_words[j1 + offset]
+    opcodes = matcher.get_opcodes()
 
     aligned = []
     previous_end = 0.0
-    index = 0
-    while index < len(srt_tokens):
-        if matched[index] is not None:
-            start = max(float(matched[index]["start"]), previous_end)
-            end = max(float(matched[index]["end"]), start)
-            aligned.append({"word": srt_tokens[index], "start": start, "end": end})
-            previous_end = end
-            index += 1
+    for opcode_index, (tag, i1, i2, j1, j2) in enumerate(opcodes):
+        if tag == "insert":
             continue
-        run_end = index
-        while run_end < len(srt_tokens) and matched[run_end] is None:
-            run_end += 1
-        left = previous_end
-        right = float(matched[run_end]["start"]) if run_end < len(srt_tokens) else float(duration)
-        if right < left:
-            right = left
-        step = (right - left) / (run_end - index)
-        for offset in range(run_end - index):
+        if tag == "equal" or (tag == "replace" and i2 - i1 == j2 - j1):
+            for offset in range(i2 - i1):
+                word = timed_words[j1 + offset]
+                start = max(float(word["start"]), previous_end)
+                end = max(float(word["end"]), start)
+                aligned.append({"word": srt_tokens[i1 + offset], "start": start, "end": end})
+                previous_end = end
+            continue
+        if tag == "replace":
+            left = max(float(timed_words[j1]["start"]), previous_end)
+            right = max(float(timed_words[j2 - 1]["end"]), left)
+        else:
+            left = previous_end
+            right = float(duration)
+            for next_tag, _, _, next_j1, _ in opcodes[opcode_index + 1:]:
+                if next_tag in ("equal", "replace"):
+                    right = float(timed_words[next_j1]["start"])
+                    break
+            right = max(right, left)
+        step = (right - left) / (i2 - i1)
+        for offset in range(i2 - i1):
             aligned.append({
-                "word": srt_tokens[index + offset],
+                "word": srt_tokens[i1 + offset],
                 "start": left + offset * step,
                 "end": left + (offset + 1) * step,
             })
         previous_end = right
-        index = run_end
     return aligned
 
 
