@@ -97,6 +97,8 @@ Each chain step is also a standalone script (`transcribe.py`, `correct_srt.py`, 
 
 Outputs: the publish chain writes under `--project`; `translate_srt.py` and `shorts_generator.py` save next to the video file (beside the link when the video is a link). `shorts_generator.py` replaces nothing without `--overwrite`: it lists the files that exist and exits 2.
 
+Pro mode (`pro_mode:` in `shorts_config.yaml`, openshorts engine only) takes `background`, `grade`, `cut_pauses` and `movement`; `cut_pauses: false` keeps the pauses and `movement: false` keeps the framing still. A pause cut stays out of the words when `--words` gives their real times (an edge moves by at most 0.5 s); with `.srt` timing only, the cuts follow the audio alone.
+
 ### Scripts
 
 All scripts live in `scripts/` (see paths above for exact commands).
@@ -321,6 +323,7 @@ The S1 output adapter turns an `edit.json` edit list into a preview-quality 720p
 - `--portrait-side left|right` puts the person on that side and the text block and tag on the other; `--align left|center|right` aligns the text in its block (`center` centres the kicker too). Both default to the brand `layout.portrait_side` / `layout.text_align`, else `left`.
 - A photo background is darkened behind the text. Where the source frame cuts the person, the cut-out edge fades and the glow ends softly.
 - `--concepts FILE` takes the title, keyword, kicker and theme from a `thumbnail_concepts.json` (validated against `schemas/thumbnail_concepts.schema.json`) instead of the flags; `--pick N` (1-based, default 1) chooses the concept. With `--concepts`, `--title`, `--keyword`, `--kicker` and `--theme` must not be given; a `--pick` outside `1..len(concepts)` is a usage error.
+- `--languages en,de` writes one `thumbnail_<CODE>.jpg` per language besides `thumbnail.jpg` (the main publish language), from the same cut-out, background and layout. `--texts FILE` (`{code: {title, keyword, kicker}}`) gives the text by hand with no model call; a language not in it is translated by the `translate` model role. A translated line too long for its column is shrunk with a warning, never split or cut. Only the asked languages are replaced.
 - `--psd` also writes `thumbnail.psd` with the layers `background`, `portrait` (glow baked in), `title`, `keyword`, `kicker`, `tag` for manual retouching.
 - The cut-out uses rembg (`birefnet-portrait`, downloaded to `~/.rembg/models/` on first run); `--skip-cutout` uses the photo's own alpha instead.
 
@@ -519,7 +522,7 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 
 ### Publish kit (publish_kit.py)
 
-`publish_kit.py` is the standalone kit tool. It reads the publish chain's existing outputs (`metadata.json`, `<name>_RO.srt`, `<name>_EN.srt`, `thumbnail.jpg` and the final video) and writes `<final video folder>/kit/` for a manual YouTube Studio upload: the RO/EN subtitles and the thumbnail copied, the final video **linked** (hard link, else symlink, else only its absolute path in `studio.md`) and `studio.md` with one copy-ready block per Studio field plus a checklist in Studio order. It never re-runs or overwrites the chain's outputs, so it can be re-run alone after changing only the thumbnail. Skill: `yt-publish`.
+`publish_kit.py` is the standalone kit tool. It reads the publish chain's existing outputs (`metadata.json`, `<name>_RO.srt`, `<name>_EN.srt`, `thumbnail.jpg` and the final video) and writes `<final video folder>/kit/` for a manual YouTube Studio upload: the RO/EN subtitles and the thumbnail copied, the final video **linked** (hard link, else symlink, else only its absolute path in `studio.md`) and `studio.md` with one copy-ready block per Studio field plus a checklist in Studio order. It never re-runs or overwrites the chain's outputs, so it can be re-run alone after changing only the thumbnail. Every `thumbnail_<CODE>.jpg` in the project is copied too, checked like the main one, and gets its own checklist line saying where it goes in Studio. Skill: `yt-publish`.
 
 ```bash
 .venv/bin/python scripts/publish_kit.py --project out/ --final-video final.mp4 \

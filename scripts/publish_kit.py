@@ -8,7 +8,7 @@ Usage:
 
 ``publish_kit.py`` reads the outputs the publish chain already wrote
 (``metadata.json``, one ``<name>_<LANG>.srt`` per subtitle language, ``thumbnail.jpg`` and
-the final video) and writes ``<final video folder>/kit/`` for a manual YouTube
+the final video, plus any ``thumbnail_<CODE>.jpg`` of other languages) and writes ``<final video folder>/kit/`` for a manual YouTube
 Studio upload. It never re-runs or overwrites the chain's outputs, and it links
 the final video (hard link, else symlink, else only its path in ``studio.md``)
 instead of copying it. No model is called; ``llm_cost_usd`` is always 0.0.
@@ -17,6 +17,7 @@ instead of copying it. No model is called; ``llm_cost_usd`` is always 0.0.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -176,6 +177,16 @@ def image_dimensions(path):
         return None
 
 
+def localized_thumbnails(project, main):
+    """``{code: path}`` of the ``thumbnail_<CODE>.jpg`` files of languages other than ``main``."""
+    found = {}
+    for path in sorted(Path(project).glob("thumbnail_*.jpg")):
+        match = re.fullmatch(r"thumbnail_([A-Z]{2,3})\.jpg", path.name)
+        if match and path.is_file() and match.group(1).lower() != main:
+            found[match.group(1).lower()] = path
+    return found
+
+
 def chapter_mmss(timestamp):
     """Render a normalized HH:MM:SS chapter timestamp as MM:SS (or H:MM:SS past an hour)."""
     parts = timestamp.split(":")
@@ -233,8 +244,12 @@ def collect_kit_checks(project, name, final_video, kit_title, languages=None):
         else:
             checks.append(f"{language}_srt {subtitles}")
 
-    thumbnail = Path(project) / "thumbnail.jpg"
-    if thumbnail.is_file():
+    thumbnails = {"thumbnail": Path(project) / "thumbnail.jpg"}
+    for code, path in localized_thumbnails(project, publish[0]).items():
+        thumbnails[f"thumbnail_{code}"] = path
+    for label, thumbnail in thumbnails.items():
+        if not thumbnail.is_file():
+            continue
         size = thumbnail.stat().st_size
         dimensions = image_dimensions(thumbnail)
         if size > THUMBNAIL_MAX_BYTES:
@@ -243,7 +258,7 @@ def collect_kit_checks(project, name, final_video, kit_title, languages=None):
             seen = f"{dimensions[0]}x{dimensions[1]}" if dimensions else "unreadable"
             errors.append(f"thumbnail is {seen}, expected 1280x720: {thumbnail}")
         if size <= THUMBNAIL_MAX_BYTES and dimensions == THUMBNAIL_SIZE:
-            checks.append(f"thumbnail {dimensions[0]}x{dimensions[1]} {size}B")
+            checks.append(f"{label} {dimensions[0]}x{dimensions[1]} {size}B")
 
     if metadata is not None:
         titles = metadata.get("titles") or []
@@ -284,7 +299,7 @@ def collect_kit_checks(project, name, final_video, kit_title, languages=None):
 
 
 def build_studio_md(name, metadata, title, video_display, video_linked, has_thumbnail=True,
-                    translated=None, languages=None):
+                    translated=None, languages=None, localized=()):
     """Render the Studio sheet with one copy-ready block per field and a Studio-order checklist."""
     titles = metadata.get("titles") or []
     others = [option for option in titles if option != title][:2]
@@ -316,6 +331,9 @@ def build_studio_md(name, metadata, title, video_display, video_linked, has_thum
         *([f"- [ ] Add the {language_name(second)} title and description as a translation in Studio "
            f"(language {language_name(second)})"] if second else []),
         thumbnail_line,
+        *[f"- [ ] Upload `thumbnail_{code.upper()}.jpg` as the {language_name(code)} thumbnail "
+          f"(Studio > Languages > {language_name(code)} > Thumbnail; add the language first if it is not listed)"
+          for code in localized],
         "- [ ] Upload the subtitles "
         + " + ".join(code.upper() for code in languages["subtitles"])
         + " (as subtitles, not closed captions)",
@@ -430,6 +448,9 @@ def write_kit(kit_dir, project, name, video_source, metadata, title, translated,
     has_thumbnail = thumbnail.is_file()
     if has_thumbnail:
         shutil.copy2(thumbnail, kit_dir / "thumbnail.jpg")
+    localized = localized_thumbnails(project, languages["publish"][0])
+    for path in localized.values():
+        shutil.copy2(path, kit_dir / path.name)
     video_link = link_video(video_source, kit_dir / video_source.name)
     if video_link is None:
         video_display = str(video_source)
@@ -439,7 +460,7 @@ def write_kit(kit_dir, project, name, video_source, metadata, title, translated,
         video_linked = True
     (kit_dir / "studio.md").write_text(
         build_studio_md(name, metadata, title, video_display, video_linked, has_thumbnail,
-                        translated, languages),
+                        translated, languages, list(localized)),
         encoding="utf-8",
     )
     return kit_dir, video_link

@@ -5227,6 +5227,16 @@ README short and its links resolving.
 
 **Consequence:** local model ids live in `local.models` because the `models` ids are OpenRouter slugs; one `local.base_url` serves every local group; with the agent backend the described frames are written into the answers folder.
 
+## [2026-12-24] Localized thumbnails: one render, one text per language (#146)
+
+**Context:** YouTube Studio takes a thumbnail per added language, and the second one was made by hand.
+
+**Decision:** `thumbnail.py --languages` composes every language on the same background and cut-out and only redraws the text. `thumbnail.jpg` stays the main language; the others are `thumbnail_<CODE>.jpg`, which the publish kit finds by name, so no manifest is needed. Text given in `--texts` costs nothing; the rest is one call to the `translate` role. A translated line may go below the normal smallest size, with a warning, because cutting or splitting a word is worse than small letters; the main-language render is unchanged.
+
+**Consequence:** `publish.py`'s thumbnail step still renders only the main one; the localized set is a `thumbnail.py` run before the kit.
+
+---
+
 ## [2026-12-24] One language setting for every tool (#183)
 
 **Context:** Romanian was written into prompts, word lists, messages, file names and the fixed Romanian/English pair of the publish chain, so a clip in another language could not be published.

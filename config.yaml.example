@@ -75,8 +75,8 @@ llm_backend: openrouter
 #   publish: [ro, en]
 
 # Optional backend per role group, overriding llm_backend: agent, local or api.
-# Groups: vision (describe.py), translation (translate_srt.py) and text (every
-# other model call, the director included). A group left out keeps llm_backend,
+# Groups: vision (describe.py), translation (translate_srt.py, and the text of
+# thumbnail.py --languages) and text (every other model call, the director included). A group left out keeps llm_backend,
 # and a role never moves to another backend when its own one fails.
 #   agent: the coding agent running the tool answers. The tool writes prompt
 #     files (and the frames, for vision) into a folder and stops; answer them and
