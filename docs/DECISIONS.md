@@ -5136,3 +5136,15 @@ README short and its links resolving.
 **Context:** issue #95 — in the first holiday-flow pilot most cuts missed the beat; the director notes carried `cut k: not snapped to a beat (nearest X s away)` for 4 of the cuts. Reproduced on the first holiday pilot: the cuts that start a new `shot_plan` structure beat snap to the nearest **downbeat**, and the downbeat grid is sparse (every 4 beats ≈ 2.1 s), so the nearest downbeat is often farther than the half-beat snap window and the cut is left unsnapped even though a beat is ~0.2 s away.
 
 **Decision:** in `llm_director.snap_slots` a structure-beat cut prefers the nearest downbeat only when it lies inside the small window (`BEAT_SNAP_FRACTION × beat_period_s`); otherwise it lands on the nearest beat of the dense grid. Every cut is then on a beat. The rule-based `director.py` never passes downbeats, so it is unchanged. Measured on the first holiday pilot: 9/9 cuts snapped (was 7/9).
+
+## [2026-12-24] Model backend per role: host agent, local server or API (#184)
+
+**Context:** model ids per role were config values, but the server address was a constant and a missing `usage.cost` is an error, so a local server could not be used; `describe.py` had only the mock and OpenRouter.
+
+**Options:** (A) a proxy or a routing library in front of the OpenAI SDK; (B) a `backends` block per role group (`text`, `vision`, `translation`) routed inside `common/llm.py`, with a small client for a local OpenAI-compatible server and images added to the existing answers-folder mechanism.
+
+**Decision:** B. `common/config.py:backend_for` is the one place that decides; `RoutedClient` keeps one budget and ledger and sends each call through the backend of its role. `llm_backend` and `YT_AGENT_ANSWERS` keep their meaning, and a configured mock stays a mock. A local call is recorded with cost 0, the API still refuses a missing cost, and an unknown `backends` key is a config error, so a typo cannot leave a role on the paid API.
+
+**Why not A:** a new dependency or a second process for what the SDK's `base_url` already does.
+
+**Consequence:** local model ids live in `local.models` because the `models` ids are OpenRouter slugs; one `local.base_url` serves every local group; with the agent backend the described frames are written into the answers folder.
