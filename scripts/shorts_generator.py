@@ -75,7 +75,7 @@ DEFAULT_SAFE_ZONE_FRAC = 0.33
 DEFAULT_SCALE_ACTIVE_WORD = False
 
 ENGINES = ("builtin", "openshorts")
-DEFAULT_PRO = {"background": 1.0, "grade": False}
+DEFAULT_PRO = {"background": 1.0, "grade": False, "cut_pauses": True, "movement": True}
 # Pro mode moves closer to the face, so the captions sit lower to stay under the chin.
 PRO_SAFE_ZONE_FRAC = 0.2
 
@@ -848,13 +848,16 @@ def engine_settings(config: dict, engine: str | None = None):
     if pro is True:
         pro = {}
     if not isinstance(pro, dict) or set(pro) - set(DEFAULT_PRO):
-        raise RuntimeError("'pro_mode:' must be true, false or a mapping with background and grade")
+        raise RuntimeError(
+            "'pro_mode:' must be true, false or a mapping with background, grade, cut_pauses and movement"
+        )
     pro = {**DEFAULT_PRO, **pro}
     background = pro["background"]
     if isinstance(background, bool) or not isinstance(background, (int, float)) or not 0 <= background <= 1:
         raise RuntimeError("'pro_mode.background' must be a number from 0 (black) to 1 (unchanged)")
-    if not isinstance(pro["grade"], bool):
-        raise RuntimeError("'pro_mode.grade' must be true or false")
+    for key in ("grade", "cut_pauses", "movement"):
+        if not isinstance(pro[key], bool):
+            raise RuntimeError(f"'pro_mode.{key}' must be true or false")
     if engine != "openshorts":
         raise RuntimeError("'pro_mode:' needs 'engine: openshorts'")
     return engine, pro
@@ -886,7 +889,7 @@ def existing_outputs(segments: list, config: dict, engine: str, shorts_dir: Path
     return [path for path in dict.fromkeys(planned) if os.path.lexists(path)]
 
 
-def frame_with_openshorts(video_path, start, end, words, pro, work_dir, encoder, version):
+def frame_with_openshorts(video_path, start, end, words, speech, pro, work_dir, encoder, version):
     """Cut one segment and let OpenShorts frame it; returns ``(framed file, result)``."""
     work_dir = Path(work_dir)
     work_dir.mkdir(exist_ok=True)
@@ -899,7 +902,7 @@ def frame_with_openshorts(video_path, start, end, words, pro, work_dir, encoder,
     )
     if cut.returncode != 0:
         raise ShortsRuntimeError(f"cannot cut the segment: {cut.stderr.strip()}")
-    clip = {"source": source.name, "output": framed.name, "words": words, "pro": pro}
+    clip = {"source": source.name, "output": framed.name, "words": words, "speech": speech, "pro": pro}
     _, results = frame_clips([clip], work_dir, version)
     source.unlink()
     return framed, results[0]
@@ -1115,6 +1118,7 @@ def main(argv=None) -> int:
             log("  → cuvinte din timeline _words.json (timpi reali)...")
             srt_segments = parse_srt_for_alignment(str(srt_path), start, end)
             timed_words = words_for_segment(timeline_words, start, end)
+            speech = timed_words
             if any(segment["text"].split() for segment in srt_segments):
                 words = mark_cue_starts(align_srt_words(srt_segments, timed_words, end - start), srt_segments)
                 log(f"     {len(words)} cuvinte (text din .srt corectat, timpi din _words.json)")
@@ -1132,6 +1136,7 @@ def main(argv=None) -> int:
             srt_segments = parse_srt_for_alignment(str(srt_path), start, end)
             words = mark_cue_starts(words_from_srt_segments(srt_segments), srt_segments)
             words_source = "srt"
+            speech = []  # interpolated times say nothing about where a word is
             log(f"     {len(words)} cuvinte (timing interpolat, nu aliniat pe audio)")
 
         source, cut_start, cut_end, caption_bottom, framing = str(video_path), start, end, safe_zone_frac, {}
@@ -1140,7 +1145,7 @@ def main(argv=None) -> int:
             work_dir = auto_dir / f"{name}_openshorts"
             try:
                 framed, framing = frame_with_openshorts(
-                    video_path, start, end, words, pro, work_dir, encoder, engine_version
+                    video_path, start, end, words, speech, pro, work_dir, encoder, engine_version
                 )
             except (OpenShortsError, ShortsRuntimeError) as exc:
                 return report_error(exc, EXIT_RUNTIME, args.json, **summary_fields(started))
@@ -1148,7 +1153,7 @@ def main(argv=None) -> int:
                 log(f"     [warn] no pro mode: {framing['note']}")
             words = words_after_cuts(words, framing["keep"])
             source, cut_start, cut_end = str(framed), 0, probe_duration(framed)
-            if framing["pro"]:
+            if framing["pro"] and pro["movement"]:
                 caption_bottom = pro_safe_zone
 
         ass_path = auto_dir / f"{name}_karaoke.ass"
