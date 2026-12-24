@@ -111,6 +111,23 @@ yt shorts_generator --video /abs/path/Clip.mp4 --srt /abs/path/Clip_RO.srt --yes
 - Keep the video path free of `:`, `,` and `'`. The path of the generated subtitle file is passed to ffmpeg inside a `-vf` filter string, so these characters are likely to break it (inferred from the code, not tested).
 - Output goes next to the video: `shorts/Short<N>-<name>.mp4` (N is the segment's position in the config) and `auto/<name>_karaoke.ass`. Existing files with the same names are overwritten without asking.
 
+## Framing with OpenShorts (`engine: openshorts`, experimental)
+
+[OpenShorts](https://github.com/mutonby/openshorts) keeps a still speaker still and shows a scene without a person whole, over a blurred background. It needs Docker (about 5 GB), uses an NVIDIA card when there is one, and runs without a network.
+
+```bash
+yt openshorts_setup            # install; ask the user first
+yt openshorts_setup --status   # versions, and what is new upstream
+yt openshorts_setup --update   # build the newest as the candidate
+yt shorts_generator ... --engine openshorts --engine-version candidate
+yt openshorts_setup --use candidate   # after the user accepted the result; --use previous goes back
+```
+
+- Choose it with `engine: openshorts` in the config or `--engine openshorts`; `--engine builtin` goes back. A failure is exit 3, never a silent change of engine.
+- `pro_mode: {background: 1.0, grade: false}` cuts the pauses and changes the framing at every cut. `background` is the light the background keeps (1 unchanged, 0 black). A clip that is not one person talking to the camera is framed without it, with a warning.
+- With pro mode the captions sit lower (0.2) unless `karaoke.safe_zone_frac` is set.
+- `layout: split` and `x_offset` segments are framed by the builtin engine.
+
 ## Step 3: check what it printed, per segment
 
 - `crop path → <name>_reframe.json (N points, moving|fixed)`: the segment had no `x_offset`, so `scripts/reframe.py` tracked the subject (YuNet faces, TrackerMIL between detections, saliency when there is no face) and the crop window follows it. `moving` means the window pans during the Short; `fixed` means the subject stayed put. The path is smoothed before the render (moves of up to 15 px are ignored, the rest is eased over about 2 s, one position per frame), so the window glides instead of jerking; a moving crop also writes `auto/<name>_crop.cmd`. With no subject at all reframe holds the centre and the Short still renders. Pin a window by setting `x_offset` for that segment: the subject's X position in the 1920-wide frame minus 304.

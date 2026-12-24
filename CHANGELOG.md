@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Shorts (experimental): `shorts_generator.py --engine openshorts` lets OpenShorts frame the picture, with an optional pro mode and a setting for the background light; moments and captions stay ours and `builtin` stays the default. `openshorts_setup.py` installs, updates and switches its version.
 - Tests: the suite runs in parallel with `pytest-xdist` (`python -m pytest -n 6 --dist worksteal`, `-n 4` in CI); a plain `pytest` still runs in one process.
 - Transcription coverage: `transcribe.py` runs Whisper with `condition_on_previous_text=False` by default (`--condition-on-previous-text` or `transcribe.condition_on_previous_text` restores it) and re-transcribes audible stretches with no real words longer than `transcribe.coverage_min_gap_s` (20 s by default), reporting the gaps it could not fill in `coverage_gaps`/`warnings`; `mode_b.py` surfaces them before the rough cut.
 - Subs from export: `subs_from_export.py` builds the Romanian `.srt` and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON) — stock phrases (built-in plus `subs.stock_phrases` plus `--stock-phrases FILE`), looping segments and every word inside a `--drop-range` are dropped, and the kept words are packed with the same cue helpers `subs_from_edit.py` uses.
@@ -30,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Shorts: a subtitle line that starts with a capital letter starts a new caption, so two sentences no longer run together when Whisper left out the full stop.
 - Shorts: the vertical crop follows the speaker smoothly — head movements of up to 15 px are ignored and the rest is eased over 2 s, one position per frame, instead of 40 keyframes joined by straight lines.
 - Shorts: with `--words`, every caption word is highlighted for at least 80 ms, so a word missing from the words file is no longer shown without a highlight.
 - Entry points: `bin/yt` runs `scripts/yt.py` with `<repo>/.venv/bin/python` when it is executable, else `python3`, and every `scripts/*.py --help` works without `cv2`/`numpy` installed (lazy imports inside the functions that need them); `doctor.py` names the interpreter it checked in the `python_deps` detail.

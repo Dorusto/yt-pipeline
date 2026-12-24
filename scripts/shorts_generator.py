@@ -3,6 +3,10 @@
 """
 Generates 9:16 Shorts / Reels from 1920x1080 videos.
 Run from the shorts-generator folder — no arguments needed.
+
+The picture is framed by one of two engines (``engine:`` or ``--engine``): ``builtin``
+(reframe.py) or ``openshorts`` (its own container, see openshorts_setup.py). The
+moments and the captions are the same with both.
 """
 
 import argparse
@@ -28,7 +32,8 @@ from common.corrections import (
     load_corrections,
     resolve_corrections_file,
 )
-from common.ffmpeg_tools import available_video_encoders, pick_video_encoder, video_encode_args
+from common.ffmpeg_tools import available_video_encoders, pick_video_encoder, probe_duration, video_encode_args
+from common.openshorts import OpenShortsError, frame_clips, version_in_use, words_after_cuts
 from common.schema import SchemaError, validate_or_raise
 from common.smooth_crop import smooth_positions
 from common.summary import summary_fields
@@ -66,6 +71,11 @@ MIN_WORD_S = 0.08
 CAPTION_MAX_LINES = 2
 DEFAULT_SAFE_ZONE_FRAC = 0.33
 DEFAULT_SCALE_ACTIVE_WORD = False
+
+ENGINES = ("builtin", "openshorts")
+DEFAULT_PRO = {"background": 1.0, "grade": False}
+# Pro mode moves closer to the face, so the captions sit lower to stay under the chin.
+PRO_SAFE_ZONE_FRAC = 0.2
 
 LAYOUTS = ("face", "split")
 DEFAULT_SPLIT = {
@@ -413,7 +423,7 @@ def merge_hyphenated(words: list) -> list:
     for w in words:
         if w["word"].startswith("-") and merged:
             prev = merged[-1]
-            merged[-1] = {"word": prev["word"] + w["word"], "start": prev["start"], "end": w["end"]}
+            merged[-1] = {**prev, "word": prev["word"] + w["word"], "end": w["end"]}
         else:
             merged.append(dict(w))
     return merged
@@ -465,11 +475,16 @@ def caption_style(brand, safe_zone_frac):
 
 
 def split_phrases(words: list) -> list:
-    """Split a merged word list into phrases on sentence ends and pauses over 0.6 s."""
+    """Split a merged word list into phrases on sentence ends and pauses over 0.6 s.
+
+    Whisper often drops the full stop at the end of a cue, so a cue that starts
+    with a capital letter starts a phrase too.
+    """
     phrases = []
     current = []
     for word in words:
-        if current and word["start"] - current[-1]["end"] > PHRASE_GAP_S:
+        new_cue = word.get("cue_start") and word["word"][:1].isupper()
+        if current and (new_cue or word["start"] - current[-1]["end"] > PHRASE_GAP_S):
             phrases.append(current)
             current = []
         current.append(word)
@@ -800,6 +815,59 @@ def generate_plain_ass(
     subs.save(output_path)
 
 
+def mark_cue_starts(words: list, srt_segments: list) -> list:
+    """Flag the words that open an SRT cue; ``words`` are the SRT tokens in order."""
+    starts, position = set(), 0
+    for segment in srt_segments:
+        starts.add(position)
+        position += len(segment["text"].split())
+    if position != len(words):
+        return words
+    return [{**word, "cue_start": index in starts} for index, word in enumerate(words)]
+
+
+def engine_settings(config: dict, engine: str | None = None):
+    """Return ``(engine, pro)``; ``pro`` is None or the pro mode look."""
+    engine = engine or config.get("engine") or "builtin"
+    if engine not in ENGINES:
+        raise RuntimeError(f"unknown engine '{engine}' (expected one of: {', '.join(ENGINES)})")
+    pro = config.get("pro_mode")
+    if not pro:
+        return engine, None
+    if pro is True:
+        pro = {}
+    if not isinstance(pro, dict) or set(pro) - set(DEFAULT_PRO):
+        raise RuntimeError("'pro_mode:' must be true, false or a mapping with background and grade")
+    pro = {**DEFAULT_PRO, **pro}
+    background = pro["background"]
+    if isinstance(background, bool) or not isinstance(background, (int, float)) or not 0 <= background <= 1:
+        raise RuntimeError("'pro_mode.background' must be a number from 0 (black) to 1 (unchanged)")
+    if not isinstance(pro["grade"], bool):
+        raise RuntimeError("'pro_mode.grade' must be true or false")
+    if engine != "openshorts":
+        raise RuntimeError("'pro_mode:' needs 'engine: openshorts'")
+    return engine, pro
+
+
+def frame_with_openshorts(video_path, start, end, words, pro, work_dir, encoder, version):
+    """Cut one segment and let OpenShorts frame it; returns ``(framed file, result)``."""
+    work_dir = Path(work_dir)
+    work_dir.mkdir(exist_ok=True)
+    source, framed = work_dir / "source.mp4", work_dir / "framed.mp4"
+    framed.unlink(missing_ok=True)
+    cut = subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-to", str(end), "-i", str(video_path),
+         *video_encode_args(encoder, crf=16), "-c:a", "aac", "-b:a", "192k", str(source)],
+        capture_output=True, text=True,
+    )
+    if cut.returncode != 0:
+        raise ShortsRuntimeError(f"cannot cut the segment: {cut.stderr.strip()}")
+    clip = {"source": source.name, "output": framed.name, "words": words, "pro": pro}
+    _, results = frame_clips([clip], work_dir, version)
+    source.unlink()
+    return framed, results[0]
+
+
 def render_short(
     video_path: str, crop_filter: str, start: float, end: float,
     ass_path: str, output_path: str, encoder: str | None = None, font_dir=None,
@@ -854,6 +922,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help="wrong|correct corrections file applied to --words text (default: scripts/corrections.txt)")
     parser.add_argument("--brand", type=str, default=None,
                         help="brand kit JSON (default: brand.json at the repo root)")
+    parser.add_argument("--engine", choices=ENGINES, default=None,
+                        help="what frames the picture (default: engine in shorts_config.yaml, else builtin)")
+    parser.add_argument("--engine-version", default=None,
+                        help="OpenShorts version to use: candidate or a built commit (default: the one in use)")
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
     return parser
 
@@ -898,6 +970,9 @@ def main(argv=None) -> int:
         segments = load_candidates_segments(args.candidates) if args.candidates else config["segments"]
         safe_zone_frac, scale_active_word = karaoke_settings(config)
         split = split_settings(config)
+        engine, pro = engine_settings(config, args.engine)
+        engine_version = version_in_use(args.engine_version) if engine == "openshorts" else None
+        pro_safe_zone = (config.get("karaoke") or {}).get("safe_zone_frac", PRO_SAFE_ZONE_FRAC)
         for segment in segments:
             resolve_layout(segment, config)
         brand, brand_path = load_brand_kit(args.brand)
@@ -939,8 +1014,16 @@ def main(argv=None) -> int:
         log(f"\n[{i}/{len(segments)}] {name}  ({seg['start']} → {seg['end']})")
 
         layout = resolve_layout(seg, config)
+        seg_engine = engine
+        if engine == "openshorts" and (layout == "split" or "x_offset" in seg):
+            seg_engine = "builtin"
+            log("  → split layout or manual x_offset: framed by the builtin engine")
 
-        if layout == "split":
+        if seg_engine == "openshorts":
+            crop_filter = "null"
+            crop_path_file = None
+            x_offset = None
+        elif layout == "split":
             if "x_offset" in seg:
                 log("  → [warn] x_offset ignored in split layout")
             log("  → reframe (subject tracking, split layout)...")
@@ -987,32 +1070,49 @@ def main(argv=None) -> int:
             srt_segments = parse_srt_for_alignment(str(srt_path), start, end)
             timed_words = words_for_segment(timeline_words, start, end)
             if any(segment["text"].split() for segment in srt_segments):
-                words = align_srt_words(srt_segments, timed_words, end - start)
+                words = mark_cue_starts(align_srt_words(srt_segments, timed_words, end - start), srt_segments)
                 log(f"     {len(words)} cuvinte (text din .srt corectat, timpi din _words.json)")
             else:
                 words = timed_words
                 log(f"     {len(words)} cuvinte (timpi din _words.json)")
             words = merge_hyphenated(words)
             words = [
-                {"word": apply_corrections(word["word"], corrections), "start": word["start"], "end": word["end"]}
+                {**word, "word": apply_corrections(word["word"], corrections)}
                 for word in words
             ]
             words_source = "words.json"
         else:
             log("  → cuvinte din .srt corectat (fără WhisperX — nu pierde cuvinte)...")
             srt_segments = parse_srt_for_alignment(str(srt_path), start, end)
-            words = words_from_srt_segments(srt_segments)
+            words = mark_cue_starts(words_from_srt_segments(srt_segments), srt_segments)
             words_source = "srt"
             log(f"     {len(words)} cuvinte (timing interpolat, nu aliniat pe audio)")
 
+        source, cut_start, cut_end, caption_bottom, framing = str(video_path), start, end, safe_zone_frac, {}
+        if seg_engine == "openshorts":
+            log(f"  → openshorts {engine_version[:12]}{' (pro mode)' if pro else ''}...")
+            work_dir = auto_dir / f"{name}_openshorts"
+            try:
+                framed, framing = frame_with_openshorts(
+                    video_path, start, end, words, pro, work_dir, encoder, engine_version
+                )
+            except (OpenShortsError, ShortsRuntimeError) as exc:
+                return report_error(exc, EXIT_RUNTIME, args.json, **summary_fields(started))
+            if framing.get("note"):
+                log(f"     [warn] no pro mode: {framing['note']}")
+            words = words_after_cuts(words, framing["keep"])
+            source, cut_start, cut_end = str(framed), 0, probe_duration(framed)
+            if framing["pro"]:
+                caption_bottom = pro_safe_zone
+
         ass_path = auto_dir / f"{name}_karaoke.ass"
-        generate_karaoke_ass(words, str(ass_path), brand, safe_zone_frac, scale_active_word)
+        generate_karaoke_ass(words, str(ass_path), brand, caption_bottom, scale_active_word)
         log(f"     ASS generat → {ass_path.name}")
 
         output = shorts_dir / f"Short{i}-{name}.mp4"
         log(f"  → render → {output.name}")
         used_encoder = render_short(
-            str(video_path), crop_filter, start, end, str(ass_path), str(output), encoder, font_dir=font_dir
+            source, crop_filter, cut_start, cut_end, str(ass_path), str(output), encoder, font_dir=font_dir
         )
         log(f"  ✓ {output}")
         results.append({
@@ -1020,6 +1120,9 @@ def main(argv=None) -> int:
             "start": seg["start"],
             "end": seg["end"],
             "layout": layout,
+            "engine": seg_engine,
+            "engine_version": engine_version if seg_engine == "openshorts" else None,
+            "pro_mode": bool(framing.get("pro")),
             "x_offset": x_offset,
             "crop_path": str(crop_path_file) if crop_path_file else None,
             "words": len(words),

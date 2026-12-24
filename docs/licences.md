@@ -36,6 +36,7 @@ The credits and the required notices are in [`NOTICE.md`](../NOTICE.md).
 |:---|:---|:---|:---|
 | ffmpeg / ffprobe | LGPL-2.1-or-later or GPL-2.0-or-later (build-dependent) | called program — decode, encode, filters, loudness, noise reduction | https://ffmpeg.org/ |
 | melt | MLT, LGPL-2.1-or-later | called program — optional Kdenlive project validation | https://github.com/mltframework/mlt |
+| OpenShorts | MIT (its `cloud/` folder has another licence and is never put in the image); its image includes ultralytics, AGPL-3.0 | called program, in its own container — optional framing engine of `shorts_generator.py` | https://github.com/mutonby/openshorts |
 | Kdenlive | GPL-3.0-or-later | optional external editor, the `.kdenlive` export target | https://kdenlive.org/ |
 | filmcraft-cli | FilmCraft, MIT OR Apache-2.0 | called program — colour and loudness recipes, PiP finishing | https://github.com/storytold/filmcraft |
 | node / npx | HyperFrames CLI, Apache-2.0 | called program — graphics engine | https://github.com/heygen-com/hyperframes |
