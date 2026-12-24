@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Web app: the model credit no longer shows as unknown for the first minutes after the computer starts (#200).
 - Shorts: a subtitle line that starts with a capital letter starts a new caption, so two sentences no longer run together when Whisper left out the full stop.
 - Thumbnail glow: a cut-out cut by the source photo's top or side no longer ends in a straight line — the glow is built with room around the cut-out and the cut edge fades out.
 - Shorts: the vertical crop follows the speaker smoothly — head movements of up to 15 px are ignored and the rest is eased over 2 s, one position per frame, instead of 40 keyframes joined by straight lines.

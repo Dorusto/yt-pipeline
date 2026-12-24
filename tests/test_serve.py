@@ -23,7 +23,7 @@ from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 @pytest.fixture(autouse=True)
 def _no_network(monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    serve._credit_cache.update({"at": 0.0, "value": None, "failed_at": 0.0})
+    serve._credit_cache.update({"at": 0.0, "value": None, "failed_at": float("-inf")})
 
 
 def make_root(tmp_path):
