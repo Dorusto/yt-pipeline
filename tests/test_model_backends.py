@@ -3,7 +3,9 @@
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 
+import openai
 import pytest
 
 import describe
@@ -26,7 +28,7 @@ def make_workspace(tmp_path):
 
 @pytest.fixture(autouse=True)
 def no_keys_no_env(monkeypatch):
-    for name in ("OPENROUTER_API_KEY", "YT_AGENT_ANSWERS", "YT_AGENT_COLLECT", "YT_SPEND_LEDGER"):
+    for name in ("OPENROUTER_API_KEY", "YT_AGENT_ANSWERS", "YT_AGENT_COLLECT", "YT_SPEND_LEDGER", "LOCAL_KEY"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -102,6 +104,85 @@ def test_the_real_key_never_reaches_the_local_server(server, monkeypatch):
     client = llm.make_client(config_for(server["url"], translation="local"))
     client.complete("translate", [{"role": "user", "content": "hi"}])
     assert server["requests"][0]["auth"] == "Bearer local"
+
+
+class FakeOpenAI:
+    """Stands in for ``openai.OpenAI``: records the key it was built with, no network."""
+
+    built = []
+    error = None
+
+    def __init__(self, api_key=None, base_url=None):
+        self.built.append(api_key)
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+    def create(self, **kwargs):
+        if self.error:
+            raise openai.OpenAIError(self.error)
+        message = SimpleNamespace(content="Hello")
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=None)
+
+
+@pytest.fixture
+def fake_openai(monkeypatch):
+    monkeypatch.setattr(FakeOpenAI, "built", [])
+    monkeypatch.setattr(llm.openai, "OpenAI", FakeOpenAI)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "placeholder-key")
+    return FakeOpenAI
+
+
+def keyed_config():
+    config = config_for("http://127.0.0.1:1/v1", translation="local")
+    config["local"]["api_key_env"] = "LOCAL_KEY"
+    return config
+
+
+def translate(client):
+    return client.complete("translate", [{"role": "user", "content": "hi"}])
+
+
+def test_without_api_key_env_the_local_server_gets_the_placeholder(fake_openai):
+    translate(llm.make_client(config_for("http://127.0.0.1:1/v1", translation="local")))
+    assert fake_openai.built == ["local"]
+
+
+def test_api_key_env_sends_the_key_and_keeps_it_out_of_the_ledger(fake_openai, monkeypatch, tmp_path):
+    monkeypatch.setenv("LOCAL_KEY", "server-secret")
+    translate(llm.make_client(keyed_config(), tmp_path / "spend.json"))
+    assert fake_openai.built == ["server-secret"]
+    assert "server-secret" not in (tmp_path / "spend.json").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_a_missing_key_variable_is_a_config_error_before_any_call(fake_openai, monkeypatch, value):
+    if value is not None:
+        monkeypatch.setenv("LOCAL_KEY", value)
+    with pytest.raises(ConfigError, match="LOCAL_KEY"):
+        translate(llm.make_client(keyed_config()))
+    assert fake_openai.built == []
+
+
+def test_a_server_error_that_repeats_the_key_is_masked(fake_openai, monkeypatch):
+    monkeypatch.setenv("LOCAL_KEY", "server-secret")
+    monkeypatch.setattr(fake_openai, "error", "bad key server-secret")
+    with pytest.raises(llm.LLMError) as caught:
+        translate(llm.make_client(keyed_config()))
+    assert "server-secret" not in str(caught.value) and "***" in str(caught.value)
+    assert caught.value.__suppress_context__
+
+
+@pytest.mark.parametrize("value", ["sk-or-v1-pasted", "1KEY", "A B", "", 7])
+def test_a_pasted_key_is_refused_and_not_repeated(tmp_path, value):
+    path = tmp_path / "config.yaml"
+    local = {"base_url": "http://127.0.0.1:1/v1", "api_key_env": value}
+    path.write_text(
+        json.dumps({"models": {"vision": "a"}, "llm_budget_usd": 1, "llm_backend": "openrouter", "local": local}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="local.api_key_env") as caught:
+        load_config(path)
+    if value:
+        assert str(value) not in str(caught.value)
 
 
 def test_a_failing_local_server_never_falls_back_to_the_api(server, monkeypatch):

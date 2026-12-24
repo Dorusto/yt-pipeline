@@ -61,7 +61,7 @@ The `--json` output is a single object, e.g. `{"clips": 4, "described": 4, "skip
 ## Local server and agent backends
 
 - `backends.vision` in the config is `agent`, `local` or `api`; see `config.yaml.example`. Without it `llm_backend` applies.
-- `local` sends the same request to `local.base_url` with `local.models.vision` (a model that reads images): no key, cost 0; a server failure exits **3** and no paid call is made.
+- `local` sends the same request to `local.base_url` with `local.models.vision` (a model that reads images): cost 0, no key unless `local.api_key_env` names the environment variable that holds it (set but empty exits **2**); a server failure exits **3** and no paid call is made.
 - `agent` (or `YT_AGENT_ANSWERS` set, unless `llm_backend` is `mock` and `backends.vision` is unset): the tool writes one `<key>.prompt.md` per described segment or photo, with its JPEG frames next to it, and exits **3**. Read each prompt, open the images it names, write the answer (the JSON the prompt asks for) to `<key>.answer.md` and run the same command again. A clip is written only when all its prompts are answered; an answer that is not valid JSON marks the segment `skipped`, so correct it and re-run with `--force`. The frames stay in the answers folder until you delete it: keep it outside the repository.
 
 ## Budget and caps
