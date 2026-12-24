@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Private YouTube upload (optional): `youtube_upload.py` sends a publish kit through youtubeuploader, always private and without notifying subscribers, with one subtitle; `publish.py --kit --upload` runs it as the last step. Guide: `docs/guides/youtube-upload.md` (#186).
 - Shorts (experimental): `shorts_generator.py --engine openshorts` lets OpenShorts frame the picture, with an optional pro mode and a setting for the background light; moments and captions stay ours and `builtin` stays the default. `openshorts_setup.py` installs, updates and switches its version.
 - One language setting: `language: {clip, publish}` in the config is read by every tool (default: a Romanian clip published in Romanian and English, as before). Prompts are in English and take the output language as an input, word lists and file labels are kept per language, `translate_srt.py --from`/`--to` translates between any two languages, and a corrections file per language (`corrections_<code>.txt`) sits next to `corrections.txt`. Console messages and help of the transcript tools are now in English (#183).
-- Model backend per role: `backends` in the config names `agent`, `local` (an OpenAI-compatible server such as Ollama or llama.cpp, no key, cost 0) or `api` for the `text`, `vision` and `translation` roles; `describe.py` can hand its frames to the host agent. With no new config nothing changes (#184).
+- Model backend per role: `backends` in the config names `agent`, `local` (an OpenAI-compatible server such as Ollama or llama.cpp, cost 0; no key, or one read from the environment variable named in `local.api_key_env`) or `api` for the `text`, `vision` and `translation` roles; `describe.py` can hand its frames to the host agent. With no new config nothing changes (#184).
 - Tests: the suite runs in parallel with `pytest-xdist` (`python -m pytest -n 6 --dist worksteal`, `-n 4` in CI); a plain `pytest` still runs in one process.
 - Thumbnail layout: `thumbnail.py --portrait-side left|right` and `--align center` (brand keys `layout.portrait_side` / `layout.text_align`) put the person on the right with the text centred on the left; a photo background is darkened behind the text.
 - Transcription coverage: `transcribe.py` runs Whisper with `condition_on_previous_text=False` by default (`--condition-on-previous-text` or `transcribe.condition_on_previous_text` restores it) and re-transcribes audible stretches with no real words longer than `transcribe.coverage_min_gap_s` (20 s by default), reporting the gaps it could not fill in `coverage_gaps`/`warnings`; `mode_b.py` surfaces them before the rough cut.
@@ -29,12 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- README: a "What works today" table with the state of the tools, taken from recorded checks, and a link to vote on open issues (#185).
 - Publish kit: the kit is written next to the final video (`<final video folder>/kit/`) instead of `<project>/publish-kit/`; a non-empty `kit/` folder that is not a publish kit (no `studio.md` starting with `# Studio kit`) is refused with exit 2 and nothing is deleted, and a publish kit whose first line names another clip than the current `--name` is refused the same way (exit 2, naming the folder and the other clip, nothing deleted).
 - FilmCraft export: `chapters.json` accepts hand-written files — `generated_at` and each chapter's `summary` are optional, so `start_s` + `title` per chapter is enough; a chapter without a summary gets an empty marker comment.
 - FilmCraft export: slot markers are off by default (`--slot-markers` adds them); Rose redo markers and chapter markers stay on.
 
 ### Fixed
 
+- Shorts: `shorts_generator.py` no longer overwrites existing Shorts or side files — it lists them and exits 2 unless `--overwrite` is given; with a linked video the outputs land beside the link (#202).
 - Web app: the model credit no longer shows as unknown for the first minutes after the computer starts (#200).
 - Shorts: a subtitle line that starts with a capital letter starts a new caption, so two sentences no longer run together when Whisper left out the full stop.
 - Thumbnail glow: a cut-out cut by the source photo's top or side no longer ends in a straight line — the glow is built with room around the cut-out and the cut edge fades out.

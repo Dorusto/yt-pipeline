@@ -134,13 +134,18 @@ def load_and_validate_config(interactive: bool = True, require_segments: bool = 
     return config
 
 
+def video_location(value: str) -> Path:
+    """Absolute path of the video; a link to a file stays a link, so the outputs land beside it."""
+    path = Path(value).expanduser()
+    return path.parent.resolve() / path.name
+
+
 def ask_video_path() -> Path:
     if not sys.stdin.isatty():
         raise UsageError("--video is required when stdin is not a terminal")
     print("\nPath to the video file:")
     print("  (e.g. <clip-folder>/Export/video/<clip>.mp4)")
-    raw = input("> ").strip()
-    path = Path(raw).expanduser().resolve()
+    path = video_location(input("> ").strip())
     if not path.exists():
         print(f"File not found: {path}")
         sys.exit(EXIT_USAGE)
@@ -148,11 +153,15 @@ def ask_video_path() -> Path:
 
 
 def find_file(base_path: Path, filename: str, subfolder: str, flag: str, interactive: bool = True) -> Path:
-    """Look for filename in: same dir, parent/subfolder/, parent/."""
+    """Look for filename in: same dir, parent/subfolder/, parent/; for a link, then around its target."""
     candidates = [
-        base_path.parent / filename,
-        base_path.parent.parent / subfolder / filename,
-        base_path.parent.parent / filename,
+        candidate
+        for base in dict.fromkeys((base_path, base_path.resolve()))
+        for candidate in (
+            base.parent / filename,
+            base.parent.parent / subfolder / filename,
+            base.parent.parent / filename,
+        )
     ]
     for c in candidates:
         if c.exists():
@@ -851,6 +860,32 @@ def engine_settings(config: dict, engine: str | None = None):
     return engine, pro
 
 
+def segment_engine(engine: str, layout: str, segment: dict) -> str:
+    """The split layout and a manual ``x_offset`` are always framed by the builtin engine."""
+    if engine == "openshorts" and (layout == "split" or "x_offset" in segment):
+        return "builtin"
+    return engine
+
+
+def short_path(shorts_dir: Path, number: int, name: str) -> Path:
+    return shorts_dir / f"Short{number}-{name}.mp4"
+
+
+def existing_outputs(segments: list, config: dict, engine: str, shorts_dir: Path, auto_dir: Path) -> list:
+    """The files a run over ``segments`` would write that are already there."""
+    planned = []
+    for number, segment in enumerate(segments, 1):
+        name = segment["name"]
+        layout = resolve_layout(segment, config)
+        planned += [short_path(shorts_dir, number, name), auto_dir / f"{name}_karaoke.ass"]
+        if segment_engine(engine, layout, segment) == "openshorts":
+            work_dir = auto_dir / f"{name}_openshorts"
+            planned += sorted(work_dir.iterdir()) if work_dir.is_dir() else []
+        elif layout == "split" or "x_offset" not in segment:
+            planned += [auto_dir / f"{name}_reframe.json", auto_dir / f"{name}_crop.cmd"]
+    return [path for path in dict.fromkeys(planned) if os.path.lexists(path)]
+
+
 def frame_with_openshorts(video_path, start, end, words, pro, work_dir, encoder, version):
     """Cut one segment and let OpenShorts frame it; returns ``(framed file, result)``."""
     work_dir = Path(work_dir)
@@ -928,6 +963,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="what frames the picture (default: engine in shorts_config.yaml, else builtin)")
     parser.add_argument("--engine-version", default=None,
                         help="OpenShorts version to use: candidate or a built commit (default: the one in use)")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="replace the Shorts and side files of an earlier run; without it such a run writes nothing")
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
     return parser
 
@@ -947,7 +984,7 @@ def main(argv=None) -> int:
         config = load_and_validate_config(interactive=interactive, require_segments=args.candidates is None)
 
         if args.video:
-            video_path = Path(args.video).expanduser().resolve()
+            video_path = video_location(args.video)
             if not video_path.exists():
                 raise RuntimeError(f"file not found: {video_path}")
         elif interactive:
@@ -973,10 +1010,20 @@ def main(argv=None) -> int:
         safe_zone_frac, scale_active_word = karaoke_settings(config)
         split = split_settings(config)
         engine, pro = engine_settings(config, args.engine)
-        engine_version = version_in_use(args.engine_version) if engine == "openshorts" else None
-        pro_safe_zone = (config.get("karaoke") or {}).get("safe_zone_frac", PRO_SAFE_ZONE_FRAC)
         for segment in segments:
             resolve_layout(segment, config)
+        out_dir = video_path.parent
+        shorts_dir = out_dir / "shorts"
+        auto_dir = out_dir / "auto"
+        existing = [] if args.overwrite else existing_outputs(segments, config, engine, shorts_dir, auto_dir)
+        if existing:
+            listed = "".join(f"\n  {path}" for path in existing)
+            return report_error(
+                f"these files already exist, nothing was written:{listed}\nAdd --overwrite to replace them.",
+                EXIT_USAGE, args.json, existing_files=[str(path) for path in existing], **summary_fields(started),
+            )
+        engine_version = version_in_use(args.engine_version) if engine == "openshorts" else None
+        pro_safe_zone = (config.get("karaoke") or {}).get("safe_zone_frac", PRO_SAFE_ZONE_FRAC)
         brand, brand_path = load_brand_kit(args.brand)
         font_dir = resolve_caption_font_dir(brand, brand_path.parent)
 
@@ -996,9 +1043,6 @@ def main(argv=None) -> int:
     except (RuntimeError, TimelineWordsError, CorrectionsError) as exc:
         return report_error(exc, EXIT_USAGE, args.json, **summary_fields(started))
 
-    out_dir = video_path.parent
-    shorts_dir = out_dir / "shorts"
-    auto_dir = out_dir / "auto"
     shorts_dir.mkdir(exist_ok=True)
     auto_dir.mkdir(exist_ok=True)
 
@@ -1017,9 +1061,8 @@ def main(argv=None) -> int:
         log(f"\n[{i}/{len(segments)}] {name}  ({seg['start']} → {seg['end']})")
 
         layout = resolve_layout(seg, config)
-        seg_engine = engine
-        if engine == "openshorts" and (layout == "split" or "x_offset" in seg):
-            seg_engine = "builtin"
+        seg_engine = segment_engine(engine, layout, seg)
+        if seg_engine != engine:
             log("  → split layout or manual x_offset: framed by the builtin engine")
 
         if seg_engine == "openshorts":
@@ -1112,7 +1155,7 @@ def main(argv=None) -> int:
         generate_karaoke_ass(words, str(ass_path), brand, caption_bottom, scale_active_word)
         log(f"     ASS generat → {ass_path.name}")
 
-        output = shorts_dir / f"Short{i}-{name}.mp4"
+        output = short_path(shorts_dir, i, name)
         log(f"  → render → {output.name}")
         used_encoder = render_short(
             source, crop_filter, cut_start, cut_end, str(ass_path), str(output), encoder, font_dir=font_dir

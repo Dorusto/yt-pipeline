@@ -392,7 +392,11 @@ class MockClient(LLMClient):
 
 
 class LocalClient(LLMClient):
-    """A local OpenAI-compatible server (Ollama, llama.cpp): no API key, cost 0."""
+    """A local OpenAI-compatible server (Ollama, vLLM, llama.cpp): cost 0.
+
+    A server that asks for a key gets it from the environment variable named in
+    ``local.api_key_env``.
+    """
 
     def __init__(self, budget_usd=None, config=None, ledger_path=None):
         super().__init__(budget_usd=budget_usd, config=config, ledger_path=ledger_path)
@@ -401,7 +405,13 @@ class LocalClient(LLMClient):
         if not self.base_url:
             raise ConfigError("local.base_url is not set")
         # The SDK insists on a key; a placeholder keeps the real one off the local server.
-        self._client = openai.OpenAI(api_key="local", base_url=self.base_url)
+        self._key = None
+        key_env = local.get("api_key_env")
+        if key_env:
+            self._key = os.environ.get(key_env)
+            if not self._key:
+                raise ConfigError(f"local.api_key_env names {key_env}, which is not set")
+        self._client = openai.OpenAI(api_key=self._key or "local", base_url=self.base_url)
 
     def _resolve(self, role):
         group = backend_group(role)
@@ -414,7 +424,11 @@ class LocalClient(LLMClient):
         try:
             return self._client.chat.completions.create(model=model, messages=messages, **kwargs)
         except openai.OpenAIError as exc:
-            raise LLMError(f"local model server {self.base_url} failed ({model}): {exc}") from exc
+            message = f"local model server {self.base_url} failed ({model}): {exc}"
+            if self._key and self._key in message:
+                # A server may repeat the key it refused; the chained error would print it too.
+                raise LLMError(message.replace(self._key, "***")) from None
+            raise LLMError(message) from exc
 
     def _usage_of(self, response):
         prompt_tokens, completion_tokens, reasoning_tokens, _ = super()._usage_of(response)

@@ -13,6 +13,27 @@ every clip — and for the coding agents that help them. The web app is
 phone-first: upload from the phone, write the brief, watch the recap, ask for
 another version.
 
+## What works today
+
+| What it does | State | Record |
+|:---|:---|:---|
+| Subtitles: transcribe, correct, translate | Used on a published clip | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
+| Talking to camera: rough cut, story from raw speech | Used on a published clip | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
+| Finishing (FilmCraft): loudness, export check, graphics | Used on a published clip | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
+| Titles, description, chapters, thumbnail, upload kit | Used on a published clip | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
+| Vertical Shorts with captions (built-in framing) | Used on a published clip | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
+| Shorts framed by OpenShorts (option) | Tested by the owner | [#196](https://github.com/Dorusto/yt-pipeline/issues/196), 2026-12-24 |
+| Background removal (cut-out of the speaker) | Not confirmed | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
+| Find B-roll in your own footage | Planned, by hand today | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
+| Upload to YouTube as private | Planned | [#186](https://github.com/Dorusto/yt-pipeline/issues/186) |
+| Holiday recap: AI director picks shots, cuts to music | Frozen | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
+| Web app for the phone (tested by the owner, 2026-10-23) | Frozen | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24; [releases](docs/RELEASES.md) |
+
+**Used on a published clip**: it made part of one. **Tested by the owner**: watched, not published.
+**Not confirmed**: no record of use. **Planned**: not in yet. **Frozen**: no published clip, no new features.
+
+Missing something? [Vote with a thumbs up on the open issues](https://github.com/Dorusto/yt-pipeline/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc).
+
 ## Quickstart
 
 ```bash

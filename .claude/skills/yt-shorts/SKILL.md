@@ -109,7 +109,8 @@ yt shorts_generator --video /abs/path/Clip.mp4 --srt /abs/path/Clip_RO.srt --yes
 - `--encoder libx264|h264_nvenc|h264_videotoolbox` forces an encoder; the `YT_VIDEO_ENCODER` environment variable does the same.
 - `--skip-alignment` is accepted but does nothing. Do not use it.
 - Keep the video path free of `:`, `,` and `'`. The path of the generated subtitle file is passed to ffmpeg inside a `-vf` filter string, so these characters are likely to break it (inferred from the code, not tested).
-- Output goes next to the video: `shorts/Short<N>-<name>.mp4` (N is the segment's position in the config) and `auto/<name>_karaoke.ass`. Existing files with the same names are overwritten without asking.
+- Output goes next to the video: `shorts/Short<N>-<name>.mp4` (N is the segment's position in the config) and `auto/<name>_karaoke.ass`. A link to a video counts as the video's place: the outputs land beside the link (the `.srt` is looked for there first, then beside the real file).
+- Existing files are never replaced silently: when a Short or a side file in `auto/` (`_karaoke.ass`, `_reframe.json`, `_crop.cmd`, the files in `<name>_openshorts/`) is already there, nothing is written, the files are listed and the exit code is 2 (`existing_files` in `--json`). Add `--overwrite` to replace them, only when the user wants the earlier Shorts gone. To compare two results, run on a link to the video in an empty folder instead.
 
 ## Framing with OpenShorts (`engine: openshorts`, experimental)
 
@@ -119,7 +120,7 @@ yt shorts_generator --video /abs/path/Clip.mp4 --srt /abs/path/Clip_RO.srt --yes
 yt openshorts_setup            # install; ask the user first
 yt openshorts_setup --status   # versions, and what is new upstream
 yt openshorts_setup --update   # build the newest as the candidate
-yt shorts_generator ... --engine openshorts --engine-version candidate
+yt shorts_generator ... --engine openshorts --engine-version candidate   # on a link in an empty folder, to compare
 yt openshorts_setup --use candidate   # after the user accepted the result; --use previous goes back
 ```
 

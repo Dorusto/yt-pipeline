@@ -35,7 +35,7 @@ The corrected .srt is the single source of truth for everything downstream: tran
 
 `--from CODE` defaults to the clip language and `--to CODE` to the first publish language that differs from it (else `en`); the output suffix is `_<TO>.srt`.
 
-With the default backend it needs `OPENROUTER_API_KEY` in the environment (a missing key prints `[error] ...` and exits 2) and uses a small amount of API credit. Tell the user before running. `backends.translation` in the config can instead name `local` (an OpenAI-compatible server, no key, cost 0) or `agent` (answer the prompt files, then run the same command again); see `config.yaml.example`.
+With the default backend it needs `OPENROUTER_API_KEY` in the environment (a missing key prints `[error] ...` and exits 2) and uses a small amount of API credit. Tell the user before running. `backends.translation` in the config can instead name `local` (an OpenAI-compatible server, cost 0; a key only through `local.api_key_env`) or `agent` (answer the prompt files, then run the same command again); see `config.yaml.example`.
 
 ```bash
 # explicit output path (recommended)

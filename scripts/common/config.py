@@ -118,6 +118,15 @@ def _validate_backends(data):
     base_url = local.get("base_url")
     if base_url is not None and (not isinstance(base_url, str) or not base_url):
         raise ConfigError("local.base_url must be a non-empty string")
+    key_env = local.get("api_key_env")
+    if key_env is not None and (
+        not isinstance(key_env, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_env)
+    ):
+        # The value is not echoed: it may be a key pasted here by mistake.
+        raise ConfigError(
+            "local.api_key_env must be the name of an environment variable "
+            "(letters, digits and _), not the key itself"
+        )
     models = local.get("models") or {}
     if not isinstance(models, dict):
         raise ConfigError("local.models must be a mapping")
