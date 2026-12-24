@@ -9,6 +9,7 @@ import argparse
 import difflib
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -29,6 +30,7 @@ from common.corrections import (
 )
 from common.ffmpeg_tools import available_video_encoders, pick_video_encoder, video_encode_args
 from common.schema import SchemaError, validate_or_raise
+from common.smooth_crop import smooth_positions
 from common.summary import summary_fields
 from common.timeline_words import (
     TimelineWordsError,
@@ -51,6 +53,7 @@ CROP_W = 608
 CROP_H = 1080
 SRC_W = 1920
 SRC_H = 1080
+DEFAULT_FPS = 25.0
 REFRAME_SCRIPT = Path(__file__).resolve().parent / "reframe.py"
 
 SCRIPT_DIR = Path(__file__).parent
@@ -204,61 +207,53 @@ def fixed_crop_filter(x_offset: int) -> str:
     return f"crop={CROP_W}:{CROP_H}:{x_offset}:0"
 
 
-def piecewise_expression(points, key, start=0.0):
-    """ffmpeg expression of a piecewise-linear curve through the points' t_s and key.
+def escape_graph_path(value: str) -> str:
+    """Escape a path twice: for the filter option, then for the filtergraph string."""
+    option = re.sub(r"([\\':])", r"\\\1", value)
+    return re.sub(r"([\\'\[\],;])", r"\\\1", option)
 
-    ``start`` is the segment's timeline start: the render seeks with ``-ss``, so
-    ffmpeg's ``t`` restarts at 0 and the points' absolute ``t_s`` are shifted.
+
+def moving_crop_filter(points, width, height, fps, start=0.0, duration=None, commands_path=None) -> str:
+    """The crop filter that follows ``points``, smoothed to one position per frame.
+
+    A still path gives a plain constant crop. A moving one writes a ``sendcmd``
+    file to ``commands_path`` that sets ``crop@face`` whenever the pixel changes.
+    The render seeks with ``-ss``, so command times are relative to ``start``.
     """
-    if not points:
-        return "0"
-    if len(points) == 1:
-        return f"{float(points[0][key]):.2f}"
-    segments = []
-    for index in range(len(points) - 1):
-        t0 = float(points[index]["t_s"]) - start
-        t1 = float(points[index + 1]["t_s"]) - start
-        v0 = float(points[index][key])
-        v1 = float(points[index + 1][key])
-        if t1 <= t0:
-            continue
-        slope = (v1 - v0) / (t1 - t0)
-        if abs(slope) < 1e-6:
-            expr = f"{v0:.2f}"
-        else:
-            expr = f"{v0:.2f}+(t-{t0:.3f})*{slope:.4f}"
-        segments.append((t1, expr))
-    result = f"{float(points[-1][key]):.2f}"
-    for t1, expr in reversed(segments):
-        result = f"if(lt(t,{t1:.3f}),{expr},{result})"
-    return result
+    xs, ys = smooth_positions(points, fps, start, duration)
+    positions = [(int(round(x)), int(round(y))) for x, y in zip(xs, ys)]
+    first_x, first_y = positions[0]
+    commands = []
+    for frame in range(1, len(positions)):
+        changes = [
+            f"crop@face {axis} {now}"
+            for axis, now, before in zip("xy", positions[frame], positions[frame - 1])
+            if now != before
+        ]
+        if changes:
+            commands.append(f"{(frame - 0.5) / fps:.6f} {', '.join(changes)};")
+    if not commands:
+        return f"crop={width}:{height}:{first_x}:{first_y}"
+    if commands_path is None:
+        raise ShortsRuntimeError("a moving crop path needs a command file")
+    Path(commands_path).write_text("\n".join(commands) + "\n", encoding="utf-8")
+    return (
+        f"sendcmd=f={escape_graph_path(Path(commands_path).as_posix())},"
+        f"crop@face={width}:{height}:{first_x}:{first_y}:exact=1"
+    )
 
 
-def simplify_points(points, max_points=40):
-    """Thin the crop path to at most max_points keyframes, keeping both ends."""
-    if len(points) <= max_points:
-        return list(points)
-    step = (len(points) - 1) / (max_points - 1)
-    picked = [points[int(round(index * step))] for index in range(max_points)]
-    picked[0] = points[0]
-    picked[-1] = points[-1]
-    return picked
-
-
-def crop_filter_from_path(record, start=0.0) -> str:
+def crop_filter_from_path(record, start=0.0, duration=None, commands_path=None) -> str:
     """Build the ffmpeg crop filter for a reframe crop path record."""
-    points = simplify_points(record.get("points") or [])
+    points = record.get("points") or []
     if not points:
         raise ShortsRuntimeError("crop path has no points")
     crop_w = int(record["crop_w"])
     crop_h = int(record["crop_h"])
     if crop_w != CROP_W or crop_h != CROP_H:
         raise ShortsRuntimeError(f"crop path is {crop_w}x{crop_h}, expected {CROP_W}x{CROP_H}")
-    xs = {int(point["x"]) for point in points}
-    ys = {int(point["y"]) for point in points}
-    x_expr = str(points[0]["x"]) if len(xs) == 1 else f"'{piecewise_expression(points, 'x', start)}'"
-    y_expr = str(points[0]["y"]) if len(ys) == 1 else f"'{piecewise_expression(points, 'y', start)}'"
-    return f"crop={crop_w}:{crop_h}:{x_expr}:{y_expr}"
+    fps = float(record.get("fps") or DEFAULT_FPS)
+    return moving_crop_filter(points, crop_w, crop_h, fps, start, duration, commands_path)
 
 
 def centre_crop_record() -> dict:
@@ -270,17 +265,9 @@ def centre_crop_record() -> dict:
     }
 
 
-def _coord_expr(points, key, start=0.0):
-    """Format a crop coordinate: a bare number when constant, else a quoted expression."""
-    values = {round(float(point[key]), 3) for point in points}
-    if len(values) == 1:
-        return f"{float(points[0][key]):.2f}"
-    return f"'{piecewise_expression(points, key, start)}'"
-
-
-def split_filter_from_path(record, split, start=0.0) -> str:
+def split_filter_from_path(record, split, start=0.0, duration=None, commands_path=None) -> str:
     """Build the face-over-screen vstack filtergraph for a reframe crop path record."""
-    points = simplify_points(record.get("points") or [])
+    points = record.get("points") or []
     if not points:
         raise ShortsRuntimeError("crop path has no points")
     face_cell_h = round(CROP_H * split["face_cell_frac"])
@@ -299,15 +286,15 @@ def split_filter_from_path(record, split, start=0.0) -> str:
             "x": min(max(centre_x - face_w / 2, 0), SRC_W - face_w),
             "y": min(max(centre_y - face_h / 2, 0), SRC_H - face_h),
         })
-    face_x = _coord_expr(face_points, "x", start)
-    face_y = _coord_expr(face_points, "y", start)
+    fps = float(record.get("fps") or DEFAULT_FPS)
+    face_crop = moving_crop_filter(face_points, face_w, face_h, fps, start, duration, commands_path)
 
     screen_x = min(max(SRC_W * split["screen_x_frac"] - screen_w / 2, 0), SRC_W - screen_w)
     screen_y = min(max(SRC_H * split["screen_y_frac"] - screen_h / 2, 0), SRC_H - screen_h)
 
     return (
         f"split=2[fa][sc];"
-        f"[fa]crop={face_w}:{face_h}:{face_x}:{face_y},scale={CROP_W}:{face_cell_h}[fc];"
+        f"[fa]{face_crop},scale={CROP_W}:{face_cell_h}[fc];"
         f"[sc]crop={screen_w}:{screen_h}:{screen_x:.2f}:{screen_y:.2f},scale={CROP_W}:{screen_cell_h}[sc2];"
         f"[fc][sc2]vstack"
     )
@@ -960,7 +947,9 @@ def main(argv=None) -> int:
             crop_path_file = auto_dir / f"{name}_reframe.json"
             try:
                 record = reframe_crop_path(str(video_path), start, end, crop_path_file)
-                crop_filter = split_filter_from_path(record, split, start)
+                crop_filter = split_filter_from_path(
+                    record, split, start, end - start, auto_dir / f"{name}_crop.cmd"
+                )
                 log(f"     crop path → {crop_path_file.name} ({len(record['points'])} points, split)")
                 x_offset = None
             except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
@@ -978,8 +967,10 @@ def main(argv=None) -> int:
             crop_path_file = auto_dir / f"{name}_reframe.json"
             try:
                 record = reframe_crop_path(str(video_path), start, end, crop_path_file)
-                crop_filter = crop_filter_from_path(record, start)
-                moving = ":'" in crop_filter
+                crop_filter = crop_filter_from_path(
+                    record, start, end - start, auto_dir / f"{name}_crop.cmd"
+                )
+                moving = "sendcmd=" in crop_filter
                 log(
                     f"     crop path → {crop_path_file.name} "
                     f"({len(record['points'])} points, {'moving' if moving else 'fixed'})"

@@ -23,7 +23,7 @@ BASELINE = {
     "format_transcript", "frame_times", "get_client", "is_number",
     "is_photo_slot", "is_within", "load_brand", "load_config",
     "load_json", "normalize_timestamp", "pacing_table", "parse_duration",
-    "parse_model_json", "parse_srt", "parse_time", "piecewise_expression",
+    "parse_model_json", "parse_srt", "parse_time",
     "read_frames", "read_ledger", "resolve_font", "run_command",
     "screen_length", "segment_key", "slot_screen_length",
     "spent_usd", "timestamp_seconds", "write_json",
