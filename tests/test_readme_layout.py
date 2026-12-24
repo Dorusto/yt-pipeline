@@ -9,6 +9,10 @@ SVG = ROOT / "docs/images/web-app.svg"
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
 SKIP_PREFIXES = ("http://", "https://", "#", "mailto:")
+VOTE_LINK = (
+    "https://github.com/Dorusto/yt-pipeline/issues"
+    "?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc"
+)
 
 
 def readme_text():
@@ -36,6 +40,13 @@ def test_readme_links_to_tools_and_user_guide():
 def test_readme_relative_links_resolve():
     missing = [target for target in relative_links(readme_text()) if not (ROOT / target).is_file()]
     assert missing == [], f"unresolved README links: {missing}"
+
+
+def test_readme_status_table_and_voting_link():
+    section = readme_text().split("## What works today", 1)[1].split("\n## ", 1)[0]
+    assert "| What it does | State | Record |" in section
+    assert "%" not in "".join(line for line in section.splitlines() if line.startswith("|"))
+    assert VOTE_LINK in section
 
 
 def test_tools_reference_exists_and_is_long():
