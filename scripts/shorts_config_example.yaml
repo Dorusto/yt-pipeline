@@ -7,6 +7,16 @@ karaoke:
   safe_zone_frac: 0.33     # caption box bottom, fraction of the frame height above the bottom
   scale_active_word: false # gentle ASS scale (106%) on the active word
 
+# What frames the picture (optional; default builtin). openshorts needs Docker and
+# scripts/openshorts_setup.py; moments and captions are the same with both.
+engine: builtin
+
+# Pro mode (optional, openshorts only, one person talking to the camera): cuts the
+# pauses and changes the framing at every cut.
+# pro_mode:
+#   background: 1.0   # light kept by the background: 1 unchanged, 0 black
+#   grade: false      # true also applies their colour grade and vignette
+
 # Frame layout (optional; default face)
 # face  — the reframe.py face crop (today's behaviour)
 # split — stack the face region over the screen region of the same 16:9 frame

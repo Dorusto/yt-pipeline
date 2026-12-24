@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Shorts (experimental): `shorts_generator.py --engine openshorts` lets OpenShorts frame the picture, with an optional pro mode and a setting for the background light; moments and captions stay ours and `builtin` stays the default. `openshorts_setup.py` installs, updates and switches its version.
 - One language setting: `language: {clip, publish}` in the config is read by every tool (default: a Romanian clip published in Romanian and English, as before). Prompts are in English and take the output language as an input, word lists and file labels are kept per language, `translate_srt.py --from`/`--to` translates between any two languages, and a corrections file per language (`corrections_<code>.txt`) sits next to `corrections.txt`. Console messages and help of the transcript tools are now in English (#183).
 - Model backend per role: `backends` in the config names `agent`, `local` (an OpenAI-compatible server such as Ollama or llama.cpp, no key, cost 0) or `api` for the `text`, `vision` and `translation` roles; `describe.py` can hand its frames to the host agent. With no new config nothing changes (#184).
 - Tests: the suite runs in parallel with `pytest-xdist` (`python -m pytest -n 6 --dist worksteal`, `-n 4` in CI); a plain `pytest` still runs in one process.
@@ -33,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Shorts: a subtitle line that starts with a capital letter starts a new caption, so two sentences no longer run together when Whisper left out the full stop.
 - Thumbnail glow: a cut-out cut by the source photo's top or side no longer ends in a straight line — the glow is built with room around the cut-out and the cut edge fades out.
 - Shorts: the vertical crop follows the speaker smoothly — head movements of up to 15 px are ignored and the rest is eased over 2 s, one position per frame, instead of 40 keyframes joined by straight lines.
 - Shorts: with `--words`, every caption word is highlighted for at least 80 ms, so a word missing from the words file is no longer shown without a highlight.

@@ -107,6 +107,7 @@ All scripts live in `scripts/` (see paths above for exact commands).
 | `translate_srt.py` | `_RO.srt` + `video.mp4` | `_EN.srt` next to video |
 | `analyze_srt.py` | `_RO.srt` + `video.mp4` | `video_metadata.txt` + `shorts_candidates.txt` |
 | `analyze_srt.py --shorts-config` | config yaml | `{name}_metadata.txt` in `shorts/` |
+| `openshorts_setup.py` | — | the OpenShorts image used by `shorts_generator.py --engine openshorts` (install, `--status`, `--update`, `--use`) |
 | `shorts_generator.py` | `video.mp4` + config | `Short{N}-{name}.mp4` + karaoke ASS (the tracked crop path is relative to the segment start; small head movements are ignored and the rest is eased, frame by frame) |
 | `reframe.py` | `video.mp4` | crop path JSON (time -> x, y) for a moving reframe |
 | `thumbnail.py` | portrait photo + title | `thumbnail.jpg` (1280x720) + optional `thumbnail.psd` |
