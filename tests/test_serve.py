@@ -4445,7 +4445,20 @@ def test_friend_costs_total_includes_the_notebook_ledger(tmp_path, monkeypatch):
 
 
 def spawn_sleeper(seconds="30"):
-    return subprocess.Popen(["sleep", seconds], start_new_session=True)
+    """Start ``sleep`` and wait until its own command line can be read."""
+    import psutil
+
+    command = ["sleep", seconds]
+    process = subprocess.Popen(command, start_new_session=True)
+    # Popen can return before the kernel has put the new command line in place.
+    deadline = time.monotonic() + 5.0
+    while psutil.Process(process.pid).cmdline() != command:
+        if time.monotonic() > deadline:
+            process.kill()
+            process.wait()
+            raise AssertionError("the sleeper never showed its command line")
+        time.sleep(0.01)
+    return process
 
 
 def wait_gone(pid, limit=5.0):
