@@ -715,7 +715,7 @@ def test_long_translation_is_shrunk_with_a_warning_and_not_cut(tmp_path, monkeyp
 def test_text_that_cannot_fit_writes_nothing(tmp_path, monkeypatch, capsys):
     fake_model(monkeypatch)
     out = tmp_path / "out"
-    texts = texts_file(tmp_path, {"en": dict(EN_TEXT, keyword="X" * 2000)})
+    texts = texts_file(tmp_path, {"en": dict(EN_TEXT, keyword="X" * 400)})
     code = thumbnail.main(language_args(tmp_path, out) + ["--languages", "en", "--texts", texts])
     assert code == EXIT_USAGE
     assert "en: keyword does not fit" in capsys.readouterr().out
