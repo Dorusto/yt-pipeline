@@ -1,12 +1,16 @@
 ---
 name: yt-publish
-description: Build the publish kit for an edit — turn a FilmCraft project or an edit.json plus per-source Whisper word JSON files into a Romanian timeline .srt and a flat _words.json for the final cut, or run the publish chain in one command. Use when the user wants subtitles for an assembled edit, a timeline word list for the cut, asks to map existing word timestamps onto the edit's clips, wants to transcribe a clip to .srt + word JSON, wants the publish kit run end to end, or wants the Studio upload sheet. Trigger phrases - "fă subtitrarea pentru montaj", "subtitrări din proiectul FilmCraft", "words.json pentru edit", "subtitles from the edit", "timeline subtitles", "map words onto the cut", "transcrie clipul în srt", "transcribe the clip to words.json", "rulează lanțul de publicare", "publish chain", "subtitles to metadata in one command", "publish.py", "fă publish kit-ul", "pregătește upload-ul manual", "studio.md", "publish kit". Not for `yt-transcript`, `correct_srt.py`, `director`/`llm_director` or `render`.
+description: Build the publish kit for an edit — turn a FilmCraft project or an edit.json plus per-source Whisper word JSON files into a timeline .srt and a flat _words.json for the final cut, or run the publish chain in one command. Use when the user wants subtitles for an assembled edit, a timeline word list for the cut, asks to map existing word timestamps onto the edit's clips, wants to transcribe a clip to .srt + word JSON, wants the publish kit run end to end, or wants the Studio upload sheet. Trigger phrases - "fă subtitrarea pentru montaj", "subtitrări din proiectul FilmCraft", "words.json pentru edit", "subtitles from the edit", "timeline subtitles", "map words onto the cut", "transcrie clipul în srt", "transcribe the clip to words.json", "rulează lanțul de publicare", "publish chain", "subtitles to metadata in one command", "publish.py", "fă publish kit-ul", "pregătește upload-ul manual", "studio.md", "publish kit". Not for `yt-transcript`, `correct_srt.py`, `director`/`llm_director` or `render`.
 compatibility: Run with the `yt` entry point on PATH. Step 1 makes no model calls and needs no new dependencies; step 2 needs openai-whisper + torch on the real machine but runs offline with --backend mock. Reads a FilmCraft project (JSON, schema filmcraft-project) or an edit.json (schemas/edit.schema.json) and one Whisper word JSON per source clip. Step 4 chains steps 1-3 plus correct_srt.py, translate_srt.py and thumbnail.py as subprocesses; it calls no model itself and runs offline with a mock config. Step 5 is the standalone `publish_kit.py`: it reads the chain's outputs and links them into `<final video folder>/kit/`; `--kit-loudness` runs loudness.py as a subprocess. Originals are read-only; outputs are derived and overwritten on re-run.
 ---
 
 # yt-publish
 
-Build the publish kit for a finished edit. Step 1 produces the timeline subtitles and the word list for the final cut from word timestamps that already exist. Step 2 transcribes a source clip in one Whisper run when no word JSONs exist yet, and writes the raw `.srt` plus the per-source word JSON that step 1 consumes. Step 3 turns a corrected Romanian `.srt` plus a context note into a `metadata.md` publish draft. Step 4 runs the whole chain in one command, from the subtitles to the metadata draft, with a human-review stop in the middle. Step 5 builds the manual-upload kit: the final video, both SRTs, the thumbnail and a `studio.md` sheet with one copy-ready block per Studio field.
+Build the publish kit for a finished edit.
+
+Languages come from the config: `language.clip` (default `ro`) names the subtitles (`<name>_<LANG>.srt`) and `language.publish` (default clip then `en`, one or two) sets the languages of the titles, descriptions, chapters and concepts. Below, `RO`/`EN` are the default pair; an English-only clip has `_EN.srt`, `description_en`, no translation step.
+
+Step 1 produces the timeline subtitles and the word list for the final cut from word timestamps that already exist. Step 2 transcribes a source clip in one Whisper run when no word JSONs exist yet, and writes the raw `.srt` plus the per-source word JSON that step 1 consumes. Step 3 turns a corrected Romanian `.srt` plus a context note into a `metadata.md` publish draft. Step 4 runs the whole chain in one command, from the subtitles to the metadata draft, with a human-review stop in the middle. Step 5 builds the manual-upload kit: the final video, both SRTs, the thumbnail and a `studio.md` sheet with one copy-ready block per Studio field.
 
 ## Step 1: timeline subtitles from an edit project
 
@@ -58,7 +62,7 @@ yt transcribe INPUT [--out-dir DIR] [--name NAME] [--model MODEL] \
 
 ## Step 3: metadata draft
 
-Turn a corrected Romanian `.srt` plus a context note into a `metadata.md` publish draft: 3 titles, a description in Romanian and English with the channel's fixed CTA wording, chapters from the timeline, tags and a pinned-comment proposal. A human reviews the draft; nothing is uploaded. Thumbnail concepts are a separate step (see Step 3b).
+Turn a corrected `.srt` plus a context note into a `metadata.md` publish draft: 3 titles, a description in Romanian and English with the channel's fixed CTA wording, chapters from the timeline, tags and a pinned-comment proposal. A human reviews the draft; nothing is uploaded. Thumbnail concepts are a separate step (see Step 3b).
 
 ```bash
 yt metadata SRT --context CONTEXT.md [--title TITLE] \
@@ -66,7 +70,7 @@ yt metadata SRT --context CONTEXT.md [--title TITLE] \
   [--out-dir DIR] [--name NAME] [--prompt PATH] [--omit PART[,PART]] [--json]
 ```
 
-- `SRT` is the corrected Romanian `.srt` (timeline time). `--context` is required: a markdown note with the clip's angle and what the viewer leaves with.
+- `SRT` is the corrected `.srt` of the clip (timeline time). `--context` is required: a markdown note with the clip's angle and what the viewer leaves with.
 - `--title` is the chosen title the human already picked; the model gets it in a `## Chosen title` section (between `## Context` and `## Transcript`) and uses it verbatim as the first title. An empty `--title` is a usage error.
 - `--previous-url` links a relevant earlier clip; `--repo-url` links the clip's own code repo. Both are optional and are passed to the model in a `## Links` section together with `channel_url`, the channel's code URL from `channel.github_url` in the config.
 - `--chapters` takes a `chapters.json` (validated against `schemas/chapters.schema.json`) and uses its chapters instead of the model's: each `start_s` becomes a normalized `HH:MM:SS` timestamp and the existing chapter rules apply (first at `00:00:00`, non-decreasing, inside the transcript). The model's own `chapters` key becomes optional and is ignored when present; without the flag nothing changes. A missing or invalid file exits 2 naming the path or the offending chapter.
@@ -82,15 +86,15 @@ yt metadata SRT --context CONTEXT.md [--title TITLE] \
 
 ## Step 3b: thumbnail concepts
 
-Turn the confirmed title, the context note and the corrected `.srt` into 2-3 Romanian thumbnail concepts: `thumbnail_concepts.py` asks the `metadata` model role and writes `thumbnail_concepts.json` (validated against `schemas/thumbnail_concepts.schema.json`) plus a Romanian `thumbnail_concepts.md`. The chosen concept feeds `thumbnail.py --concepts`/`--pick` directly. A human picks one; nothing is uploaded.
+Turn the confirmed title, the context note and the corrected `.srt` into 2-3 thumbnail concepts in the main publish language: `thumbnail_concepts.py` asks the `metadata` model role and writes `thumbnail_concepts.json` (validated against `schemas/thumbnail_concepts.schema.json`) plus a Romanian `thumbnail_concepts.md`. The chosen concept feeds `thumbnail.py --concepts`/`--pick` directly. A human picks one; nothing is uploaded.
 
 ```bash
-yt thumbnail_concepts SRT --context CONTEXT.md --title "AI-UL MEU" \
+yt thumbnail_concepts SRT --context CONTEXT.md --title "MY OWN AI" \
   [--out-dir DIR] [--name NAME] [--prompt PATH] [--json]
 ```
 
 - `--title` is the confirmed title the human picked from `metadata.json` `titles`; the concepts start from it.
-- The channel's thumbnail formula comes from `channel.fixed.thumbnail_formula` (RO, else EN) and is handed to the model in a `## Channel` section (after `## Title`); with none set the section is omitted.
+- The channel's thumbnail formula comes from `channel.fixed.thumbnail_formula` (main publish language, else the other, else `en`) and is handed to the model in a `## Channel` section (after `## Title`); with none set the section is omitted.
 - The concepts carry `name`, `pose`, `emotion`, `text{title,keyword,kicker}`, `theme` and `source` (`clip_frame` with a timecode inside the transcript, or `new_photo`). A `clip_frame` timecode is normalized to `HH:MM:SS` and must be inside the transcript.
 - `--json` prints `ok`, `outputs` (`json`, `markdown`), `title`, `concepts`, `wall_time_s` and `llm_cost_usd`.
 - Errors exit 2 for a missing/unreadable SRT, context or prompt file, a missing config or a bad `--title`; a model answer that cannot be parsed or does not match the shape (including an extra key the schema forbids) exits 3.

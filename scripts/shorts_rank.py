@@ -40,6 +40,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from common.language import prompt_values, render_prompt
 from common.chapters import ChaptersFileError, read_chapters
 from common.config import ConfigError, load_config
 from common.jsonio import now_iso
@@ -566,6 +567,7 @@ def run(mapped, warnings, primary_input, chapters_path=None, out_path=None, prom
         f"{candidate['text']}"
         for candidate_id, candidate in enumerate(candidates, 1)
     )
+    prompt_text = render_prompt(prompt_text, prompt_values())
     message = build_message(prompt_text, format_timeline(mapped), candidate_lines)
 
     client = get_client()

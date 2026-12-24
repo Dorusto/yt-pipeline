@@ -6,6 +6,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from common.language import clip_language
+from common.wordlists import word_list
 from common.config import load_config
 
 MISSING_WHISPER = (
@@ -20,17 +22,8 @@ CPU_NON_ENGLISH_MODEL = "medium"
 WHISPER_MODEL_ENV = "YT_PIPELINE_WHISPER_MODEL"
 BACKENDS = ("whisper", "mock")
 
-MOCK_TEXT = "Bună ziua. Aceasta este o înregistrare de test."
-MOCK_WORD_TIMES = (
-    ("Bună", 0.0, 0.4),
-    ("ziua.", 0.5, 1.0),
-    ("Aceasta", 1.2, 1.7),
-    ("este", 1.8, 2.1),
-    ("o", 2.2, 2.3),
-    ("înregistrare", 2.4, 3.2),
-    ("de", 3.3, 3.5),
-    ("test.", 3.6, 4.2),
-)
+MOCK_TEXT = word_list("ro", "mock_text")
+MOCK_WORD_TIMES = tuple(tuple(word) for word in word_list("ro", "mock_words"))
 
 
 class TranscribeRuntimeError(Exception):
@@ -62,15 +55,19 @@ class MockTranscriber(Transcriber):
         self.model_name = model or MOCK_MODEL
 
     def transcribe(self, media_path, language, condition_on_previous_text=True):
+        spoken = clip_language(language)
+        if word_list(spoken, "mock_words") is None:
+            spoken = "en"
+        text = word_list(spoken, "mock_text")
         words = [
             {"word": word, "start": start, "end": end, "probability": 0.9}
-            for word, start, end in MOCK_WORD_TIMES
+            for word, start, end in word_list(spoken, "mock_words")
         ]
         return {
-            "text": MOCK_TEXT,
-            "language": "ro",
+            "text": text,
+            "language": clip_language(language),
             "segments": [
-                {"id": 0, "start": 0.0, "end": 4.2, "text": MOCK_TEXT, "words": words}
+                {"id": 0, "start": 0.0, "end": 4.2, "text": text, "words": words}
             ],
         }
 

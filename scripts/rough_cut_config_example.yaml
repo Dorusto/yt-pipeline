@@ -15,10 +15,13 @@ repeat_window_s: 3.0    # a "repeated" filler is dropped when the same token app
 slow_passage_min_segments: 4  # a run of at least this many short segments is a slow passage
 slow_passage_max_words: 2     # a segment with at most this many words is short
 slow_passage_max_gap_s: 1.0   # the gap between two short segments must be at most this to stay in the run
-fillers:
-  always: ["ă", "îî", "ăă", "ăăă"]  # dropped whenever the token stands alone
-  repeated: ["deci", "practic"]        # dropped only when repeated (stutter)
-language: ro            # session language; a word in another script marks the segment a hallucination
+# Fillers and language come from the clip language (language.clip in
+# config.yaml, default ro, with its word list in scripts/common/wordlists.py).
+# Set them here only to override that.
+# fillers:
+#   always: ["ă", "îî", "ăă", "ăăă"]  # dropped whenever the token stands alone
+#   repeated: ["deci", "practic"]     # dropped only when repeated (stutter)
+# language: ro          # session language; a word in another script marks the segment a hallucination
 hallucinations:         # matched on the whole normalised segment text, so a sentence that merely contains "muzica" is kept
   - "Să vă mulțumim pentru vizionare!"
   - "Mulțumit pentru vizionare"

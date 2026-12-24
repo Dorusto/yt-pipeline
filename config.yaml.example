@@ -62,6 +62,18 @@ llm_budget_usd: 5.0
 # Backend used by scripts/common/llm.py: openrouter or mock.
 llm_backend: openrouter
 
+# Languages of every tool. clip is the language spoken in the clip: it is what
+# transcribe.py and subs_from_export.py transcribe (their --language beats it),
+# what the subtitle files are named after and which word lists apply (fillers,
+# stock phrases, corrections_<code>.txt; corrections.txt for ro). publish lists
+# one or two languages of the publish texts, the main one first: titles, tags,
+# chapters and concepts are written in it, a second one adds translated titles,
+# a second description and translated subtitles. Unset: clip is ro and publish
+# is the clip language followed by en.
+# language:
+#   clip: ro
+#   publish: [ro, en]
+
 # Optional backend per role group, overriding llm_backend: agent, local or api.
 # Groups: vision (describe.py), translation (translate_srt.py) and text (every
 # other model call, the director included). A group left out keeps llm_backend,

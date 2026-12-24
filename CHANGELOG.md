@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- One language setting: `language: {clip, publish}` in the config is read by every tool (default: a Romanian clip published in Romanian and English, as before). Prompts are in English and take the output language as an input, word lists and file labels are kept per language, `translate_srt.py --from`/`--to` translates between any two languages, and a corrections file per language (`corrections_<code>.txt`) sits next to `corrections.txt`. Console messages and help of the transcript tools are now in English (#183).
 - Model backend per role: `backends` in the config names `agent`, `local` (an OpenAI-compatible server such as Ollama or llama.cpp, no key, cost 0) or `api` for the `text`, `vision` and `translation` roles; `describe.py` can hand its frames to the host agent. With no new config nothing changes (#184).
 - Tests: the suite runs in parallel with `pytest-xdist` (`python -m pytest -n 6 --dist worksteal`, `-n 4` in CI); a plain `pytest` still runs in one process.
 - Thumbnail layout: `thumbnail.py --portrait-side left|right` and `--align center` (brand keys `layout.portrait_side` / `layout.text_align`) put the person on the right with the text centred on the left; a photo background is darkened behind the text.

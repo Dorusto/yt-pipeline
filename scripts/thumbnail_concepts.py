@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Write 2-3 Romanian thumbnail concepts from a confirmed title and a corrected .srt.
+"""Write 2-3 thumbnail concepts from a confirmed title and a corrected .srt.
 
 The tool sends the prompt in ``prompts/thumbnail_concepts.md`` plus the context,
 the confirmed title and the transcript to the ``metadata`` model role, validates
 the answer and writes ``thumbnail_concepts.json`` (validated against
-``schemas/thumbnail_concepts.schema.json``) and a Romanian
-``thumbnail_concepts.md`` next to it. The chosen concept feeds ``thumbnail.py``
+``schemas/thumbnail_concepts.schema.json``) and a readable
+``thumbnail_concepts.md`` next to it, both in the main publish language. The chosen concept feeds ``thumbnail.py``
 directly through ``--concepts``/``--pick``. A human reviews the concepts;
 nothing is uploaded.
 
@@ -24,6 +24,7 @@ from pathlib import Path
 from common.channel import fixed_string, fixed_strings
 from common.config import ConfigError, load_config
 from common.jsonio import now_iso
+from common.language import labels, prompt_values, publish_languages, render_prompt
 from common.llm import LLMError, make_client
 from common.schema import SchemaError, validate_or_raise
 from common.srt import format_clock, format_transcript, parse_srt
@@ -151,29 +152,31 @@ def validate_concepts(concepts, srt_end):
     return normalized
 
 
-def build_markdown(name, title, concepts):
+def build_markdown(name, title, concepts, language="ro"):
+    words = labels(language)
     lines = [
-        f"# Concepte de thumbnail — {name}",
+        f"# {words['concepts_heading']} — {name}",
         "",
-        f"Titlu confirmat: {title}",
+        f"{words['confirmed_title']}: {title}",
         "",
     ]
     for index, concept in enumerate(concepts, 1):
         source = concept["source"]
         if source["kind"] == "clip_frame":
-            source_line = f"cadru din clip {source['timecode']}"
+            source_line = f"{words['clip_frame']} {source['timecode']}"
         else:
-            source_line = "poză nouă"
+            source_line = words["new_photo"]
         text = concept["text"]
         lines.extend([
             f"## {index}. {concept['name']}",
             "",
-            f"- Nume: {concept['name']}",
-            f"- Poză: {concept['pose']}",
-            f"- Emoție: {concept['emotion']}",
-            f"- Text: titlu \"{text['title']}\" · cuvânt cheie \"{text['keyword']}\" · kicker \"{text['kicker']}\"",
-            f"- Temă: {concept['theme']}",
-            f"- Sursă: {source_line}",
+            f"- {words['concept_name']}: {concept['name']}",
+            f"- {words['concept_pose']}: {concept['pose']}",
+            f"- {words['concept_emotion']}: {concept['emotion']}",
+            f"- {words['concept_text']}: {words['concept_title']} \"{text['title']}\" · "
+            f"{words['concept_keyword']} \"{text['keyword']}\" · kicker \"{text['kicker']}\"",
+            f"- {words['concept_theme']}: {concept['theme']}",
+            f"- {words['concept_source']}: {source_line}",
             "",
             f"thumbnail.py --concepts thumbnail_concepts.json --pick {index} --photo <source> --out <dir>",
             "",
@@ -195,9 +198,10 @@ def run(srt_path, context_path, title, out_dir=None, name=None, prompt_path=None
 
     config = load_config()
     fixed = fixed_strings(config)
-    channel_formula = fixed_string(fixed, "thumbnail_formula", "ro")
-    if channel_formula is None:
-        channel_formula = fixed_string(fixed, "thumbnail_formula", "en")
+    publish = publish_languages(config)
+    channel_formula = None
+    for language in [*publish, "en"]:
+        channel_formula = channel_formula or fixed_string(fixed, "thumbnail_formula", language)
 
     prompt_file = Path(prompt_path).expanduser() if prompt_path else DEFAULT_PROMPT
     prompt_text = read_text(prompt_file, "prompt", ThumbnailConceptsError)
@@ -206,6 +210,7 @@ def run(srt_path, context_path, title, out_dir=None, name=None, prompt_path=None
     srt_end = max((cue["end"] for cue in cues), default=0.0)
     transcript_text = format_transcript(cues)
 
+    prompt_text = render_prompt(prompt_text, prompt_values(config))
     message = build_message(prompt_text, context_text, title, transcript_text, channel_formula)
     answer = get_client().complete_json(
         "metadata",
@@ -237,7 +242,7 @@ def run(srt_path, context_path, title, out_dir=None, name=None, prompt_path=None
         json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     md_file = out_path / "thumbnail_concepts.md"
-    md_file.write_text(build_markdown(output_name, title, concepts), encoding="utf-8")
+    md_file.write_text(build_markdown(output_name, title, concepts, publish[0]), encoding="utf-8")
 
     return {
         "outputs": {"json": str(json_file), "markdown": str(md_file)},
@@ -252,17 +257,18 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="thumbnail_concepts.py",
         description=(
-            "Write 2-3 Romanian thumbnail concepts from a confirmed title, a context "
-            "note and a corrected Romanian .srt; a human reviews them and nothing is uploaded."
+            "Write 2-3 thumbnail concepts from a confirmed title, a context note and a "
+            "corrected .srt, in the main publish language; a human reviews them and "
+            "nothing is uploaded."
         ),
         epilog=(
             "example:\n"
             "  python3 scripts/thumbnail_concepts.py clip_RO.srt --context context.md "
-            "--title \"AI-UL MEU\" --json\n"
+            "--title \"MY OWN AI\" --json\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("srt", help="corrected Romanian .srt (timeline time)")
+    parser.add_argument("srt", help="corrected .srt of the clip (timeline time)")
     parser.add_argument("--context", required=True, help="markdown note with the clip's angle")
     parser.add_argument("--title", required=True, help="the confirmed title the concepts start from")
     parser.add_argument("--out-dir", default=None, help="output folder (default: the SRT's parent)")

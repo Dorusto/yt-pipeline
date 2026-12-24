@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Analizează un fișier .srt și generează:
-  - Capitole YouTube
-  - video_metadata.txt — titlu, descriere, tags pentru uploadul principal
-  - shorts/ — fișiere video tăiate 1:1 + metadata.txt gata de upload
+Analyse an .srt file and write:
+  - YouTube chapters
+  - <name>_video_metadata.txt: title, description, tags for the main upload
+  - shorts/: cut video files (1:1) with a metadata .txt ready for upload
 
-Utilizare:
+The texts and the file labels are in the main publish language
+(language.publish in the config).
+
+Usage:
     python3 analyze_srt.py subtitles.srt video.mp4
     python3 analyze_srt.py subtitles.srt video.mp4 --select 1,3,5 --json
 
-Necesită: OPENROUTER_API_KEY în environment
-Necesită: pip install openai
+Needs OPENROUTER_API_KEY in the environment (or a backend that needs no key).
+Needs: pip install openai
 """
 
 import contextlib
@@ -28,6 +31,8 @@ import yaml
 
 from common.cli import handle_help
 from common.config import ConfigError
+from common.language import labels, language_name, publish_languages
+from common.wordlists import word_list
 from common.llm import LLMError, make_client
 from common.summary import summary_fields
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
@@ -69,56 +74,65 @@ def format_transcript(segments):
     return "\n".join(f"[{s['start']}] {s['text']}" for s in segments)
 
 
+def output_language():
+    """The language of every text and file label this tool writes."""
+    return publish_languages()[0]
+
+
 def analyze_with_deepseek(transcript_text):
-    prompt = f"""Ești un editor video expert YouTube specializat în Shorts virale și optimizare SEO.
+    code = output_language()
+    language = language_name(code)
+    weak_openers = (word_list(code, "examples") or word_list("en", "examples"))["ex_weak_openers"]
+    prompt = f"""You are an expert YouTube video editor specialised in viral Shorts and SEO.
 
-Analizează transcriptul și returnează un JSON cu trei chei: "video", "chapters", "shorts".
+Analyse the transcript and return a JSON with three keys: "video", "chapters", "shorts".
+Write every text value in natural {language}.
 
-REGULI VIDEO PRINCIPAL:
-- title: titlu clickbait dar corect, max 70 caractere, cuvântul cheie la început
-- description: 3 rânduri de hook (ce câștigă spectatorul), NU pune capitolele aici
-- tags: 8-10 taguri relevante, primul = cuvântul cheie principal
+MAIN VIDEO RULES:
+- title: clickbait but accurate, at most 70 characters, the keyword first
+- description: 3 hook lines (what the viewer gains), do NOT put the chapters here
+- tags: 8-10 relevant tags, the first one = the main keyword
 
-REGULI CAPITOLE:
-- Identifică schimbările reale de subiect, nu orice pauză
-- Primul capitol e mereu "00:00:00 Intro"
-- Titluri scurte, descriptive (max 40 caractere)
+CHAPTER RULES:
+- Mark real topic changes, not every pause
+- The first chapter is always "00:00:00 Intro"
+- Short, descriptive titles (at most 40 characters)
 
-REGULI SHORTS — CRITERII STRICTE:
-- Durata: 45–90 secunde (verifică diferența dintre start și end)
-- START: la începutul unei propoziții complete, nu în mijlocul unui cuvânt
-- END: după o concluzie clară sau pauză naturală
-- Conținut: un singur subiect, auto-conținut, nu necesită context anterior
-- Hook: prima propoziție — afirmație puternică sau întrebare, NU "deci", "și", "dar"
-- Pentru fiecare short: titlu, descriere scurtă (2 rânduri), 5 taguri, 3 hashtag-uri
-- score: număr de la 1 la 10 — potențial viral (hook + claritate + unicitate)
-- reason: 1 propoziție scurtă de ce merită tăiat
+SHORTS RULES — STRICT CRITERIA:
+- Length: 45–90 seconds (check the difference between start and end)
+- START: at the beginning of a complete sentence, never in the middle of a word
+- END: after a clear conclusion or a natural pause
+- Content: a single topic, self-contained, needs no earlier context
+- Hook: the first sentence — a strong statement or a question, NOT {weak_openers}
+- For each short: title, short description (2 lines), 5 tags, 3 hashtags
+- score: a number from 1 to 10 — viral potential (hook + clarity + uniqueness)
+- reason: 1 short sentence on why it is worth cutting
 
-Returnează TOATE segmentele care îndeplinesc criteriile, rankat descrescător după score.
-Returnează EXCLUSIV JSON valid, fără text în afara JSON-ului.
+Return ALL the segments that meet the criteria, ranked by score, highest first.
+Return ONLY valid JSON, no text outside the JSON.
 
 TRANSCRIPT (format [HH:MM:SS] text):
 {transcript_text}
 
-FORMAT RĂSPUNS:
+RESPONSE FORMAT:
 {{
   "video": {{
-    "title": "Titlu video principal",
-    "description": "Rând 1 hook\\nRând 2 hook\\nRând 3 hook",
+    "title": "Main video title",
+    "description": "Hook line 1\\nHook line 2\\nHook line 3",
     "tags": ["tag1", "tag2", "tag3"]
   }},
   "chapters": [
-    {{"timestamp": "00:00:00", "title": "Titlu capitol"}}
+    {{"timestamp": "00:00:00", "title": "Chapter title"}}
   ],
   "shorts": [
     {{
       "start": "00:05:23",
       "end": "00:06:45",
       "score": 9,
-      "reason": "Demo unic pe care ChatGPT nu îl poate face — moment de wow clar",
-      "title": "Titlu Short captivant (max 60 chars)",
-      "hook": "Prima propoziție exactă din segment",
-      "description": "Rând 1 descriere Short\\nRând 2 descriere Short",
+      "reason": "A demo no other tool can do — a clear wow moment",
+      "title": "Catchy Short title (max 60 chars)",
+      "hook": "Exact first sentence of the segment",
+      "description": "Short description line 1\\nShort description line 2",
       "tags": ["tag1", "tag2", "tag3", "tag4", "tag5"],
       "hashtags": "#Shorts #hashtag1 #hashtag2"
     }}
@@ -167,15 +181,17 @@ def extract_segment_transcript(srt_path, start_str, end_str):
 
 
 def analyze_short_with_deepseek(transcript, segment_name, start, end):
-    prompt = f"""Ești un editor YouTube expert în Shorts virale.
+    language = language_name(output_language())
+    prompt = f"""You are a YouTube editor expert in viral Shorts.
 
-Generează metadata pentru un Short YouTube bazat pe transcriptul de mai jos.
-Numele segmentului: {segment_name} ({start} → {end})
+Write the metadata of a YouTube Short from the transcript below.
+Segment name: {segment_name} ({start} → {end})
+Write every text value in natural {language}.
 
-Returnează EXCLUSIV JSON valid:
+Return ONLY valid JSON:
 {{
-  "title": "titlu captivant max 60 caractere",
-  "description": "rând 1 hook\\nrând 2 context sau call to action",
+  "title": "catchy title, at most 60 characters",
+  "description": "line 1 hook\\nline 2 context or call to action",
   "tags": ["tag1", "tag2", "tag3", "tag4", "tag5"],
   "hashtags": "#Shorts #hashtag1 #hashtag2"
 }}
@@ -198,7 +214,10 @@ def generate_shorts_metadata(srt_file, config_path, shorts_dir, youtube_url):
     with open(config_path, encoding="utf-8") as f:
         config = yaml.safe_load(f)
     segments = config.get("segments", [])
-    if youtube_url == "[LINK VIDEO PRINCIPAL]" and config.get("youtube_url"):
+    words = labels(output_language())
+    if youtube_url is None:
+        youtube_url = words["main_link"]
+    if youtube_url == words["main_link"] and config.get("youtube_url"):
         youtube_url = config["youtube_url"]
     shorts_dir = Path(shorts_dir)
     shorts_dir.mkdir(parents=True, exist_ok=True)
@@ -210,27 +229,27 @@ def generate_shorts_metadata(srt_file, config_path, shorts_dir, youtube_url):
         transcript = extract_segment_transcript(srt_file, start, end)
         meta = analyze_short_with_deepseek(transcript, name, start, end)
         tags_text = ", ".join(meta.get("tags", []))
-        content = f"""=== TITLU ===
+        content = f"""=== {words['title_block']} ===
 {meta.get('title', '')}
 
-=== DESCRIERE ===
+=== {words['description_block']} ===
 {meta.get('description', '')}
 
-Clip complet: {youtube_url}
+{words['full_clip']}: {youtube_url}
 
 {meta.get('hashtags', '#Shorts')}
 
-=== TAGS ===
+=== {words['tags_block']} ===
 {tags_text}
 
-=== INTERVAL DIN VIDEO ORIGINAL ===
+=== {words['interval_block']} ===
 {start} → {end}
 """
         out = shorts_dir / f"{name}_metadata.txt"
         with open(out, "w", encoding="utf-8") as f:
             f.write(content)
         print(f"     ✓ {out.name}")
-        print(f"     Titlu: {meta.get('title', '—')}")
+        print(f"     Title: {meta.get('title', '—')}")
 
 
 def save_video_metadata(result, chapters, out_dir, basename):
@@ -238,15 +257,16 @@ def save_video_metadata(result, chapters, out_dir, basename):
     chapters_text = "\n".join(f"{ch['timestamp']} {ch['title']}" for ch in chapters)
     tags_text = ", ".join(video.get("tags", []))
 
-    content = f"""=== TITLU ===
+    words = labels(output_language())
+    content = f"""=== {words['title_block']} ===
 {video.get('title', '')}
 
-=== DESCRIERE ===
+=== {words['description_block']} ===
 {video.get('description', '')}
 
 {chapters_text}
 
-=== TAGS ===
+=== {words['tags_block']} ===
 {tags_text}
 """
     out = Path(out_dir) / f"{basename}_video_metadata.txt"
@@ -257,20 +277,22 @@ def save_video_metadata(result, chapters, out_dir, basename):
 
 def save_short_metadata(short, index, output_path, youtube_url):
     tags_text = ", ".join(short.get("tags", []))
-    content = f"""=== TITLU ===
+    words = labels(output_language())
+    youtube_url = youtube_url or words["main_link"]
+    content = f"""=== {words['title_block']} ===
 {short.get('title', '')}
 
-=== DESCRIERE ===
+=== {words['description_block']} ===
 {short.get('description', '')}
 
-Clip complet: {youtube_url}
+{words['full_clip']}: {youtube_url}
 
 {short.get('hashtags', '#Shorts')}
 
-=== TAGS ===
+=== {words['tags_block']} ===
 {tags_text}
 
-=== INTERVAL DIN VIDEO ORIGINAL ===
+=== {words['interval_block']} ===
 {short['start']} → {short['end']}
 """
     output_path = Path(output_path)
@@ -296,13 +318,13 @@ def cut_shorts(selected, video_file, youtube_url, out_dir):
             f'-c:v libx264 -crf 23 -preset ultrafast -c:a aac '
             f'"{output}"'
         )
-        print(f"\n  Tai short {i}/{len(selected)}: {s['start']} → {s['end']}")
+        print(f"\n  Cutting short {i}/{len(selected)}: {s['start']} → {s['end']}")
         ret = os.system(cmd)
         if ret == 0:
             save_short_metadata(s, i, output, youtube_url)
-            print(f"  ✓ Salvat: {output}")
+            print(f"  ✓ Saved: {output}")
         else:
-            print(f"  ✗ Eroare la short {i}")
+            print(f"  ✗ Error on short {i}")
 
     return shorts_dir
 
@@ -325,7 +347,7 @@ def parse_selection(raw, shorts):
 
 def ask_selection(shorts, choice=None):
     if choice is None:
-        print("\nCare vrei să tai? (ex: 1,3,5 | all | none): ", end="")
+        print("\nWhich ones to cut? (e.g. 1,3,5 | all | none): ", end="")
         choice = input()
     return parse_selection(choice, shorts)
 
@@ -364,11 +386,11 @@ def run_analysis(srt_file, video_file, youtube_url, shorts_config_path, select, 
     shorts_dir = out_dir / "shorts"
 
     try:
-        # --- Metadata per short din config ---
+        # --- Metadata per short from the config ---
         if shorts_config_path:
-            print(f"\nGenerez metadata per short din {shorts_config_path}...")
+            print(f"\nWriting metadata per short from {shorts_config_path}...")
             generate_shorts_metadata(srt_file, shorts_config_path, shorts_dir, youtube_url)
-            print(f"\nMetadata shorturi salvate în: {shorts_dir}/")
+            print(f"\nShorts metadata saved in: {shorts_dir}/")
             print(f"LLM cost: ${get_client().spent_usd:.4f}")
             return {
                 "ok": True,
@@ -379,65 +401,66 @@ def run_analysis(srt_file, video_file, youtube_url, shorts_config_path, select, 
 
         basename = srt_file.stem
 
-        print(f"Parsez {srt_file}...")
+        print(f"Parsing {srt_file}...")
         segments = parse_srt(srt_file)
-        print(f"  {len(segments)} segmente găsite")
+        print(f"  {len(segments)} segments found")
 
         transcript = format_transcript(segments)
         if len(transcript) > BATCH_CHARS:
-            print(f"  Transcript lung ({len(transcript)} chars) — trimit primele {BATCH_CHARS} chars")
+            print(f"  Long transcript ({len(transcript)} chars) — sending the first {BATCH_CHARS} chars")
             transcript = transcript[:BATCH_CHARS]
 
-        print("Trimit la DeepSeek pentru analiză...")
+        print("Sending to the model for analysis...")
         result = analyze_with_deepseek(transcript)
 
-        # --- Metadata video principal ---
+        # --- Main video metadata ---
         chapters = result.get("chapters", [])
         meta_file = save_video_metadata(result, chapters, out_dir, basename)
         print("\n" + "=" * 50)
         print(f"VIDEO METADATA → {meta_file}")
         print("=" * 50)
         video = result.get("video", {})
-        print(f"Titlu : {video.get('title', '—')}")
+        print(f"Title : {video.get('title', '—')}")
         chapters_text = "\n".join(f"{ch['timestamp']} {ch['title']}" for ch in chapters)
-        print(f"\nCapitole:\n{chapters_text}")
+        print(f"\nChapters:\n{chapters_text}")
 
-        # --- Shorts candidate: afișează rankat + salvează ---
+        # --- Shorts candidates: print ranked and save ---
         shorts = result.get("shorts", [])
         shorts_sorted = sorted(shorts, key=lambda x: x.get("score", 0), reverse=True)
 
         print(f"\n{'=' * 50}")
-        print(f"SEGMENTE CANDIDATE SHORTS ({len(shorts_sorted)} găsite, rankat după potențial)")
+        print(f"SHORTS CANDIDATES ({len(shorts_sorted)} found, ranked by potential)")
         print("=" * 50)
+        words = labels(output_language())
         lines = []
         for i, s in enumerate(shorts_sorted, 1):
             print(f"\n[{i}] ★{s.get('score', '?')}/10  {s['start']} → {s['end']}")
             print(f"    {s['title']}")
             print(f"    Hook   : {s.get('hook', '—')}")
-            print(f"    Motiv  : {s.get('reason', '—')}")
+            print(f"    Reason : {s.get('reason', '—')}")
             lines.append(f"[{i}] ★{s.get('score', '?')}/10  {s['start']} → {s['end']}")
             lines.append(f"    {s['title']}")
-            lines.append(f"    Hook   : {s.get('hook', '—')}")
-            lines.append(f"    Motiv  : {s.get('reason', '—')}")
+            lines.append(f"    {words['hook']:<7}: {s.get('hook', '—')}")
+            lines.append(f"    {words['reason']:<7}: {s.get('reason', '—')}")
             lines.append("")
 
         candidates_file = out_dir / f"{basename}_shorts_candidates.txt"
         with open(candidates_file, "w", encoding="utf-8") as f:
-            f.write(f"SHORTURI CANDIDATE — {basename}\n")
+            f.write(f"{words['candidates_heading']} — {basename}\n")
             f.write("=" * 50 + "\n\n")
             f.write("\n".join(lines))
-        print(f"\nCandidați salvați → {candidates_file.name}")
+        print(f"\nCandidates saved → {candidates_file.name}")
 
         if select is None and not sys.stdin.isatty():
             raise AnalysisError(
                 "--select is required when stdin is not a terminal (1,3,5 | all | none)"
             )
 
-        # --- Confirmare tăiere ---
+        # --- Confirm the cuts ---
         try:
             selected = ask_selection(shorts_sorted, select)
         except EOFError:
-            print("Mod non-interactiv — nicio tăiere. Gata.")
+            print("Non-interactive — nothing cut. Done.")
             print(f"LLM cost: ${get_client().spent_usd:.4f}")
             return {
                 "ok": True,
@@ -449,7 +472,7 @@ def run_analysis(srt_file, video_file, youtube_url, shorts_config_path, select, 
                 **summary_fields(started, spent_usd()),
             }, EXIT_OK
         if not selected:
-            print("Nicio tăiere. Gata.")
+            print("Nothing cut. Done.")
             print(f"LLM cost: ${get_client().spent_usd:.4f}")
             return {
                 "ok": True,
@@ -462,10 +485,10 @@ def run_analysis(srt_file, video_file, youtube_url, shorts_config_path, select, 
             }, EXIT_OK
 
         print(f"\n{'=' * 50}")
-        print(f"TĂIERE {len(selected)} SHORTS")
+        print(f"CUTTING {len(selected)} SHORTS")
         print("=" * 50)
         cut_shorts(selected, video_file, youtube_url, out_dir)
-        print(f"\nShorts salvate în: {out_dir}/shorts/")
+        print(f"\nShorts saved in: {out_dir}/shorts/")
         print(f"LLM cost: ${get_client().spent_usd:.4f}")
         return {
             "ok": True,
@@ -485,23 +508,23 @@ def run_analysis(srt_file, video_file, youtube_url, shorts_config_path, select, 
 
 def main():
     started = time.monotonic()
-    handle_help(["Utilizare: python3 analyze_srt.py subtitles.srt video.mp4 [youtube_url] [--shorts-config config.yaml] [--select 1,3,5|all|none] [--json]"])
+    handle_help(["Usage: python3 analyze_srt.py subtitles.srt video.mp4 [youtube_url] [--shorts-config config.yaml] [--select 1,3,5|all|none] [--json]"])
     positionals, shorts_config_path, select, json_out = parse_args(sys.argv[1:])
     if len(positionals) < 2:
         print(
-            "Utilizare: python3 analyze_srt.py subtitles.srt video.mp4 [youtube_url] "
+            "Usage: python3 analyze_srt.py subtitles.srt video.mp4 [youtube_url] "
             "[--shorts-config config.yaml] [--select 1,3,5|all|none] [--json]"
         )
         sys.exit(EXIT_USAGE)
 
     srt_file = Path(positionals[0]).expanduser().resolve()
     video_file = Path(positionals[1]).expanduser().resolve()
-    youtube_url = positionals[2] if len(positionals) > 2 else "[LINK VIDEO PRINCIPAL]"
+    youtube_url = positionals[2] if len(positionals) > 2 else None
 
     for label, path in [("SRT", srt_file), ("Video", video_file)]:
         if not path.exists():
-            print(f"[eroare] {label} negăsit: {path}")
-            print("Folosește căi absolute (ex: <clip-folder>/Export/subtitles/<clip>_RO.srt)")
+            print(f"[error] {label} not found: {path}")
+            print("Use absolute paths (e.g. <clip-folder>/Export/subtitles/<clip>_EN.srt)")
             sys.exit(EXIT_USAGE)
 
     try:

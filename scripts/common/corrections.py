@@ -5,13 +5,15 @@ plain, case-sensitive text substitution over the whole file. A leading ``*`` on
 the wrong side also fixes the capitalised variant (first letter only), off by
 default. ``correct_srt.py`` applies the list to an .srt and
 ``shorts_generator.py`` applies it to the word text of a timeline
-``_words.json``. A missing corrections file falls back to
+``_words.json``. Each language has its own list (``default_corrections_file``). A missing corrections file falls back to
 ``corrections_example.txt`` (no corrections).
 """
 
 import sys
 from collections import namedtuple
 from pathlib import Path
+
+from common.wordlists import word_list
 
 CORRECTIONS_FILE = Path(__file__).resolve().parents[1] / "corrections.txt"
 CORRECTIONS_EXAMPLE_FILE = Path(__file__).resolve().parents[1] / "corrections_example.txt"
@@ -50,6 +52,13 @@ def load_corrections(path):
     return corrections
 
 
+def default_corrections_file(language, base=CORRECTIONS_FILE):
+    """The corrections list of ``language``: ``base`` itself or a sibling with the code."""
+    if word_list(language, "unsuffixed_corrections"):
+        return Path(base)
+    return Path(base).with_name(f"corrections_{language}.txt")
+
+
 def resolve_corrections_file(path, example=None):
     """Return the corrections file to read, falling back to the example when missing."""
     path = Path(path)
@@ -57,8 +66,7 @@ def resolve_corrections_file(path, example=None):
         return path
     example = Path(example) if example is not None else CORRECTIONS_EXAMPLE_FILE
     print(
-        f"[warning] Fișierul de corecturi lipsește: {path}. "
-        f"Folosesc exemplul: {example}",
+        f"[warning] corrections file not found: {path}; using the example: {example}",
         file=sys.stderr,
     )
     if example.exists():
