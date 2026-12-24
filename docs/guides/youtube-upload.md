@@ -23,7 +23,9 @@ Check before each step that your new project is the one selected in the top bar.
 
 ### Testing or In production
 
-Google ties the 7-day login to "Testing". To avoid it, press **Publish app** on the [Audience page](https://console.cloud.google.com/auth/audience), if possible before the first login; if you logged in earlier, log in again afterwards. This changes who may log in to your Google app. It does not publish any video: uploads stay private.
+Google ties the 7-day login to "Testing". To avoid it, press **Publish app** on the [Audience page](https://console.cloud.google.com/auth/audience), if possible before the first login; if you logged in earlier, log in again afterwards. If the button cannot be pressed, fill in the "App domain" links on the [Branding page](https://console.cloud.google.com/auth/branding) first (home page, privacy policy, terms of service) and save. Leave the logo empty: with a logo, Google asks you to submit the app for verification. **Back to testing** on the Audience page undoes the change.
+
+This changes who may log in to your Google app. It does not publish any video: uploads stay private.
 
 An app with fewer than 100 users can be used without Google's verification ([when verification is not needed](https://support.google.com/cloud/answer/13464323)), but the login may show an "unverified app" warning. Keep the client file private either way.
 
