@@ -50,6 +50,7 @@ def test_calm_brief_prefers_the_slow_track(tmp_path, monkeypatch):
 
 
 def test_energetic_brief_prefers_the_fast_track(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(music_pick, "measure_track", fake_measure)
     library = build_library(tmp_path)
     summary = music_pick.run(library, brief="fast energetic party edit")
