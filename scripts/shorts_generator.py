@@ -75,7 +75,7 @@ DEFAULT_SAFE_ZONE_FRAC = 0.33
 DEFAULT_SCALE_ACTIVE_WORD = False
 
 ENGINES = ("builtin", "openshorts")
-DEFAULT_PRO = {"background": 1.0, "grade": False}
+DEFAULT_PRO = {"background": 1.0, "grade": False, "cut_pauses": True, "movement": True}
 # Pro mode moves closer to the face, so the captions sit lower to stay under the chin.
 PRO_SAFE_ZONE_FRAC = 0.2
 
@@ -848,13 +848,16 @@ def engine_settings(config: dict, engine: str | None = None):
     if pro is True:
         pro = {}
     if not isinstance(pro, dict) or set(pro) - set(DEFAULT_PRO):
-        raise RuntimeError("'pro_mode:' must be true, false or a mapping with background and grade")
+        raise RuntimeError(
+            "'pro_mode:' must be true, false or a mapping with background, grade, cut_pauses and movement"
+        )
     pro = {**DEFAULT_PRO, **pro}
     background = pro["background"]
     if isinstance(background, bool) or not isinstance(background, (int, float)) or not 0 <= background <= 1:
         raise RuntimeError("'pro_mode.background' must be a number from 0 (black) to 1 (unchanged)")
-    if not isinstance(pro["grade"], bool):
-        raise RuntimeError("'pro_mode.grade' must be true or false")
+    for key in ("grade", "cut_pauses", "movement"):
+        if not isinstance(pro[key], bool):
+            raise RuntimeError(f"'pro_mode.{key}' must be true or false")
     if engine != "openshorts":
         raise RuntimeError("'pro_mode:' needs 'engine: openshorts'")
     return engine, pro
@@ -1148,7 +1151,7 @@ def main(argv=None) -> int:
                 log(f"     [warn] no pro mode: {framing['note']}")
             words = words_after_cuts(words, framing["keep"])
             source, cut_start, cut_end = str(framed), 0, probe_duration(framed)
-            if framing["pro"]:
+            if framing["pro"] and pro["movement"]:
                 caption_bottom = pro_safe_zone
 
         ass_path = auto_dir / f"{name}_karaoke.ass"

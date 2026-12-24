@@ -125,8 +125,8 @@ yt openshorts_setup --use candidate   # after the user accepted the result; --us
 ```
 
 - Choose it with `engine: openshorts` in the config or `--engine openshorts`; `--engine builtin` goes back. A failure is exit 3, never a silent change of engine.
-- `pro_mode: {background: 1.0, grade: false}` cuts the pauses and changes the framing at every cut. `background` is the light the background keeps (1 unchanged, 0 black). A clip that is not one person talking to the camera is framed without it, with a warning.
-- With pro mode the captions sit lower (0.2) unless `karaoke.safe_zone_frac` is set.
+- `pro_mode: {background: 1.0, grade: false}` cuts the pauses and changes the framing at every cut. `background` is the light the background keeps (1 unchanged, 0 black). `cut_pauses` and `movement` (both default true, independent) turn off one half: `cut_pauses: false` keeps the pauses, `movement: false` keeps the framing still. A clip that is not one person talking to the camera is framed without it, with a warning.
+- With pro mode and `movement` on, the captions sit lower (0.2) unless `karaoke.safe_zone_frac` is set.
 - `layout: split` and `x_offset` segments are framed by the builtin engine.
 
 ## Step 3: check what it printed, per segment

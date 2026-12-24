@@ -2,7 +2,8 @@
 """Runs inside the OpenShorts image: frame clips as 9:16 with its own functions.
 
 ``worker.py JOB RESULT``. JOB is ``{"clips": [{"source", "output", "words", "pro"}]}``;
-``pro`` is null or ``{"background": 0..1, "grade": bool}``. RESULT lists, per clip,
+``pro`` is null or ``{"background": 0..1, "grade": bool, "cut_pauses": bool, "movement": bool}``
+(the last two default to true). RESULT lists, per clip,
 the layouts used and the stretches kept, in seconds of the source clip.
 """
 
@@ -26,6 +27,20 @@ def set_look(pro_mode, look):
         pro_mode.static_gain = lambda width, height: np.ones((height // 2, width // 2), np.float32)
 
 
+def set_edit(pro_mode, look):
+    """Turn off the pause cuts or the framing changes; the shots stay, the background dimming needs them."""
+    import numpy as np
+
+    if not look.get("cut_pauses", True):
+        if not hasattr(pro_mode, "silences"):
+            raise RuntimeError("this OpenShorts version has no way to keep the pauses in pro mode")
+        pro_mode.silences = lambda *args, **kwargs: []
+    if not look.get("movement", True):
+        if not hasattr(pro_mode, "frame_matrix"):
+            raise RuntimeError("this OpenShorts version has no way to keep the framing still in pro mode")
+        pro_mode.frame_matrix = lambda *args, **kwargs: np.eye(2, 3, dtype=np.float32)
+
+
 def frame(clip):
     import layout_ranges
     import main
@@ -40,6 +55,7 @@ def frame(clip):
     import pro_mode
 
     set_look(pro_mode, look)
+    set_edit(pro_mode, look)
     try:
         if not pro_mode.suggested(framed, ranges):
             raise pro_mode.NotApplicable("not one person talking to the camera")
