@@ -5236,3 +5236,17 @@ README short and its links resolving.
 **Why not A:** a new dependency and a second copy of every prompt, for two tools' worth of labels.
 
 **Consequence:** console messages of the transcript tools are English; a language without a word list cuts no filler and says so; the web app, the director, `thumbnail.py` and the log lines of `shorts_generator.py` are unchanged.
+
+---
+
+## [2026-12-24] Voice track from the subtitle: local cloned voice (#147)
+
+**Context:** a clip published in a second language needs a spoken track, not only subtitles. Studio takes one audio file per added language and cannot trim or re-sync it, so the file must already be in step with the picture. Scripts that did this by hand produced full clips the owner approved.
+
+**Options:** (A) a cloud dubbing service; (B) a ready-made dubbing application with its own web app and lip sync; (C) one tool around local models, following the method of the working scripts.
+
+**Decision:** C. `dub.py`: sentences from the subtitle, Demucs separation (two passes, because one leaves a faint copy of the voice where there is no music; the first pass is kept only where there is music), takes from Qwen3-TTS (default) or Chatterbox, a Whisper check, fitting without cutting words, mix and mux. Each model has its own environment outside the repository and is run by a small worker with a JSON job file, offline. Takes are named by a hash of engine, model, voice, language and text, so a rerun or an edited phrase generates only what is missing.
+
+**Why not:** A sends the voice and the audio off the computer and costs money; B is a second web app and more than the track needs.
+
+**Consequence:** new skill `yt-dub`, guide `docs/guides/dub.md`, config section `dub`; no new dependency in the main environment; not part of the publish chain.

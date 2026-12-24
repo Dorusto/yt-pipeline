@@ -63,6 +63,10 @@ Current state, one line per rule, with the `DECISIONS.md` entry date it comes fr
 - No ComfyUI: music, SFX and clean-up are plain Python tools, one model loaded at a time. — 2026-10-13
 - No torch unless needed; the encoder is `h264_nvenc` with an NVIDIA GPU, `h264_videotoolbox` on macOS, else `libx264`, with a runtime retry to `libx264`. — 2026-10-12 / 2026-10-14
 
+## Dubbing
+
+- `scripts/dub.py` runs its models only through workers in `scripts/dub_workers/`, started by `scripts/common/dub_engines.py` with the interpreter and model folder of the `dub:` config section (Whisper: the pipeline's own Python): offline, one heavy step at a time, low priority, `dub.threads` threads; it never downloads a model. Demucs runs twice and the first pass's background is used only where it is louder than -40 dBFS, the second elsewhere. Words are never cut (tempo at most 1.12, late is reported), an existing video or audio output is replaced only with `--overwrite`, and only your own voice or one with written consent is cloned. — 2026-12-24 (#147)
+
 ## Tool exit codes
 
 - One table for every tool (AUDIT F08): `0` success; `1` finished, but found something a human must look at (check-type tools, suspect results); `2` usage, input or config error, nothing ran (bad flags, missing input file, missing or broken config); `3` runtime failure after work started (external program, model call, disk). The four constants live in `scripts/common/exit_codes.py` (`EXIT_OK`, `EXIT_ATTENTION`, `EXIT_USAGE`, `EXIT_RUNTIME`) and every `main()` returns them. `scripts/mode_b.py` is the one exception and keeps its documented 0/1/2/3 meanings (all clear / suspect / incomplete / error). — 2026-10-23 (AUDIT lot 3b1)

@@ -49,7 +49,7 @@
     {
       "name": "yt-publish",
       "source": "./",
-      "description": "Publish tools: transcript, publish, recap-meta, thumbnail, audio-clean.",
+      "description": "Publish tools: transcript, publish, recap-meta, thumbnail, audio-clean, dub.",
       "author": {
         "name": "Dorusto",
         "url": "https://github.com/Dorusto"
@@ -62,7 +62,8 @@
         "./.claude/skills/yt-publish",
         "./.claude/skills/yt-recap-meta",
         "./.claude/skills/yt-thumbnail",
-        "./.claude/skills/yt-audio-clean"
+        "./.claude/skills/yt-audio-clean",
+        "./.claude/skills/yt-dub"
       ],
       "mcpServers": {
         "yt": {
