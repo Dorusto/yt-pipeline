@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Private YouTube upload (optional): `youtube_upload.py` sends a publish kit through youtubeuploader, always private and without notifying subscribers, with one subtitle and optionally a category (`--category`) and an existing playlist (`--playlist`); `publish.py --kit --upload` runs it as the last step. Guide: `docs/guides/youtube-upload.md` (#186).
 - Dubbing (experimental): `dub.py` makes a voice track in another language from the finished video and its subtitle, with a local cloned voice (Qwen3-TTS or Chatterbox) over the music and effects that Demucs keeps; Whisper checks every take, words are never cut, and it writes the dubbed MP4 (picture copied), the audio alone and `dub.json`. Setup: `docs/guides/dub.md` (#147).
 - Shorts pro mode: separate switches `pro_mode.cut_pauses` and `pro_mode.movement`, both on by default (#196).
 - Shorts (experimental): `shorts_generator.py --engine openshorts` lets OpenShorts frame the picture, with an optional pro mode and a setting for the background light; moments and captions stay ours and `builtin` stays the default. `openshorts_setup.py` installs, updates and switches its version.

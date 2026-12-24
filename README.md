@@ -25,7 +25,8 @@ another version.
 | Shorts framed by OpenShorts (option) | Tested by the owner | [#196](https://github.com/Dorusto/yt-pipeline/issues/196), 2026-12-24 |
 | Background removal (cut-out of the speaker) | Not confirmed | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
 | Find B-roll in your own footage | Planned, by hand today | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
-| Upload to YouTube as private | Planned | [#186](https://github.com/Dorusto/yt-pipeline/issues/186) |
+| Upload to YouTube as private | Tested by the owner | [#186](https://github.com/Dorusto/yt-pipeline/issues/186), 2026-12-24 |
+| Voice track in another language, cloned locally | Tested by the owner | [#147](https://github.com/Dorusto/yt-pipeline/issues/147), 2026-12-24 |
 | Holiday recap: AI director picks shots, cuts to music | Frozen | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
 | Web app for the phone (tested by the owner, 2026-10-23) | Frozen | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24; [releases](docs/RELEASES.md) |
 

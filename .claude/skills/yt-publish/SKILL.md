@@ -1,6 +1,6 @@
 ---
 name: yt-publish
-description: Build the publish kit for an edit — turn a FilmCraft project or an edit.json plus per-source Whisper word JSON files into a timeline .srt and a flat _words.json for the final cut, or run the publish chain in one command. Use when the user wants subtitles for an assembled edit, a timeline word list for the cut, asks to map existing word timestamps onto the edit's clips, wants to transcribe a clip to .srt + word JSON, wants the publish kit run end to end, or wants the Studio upload sheet. Trigger phrases - "fă subtitrarea pentru montaj", "subtitrări din proiectul FilmCraft", "words.json pentru edit", "subtitles from the edit", "timeline subtitles", "map words onto the cut", "transcrie clipul în srt", "transcribe the clip to words.json", "rulează lanțul de publicare", "publish chain", "subtitles to metadata in one command", "publish.py", "fă publish kit-ul", "pregătește upload-ul manual", "studio.md", "publish kit". Not for `yt-transcript`, `correct_srt.py`, `director`/`llm_director` or `render`.
+description: Build the publish kit for an edit — turn a FilmCraft project or an edit.json plus per-source Whisper word JSON files into a timeline .srt and a flat _words.json for the final cut, or run the publish chain in one command. Use when the user wants subtitles for an assembled edit, a timeline word list for the cut, asks to map existing word timestamps onto the edit's clips, wants to transcribe a clip to .srt + word JSON, wants the publish kit run end to end, or wants the Studio upload sheet. Trigger phrases - "fă subtitrarea pentru montaj", "subtitrări din proiectul FilmCraft", "words.json pentru edit", "subtitles from the edit", "timeline subtitles", "map words onto the cut", "transcrie clipul în srt", "transcribe the clip to words.json", "rulează lanțul de publicare", "publish chain", "subtitles to metadata in one command", "publish.py", "fă publish kit-ul", "pregătește upload-ul manual", "studio.md", "urcă pe YouTube". Not for `yt-transcript`, `correct_srt.py`, `director`/`llm_director` or `render`.
 compatibility: Run with the `yt` entry point on PATH. Step 1 makes no model calls and needs no new dependencies; step 2 needs openai-whisper + torch on the real machine but runs offline with --backend mock. Reads a FilmCraft project (JSON, schema filmcraft-project) or an edit.json (schemas/edit.schema.json) and one Whisper word JSON per source clip. Step 4 chains steps 1-3 plus correct_srt.py, translate_srt.py and thumbnail.py as subprocesses; it calls no model itself and runs offline with a mock config. Step 5 is the standalone `publish_kit.py`: it reads the chain's outputs and links them into `<final video folder>/kit/`; `--kit-loudness` runs loudness.py as a subprocess. Originals are read-only; outputs are derived and overwritten on re-run.
 ---
 
@@ -153,3 +153,21 @@ yt publish_kit --project DIR --final-video FILE \
 - Step 3 writes only the draft; it never uploads, renders a thumbnail or translates the transcript (that is `translate_srt.py`).
 - Step 5 never uploads to YouTube or TikTok (no API, no OAuth) and never imports subtitles into a FilmCraft caption track; it only links the chain's outputs and writes `studio.md` for a manual Studio upload.
 - Neither step styles subtitles, reads video tracks, caption tracks or markers, or renders anything.
+
+
+## Upload as private (optional)
+
+`youtube_upload.py` sends a kit to YouTube through the external program youtubeuploader. Always private, subscribers not notified; no flag or config key changes that. Setup and limits: `docs/guides/youtube-upload.md`.
+
+```bash
+yt youtube_upload --kit <video folder>/kit --dry-run --json
+yt youtube_upload --kit <video folder>/kit [--caption-language CODE] [--playlist ID_OR_LINK] [--category NUMBER] [--login] [--again] --json
+```
+
+- Run the dry run first and show the owner the result. Upload only after a clear yes, and use `--login` or `--again` only when the owner asks.
+- What goes up is what `studio.md` says (title, description per language, tags), the video, `thumbnail.jpg` and one subtitle (the clip language unless `--caption-language`). The other subtitles are listed in `by_hand`: tell the owner to add them in Studio.
+- Settings: `--uploader`, `--secrets`, `--token`, else `YT_PIPELINE_YOUTUBE_UPLOADER`, `_SECRETS`, `_TOKEN`, else `youtube.uploader`, `.client_secrets`, `.token`. The two files must be outside the repository, the kit and the video folder.
+- `youtube_upload.json` in the kit records the upload and blocks a second one.
+- `--json`: `{"ok": true, "dry_run": false, "privacy": "private", "command": [...], "metadata": {...}, "files": {...}, "by_hand": [...], "warnings": [...], "video_id": "...", "record": "...", "wall_time_s": 1.0, "llm_cost_usd": 0.0}`.
+- Exit codes: `0` success, `2` nothing ran (bad kit or setting, already uploaded, login missing or expired), `3` the upload failed; the error says when the video is on YouTube anyway.
+- `publish.py --kit --upload` runs it after the kit (`--upload-dry-run` for its dry run).

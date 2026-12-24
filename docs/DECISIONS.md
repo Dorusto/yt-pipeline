@@ -4,6 +4,18 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-24] Optional private upload through youtubeuploader (#186)
+
+**Context:** the manual kit (2026-10-21) was chosen because uploads from unaudited API projects stayed locked as private. Google reversed that lock on 2 November 2026 (API revision history).
+
+**Options:** (A) our own API client, which adds Google dependencies and OAuth code; (B) call youtubeuploader (Apache-2.0); (C) stay manual.
+
+**Decision:** B, as an optional step. The upload is always private and nobody is notified; publishing stays a click in Studio. The kit's `studio.md` is the input, so the owner's edits go up. One subtitle per run, the others by hand. A record file in the kit blocks a second upload.
+
+**Trade-offs:** youtubeuploader opens a browser by itself when the login expired, so without `--login` it runs with stand-ins for the browser openers on `PATH` and is stopped (Linux and macOS; on Windows only the stop on its message).
+
+---
+
 ## [2026-12-24] Shorts: OpenShorts frames the picture, moments and captions stay ours (#181, #196)
 
 **Context:** both tools ran on the same moments of one talking-head clip and two travel fragments.

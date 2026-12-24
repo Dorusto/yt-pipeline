@@ -87,6 +87,7 @@ for the rules that depend on review alone (no program can check them).
 | Safety rules — corrections capitalised variant | `tests/test_correct_srt.py` |
 | Safety rules — publish.py verify step | `tests/test_publish.py` |
 | Safety rules — manual-upload kit is its own tool | `tests/test_publish_kit.py` |
+| Safety rules — YouTube upload is optional and always private | `tests/test_youtube_upload.py` |
 | Safety rules — reframe moving crop path | `tests/test_reframe.py`, `tests/test_smooth_crop.py` |
 | Safety rules — every tool standalone with --help and --json | `tests/test_tool_contract.py` |
 | Safety rules — no blocking prompt | `tests/test_shorts_generator.py` |

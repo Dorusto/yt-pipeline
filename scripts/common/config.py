@@ -22,6 +22,11 @@ VALID_BACKENDS = ("openrouter", "mock")
 BACKEND_GROUPS = ("text", "vision", "translation")
 ROLE_BACKENDS = ("agent", "local", "api")
 AGENT_ANSWERS_ENV = "YT_AGENT_ANSWERS"
+YOUTUBE_SETTINGS = {
+    "uploader": "YT_PIPELINE_YOUTUBE_UPLOADER",
+    "client_secrets": "YT_PIPELINE_YOUTUBE_SECRETS",
+    "token": "YT_PIPELINE_YOUTUBE_TOKEN",
+}
 
 
 class ConfigError(RuntimeError):
@@ -143,6 +148,17 @@ def _validate_backends(data):
         raise ConfigError("agent.answers_dir must be a non-empty string")
 
 
+def _validate_youtube(section):
+    """Check ``youtube``: only where the uploader and its login files are; nothing about privacy."""
+    if section is None:
+        return
+    if not isinstance(section, dict) or set(section) - set(YOUTUBE_SETTINGS):
+        raise ConfigError(f"youtube keys must be among: {', '.join(YOUTUBE_SETTINGS)}")
+    for key, value in section.items():
+        if not isinstance(value, str) or not value:
+            raise ConfigError(f"youtube.{key} must be a non-empty string")
+
+
 def _validate_language(section):
     """Check ``language``: ``clip`` is one code, ``publish`` one or two codes."""
     if section is None:
@@ -198,6 +214,7 @@ def _validate(data):
     if backend not in VALID_BACKENDS:
         raise ConfigError("llm_backend must be 'openrouter' or 'mock'")
     _validate_backends(data)
+    _validate_youtube(data.get("youtube"))
     _validate_language(data.get("language"))
 
     mock_text = data.get("llm_mock_text")
@@ -647,6 +664,17 @@ def costs_db(cli_value=None, config=None):
         if value:
             return Path(value).expanduser()
     return None
+
+
+def youtube_setting(key, cli_value=None, config=None):
+    """One upload setting: CLI flag, else its environment variable, else youtube.<key>; None when unset."""
+    if cli_value:
+        return cli_value
+    from_env = os.environ.get(YOUTUBE_SETTINGS[key])
+    if from_env:
+        return from_env
+    data = config if config is not None else load_config()
+    return (data.get("youtube") or {}).get(key)
 
 
 def donation_links(cli_value=None, config=None):

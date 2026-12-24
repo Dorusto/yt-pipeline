@@ -7,12 +7,13 @@ Usage:
         (--fcproj PROJ --sequence NAME [--track T] | --from-edit EDIT.json | --media FILE) \
         [--words-dir DIR] [--name NAME] [--resume] [--force] [--json] \
         [--chapters FILE] \
-        [--kit [--final-video FILE] [--kit-loudness] [--kit-title TITLE]]
+        [--kit [--final-video FILE] [--kit-loudness] [--kit-title TITLE] [--upload [--upload-dry-run]]]
 
 ``publish.py`` is the single entry point for the publish chain: it chains the
 existing station CLIs as subprocesses in order (subs_from_edit or transcribe,
 correct_srt, a subtitle/video match check, a human-review stop, translate_srt,
-thumbnail, metadata and the manual-upload kit), skips a step whose output already
+thumbnail, metadata, the manual-upload kit and, with ``--upload``, the private
+YouTube upload), skips a step whose output already
 exists, keeps a state file in the project folder and prints a ``--json`` summary
 with the wall time and the total LLM cost. With ``--kit`` the manual-upload kit
 is written next to the final video (``<final video folder>/kit/``). It imports
@@ -34,7 +35,7 @@ from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 from common.ffmpeg_tools import probe_duration
 from common.jsonio import now_iso, parse_child_json
-from common.kit import studio_kit_name
+from common.kit import UPLOAD_RECORD_NAME, studio_kit_name
 from common.language import clip_language, translation_languages
 from common.srt import srt_end_seconds
 
@@ -80,6 +81,8 @@ class Context:
         final_video=None,
         kit_loudness=False,
         kit_title=None,
+        upload=False,
+        upload_dry_run=False,
         resume=False,
         force=False,
         json_mode=False,
@@ -112,6 +115,8 @@ class Context:
         self.final_video = final_video
         self.kit_loudness = kit_loudness
         self.kit_title = kit_title
+        self.upload = upload
+        self.upload_dry_run = upload_dry_run
         self.resume = resume
         self.force = force
         self.json_mode = json_mode
@@ -133,7 +138,7 @@ def build_parser():
             " [--photo FILE --title T --keyword K --theme {tech,creator} [--kicker K]]"
             " [--previous-url URL] [--repo-url URL] [--chapters FILE]"
             " [--transcribe-backend {whisper,mock}] [--whisper-model MODEL] [--resume] [--force] [--json]"
-            " [--kit [--final-video FILE] [--kit-loudness] [--kit-title TITLE]]"
+            " [--kit [--final-video FILE] [--kit-loudness] [--kit-title TITLE] [--upload [--upload-dry-run]]]"
         ),
         description=(
             "Run the publish kit for a finished edit: subtitles, corrections, a subtitle/video "
@@ -142,7 +147,7 @@ def build_parser():
         ),
         epilog=(
             "steps: subtitles -> corrections -> verify -> review -> translation -> thumbnail -> "
-            "metadata -> kit (only with --kit)\n"
+            "metadata -> kit (only with --kit) -> upload (only with --upload)\n"
             "example:\n"
             "  python3 scripts/publish.py --project out/ --context ctx.md \\\n"
             "    --fcproj project.fcproj --sequence Main --words-dir words/ --json\n"
@@ -246,6 +251,17 @@ def build_parser():
         help="chosen Studio title (default: the first metadata.json title)",
     )
     parser.add_argument(
+        "--upload",
+        action="store_true",
+        help="with --kit: upload the kit to YouTube as private (youtube_upload.py); off by default",
+    )
+    parser.add_argument(
+        "--upload-dry-run",
+        dest="upload_dry_run",
+        action="store_true",
+        help="with --upload: pass --dry-run to youtube_upload.py; the other steps run as usual",
+    )
+    parser.add_argument(
         "--resume", action="store_true", help="continue past the human-review stop"
     )
     parser.add_argument(
@@ -291,6 +307,10 @@ def validate_thumbnail(args):
 
 def validate_kit(args):
     """Check that the kit flags are only given together with --kit."""
+    if args.upload_dry_run and not args.upload:
+        raise PublishError("--upload-dry-run given without --upload")
+    if args.upload and not args.kit:
+        raise PublishError("--upload given without --kit")
     if args.kit:
         return
     given = [
@@ -343,6 +363,8 @@ def build_context(args):
         final_video=Path(args.final_video).expanduser().resolve() if args.final_video else None,
         kit_loudness=args.kit_loudness,
         kit_title=args.kit_title,
+        upload=args.upload,
+        upload_dry_run=args.upload_dry_run,
         resume=args.resume,
         force=args.force,
         json_mode=args.json,
@@ -511,6 +533,17 @@ def build_steps(ctx):
                 kit_argv += ["--kit-title", ctx.kit_title]
             kit_argv.append("--json")
             steps.append({"name": "kit", "argv": kit_argv})
+            if ctx.upload:
+                upload_argv = [
+                    ctx.python,
+                    "scripts/youtube_upload.py",
+                    "--kit",
+                    str(Path(final_video).parent / KIT_DIR_NAME),
+                ]
+                if ctx.upload_dry_run:
+                    upload_argv.append("--dry-run")
+                upload_argv.append("--json")
+                steps.append({"name": "upload", "argv": upload_argv})
     return steps
 
 
@@ -533,6 +566,8 @@ def step_outputs(name, ctx):
         if final_video is None:
             return []
         return [str(Path(final_video).parent / KIT_DIR_NAME / "studio.md")]
+    if name == "upload" and not ctx.upload_dry_run:
+        return [str(Path(resolve_final_video(ctx)).parent / KIT_DIR_NAME / UPLOAD_RECORD_NAME)]
     return []
 
 
@@ -798,6 +833,7 @@ def run(ctx):
     llm_cost_usd = 0.0
     stopped_at = None
     kit_result = None
+    upload_result = None
     for index, step in enumerate(steps, start=1):
         name = step["name"]
         if name == "review":
@@ -819,7 +855,8 @@ def run(ctx):
             entries.append({"name": name, "status": "skipped", "outputs": []})
             print_progress(ctx, index, total, name, "skipped", 0.0, step["skip_reason"])
             continue
-        if not ctx.force and step_outputs_exist(name, ctx):
+        # An upload is never repeated by --force: each run makes another video.
+        if (not ctx.force or name == "upload") and step_outputs_exist(name, ctx):
             outputs = step_outputs(name, ctx)
             record_step(state, name, "skipped", command=step.get("argv"), outputs=outputs)
             write_state(ctx.project, state)
@@ -861,6 +898,8 @@ def run(ctx):
         entries.append({"name": name, "status": "done", "outputs": result["outputs"]})
         if name == "kit":
             kit_result = parse_child_json(result["stdout"])
+        if name == "upload":
+            upload_result = parse_child_json(result["stdout"])
         print_progress(ctx, index, total, name, "done", result["wall_time_s"], "written")
     wall_time_s = round(time.monotonic() - started, 3)
     outputs = {
@@ -885,6 +924,8 @@ def run(ctx):
     }
     if ctx.kit:
         summary["kit"] = kit_result
+    if ctx.upload:
+        summary["upload"] = upload_result
     return summary
 
 
@@ -915,6 +956,11 @@ def print_human(summary):
             print(f"{key}: {summary['outputs'][key]}")
     if summary.get("kit"):
         print(f"kit: {summary['kit']['output']}")
+    upload = summary.get("upload")
+    if upload:
+        print("upload: dry run" if upload.get("dry_run") else f"upload: private video {upload.get('video_id')}")
+        for path in upload.get("by_hand", []):
+            print(f"add by hand in Studio: {path}")
 
 
 def main(argv=None):

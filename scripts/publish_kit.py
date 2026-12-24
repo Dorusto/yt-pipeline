@@ -29,15 +29,18 @@ from common.config import ConfigError, load_config
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from common.errors import report_error
 from common.jsonio import parse_child_json
-from common.kit import studio_kit_name
+from common.kit import (
+    DESCRIPTION_MAX,
+    KIT_TAGS_MAX,
+    THUMBNAIL_MAX_BYTES,
+    TITLE_MAX,
+    UPLOAD_RECORD_NAME,
+    studio_kit_name,
+)
 from common.language import clip_language, language_name, publish_languages, translation_languages
 from common.sizes import format_size
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-TITLE_MAX = 100
-DESCRIPTION_MAX = 5000
-TAGS_MAX = 500
-THUMBNAIL_MAX_BYTES = 2_000_000
 THUMBNAIL_SIZE = (1280, 720)
 
 
@@ -287,10 +290,10 @@ def collect_kit_checks(project, name, final_video, kit_title, languages=None):
                 checks.append(f"description_{language} {len(full)}/{DESCRIPTION_MAX}")
 
         tags_line = ", ".join(metadata.get("tags") or [])
-        if len(tags_line) > TAGS_MAX:
-            errors.append(f"tags line is {len(tags_line)} characters, over the {TAGS_MAX} limit")
+        if len(tags_line) > KIT_TAGS_MAX:
+            errors.append(f"tags line is {len(tags_line)} characters, over the {KIT_TAGS_MAX} limit")
         else:
-            checks.append(f"tags {len(tags_line)}/{TAGS_MAX}")
+            checks.append(f"tags {len(tags_line)}/{KIT_TAGS_MAX}")
 
     return checks, errors
 
@@ -365,7 +368,7 @@ def build_studio_md(name, metadata, title, video_display, video_linked, has_thum
     for language, description in full.items():
         parts.extend([f"## Description ({language.upper()})", "", "```", description, "```", ""])
     parts.extend([
-        f"## Tags ({len(tags_line)}/{TAGS_MAX} characters)",
+        f"## Tags ({len(tags_line)}/{KIT_TAGS_MAX} characters)",
         "",
         "```",
         tags_line,
@@ -430,9 +433,14 @@ def run_loudness(final_video):
 def write_kit(kit_dir, project, name, video_source, metadata, title, translated, languages):
     """Write the kit folder from the checked inputs and return ``(kit_dir, video_link)``."""
     kit_dir = Path(kit_dir)
+    record = kit_dir / UPLOAD_RECORD_NAME
+    # The record of an upload outlives a rebuild, else the same clip would go up twice.
+    uploaded = record.read_bytes() if record.is_file() else None
     if kit_dir.exists():
         shutil.rmtree(kit_dir)
     kit_dir.mkdir(parents=True)
+    if uploaded is not None:
+        record.write_bytes(uploaded)
     for language in languages["subtitles"]:
         subtitles = f"{name}_{language.upper()}.srt"
         shutil.copy2(Path(project) / subtitles, kit_dir / subtitles)
