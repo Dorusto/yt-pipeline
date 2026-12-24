@@ -85,7 +85,7 @@ All scripts live in `scripts/` (see paths above for exact commands).
 | `translate_srt.py` | `_RO.srt` + `video.mp4` | `_EN.srt` next to video |
 | `analyze_srt.py` | `_RO.srt` + `video.mp4` | `video_metadata.txt` + `shorts_candidates.txt` |
 | `analyze_srt.py --shorts-config` | config yaml | `{name}_metadata.txt` in `shorts/` |
-| `shorts_generator.py` | `video.mp4` + config | `Short{N}-{name}.mp4` + karaoke ASS (the tracked crop path is relative to the segment start) |
+| `shorts_generator.py` | `video.mp4` + config | `Short{N}-{name}.mp4` + karaoke ASS (the tracked crop path is relative to the segment start; small head movements are ignored and the rest is eased, frame by frame) |
 | `reframe.py` | `video.mp4` | crop path JSON (time -> x, y) for a moving reframe |
 | `thumbnail.py` | portrait photo + title | `thumbnail.jpg` (1280x720) + optional `thumbnail.psd` |
 | `kdenlive_from_fragments.py` | `fragments.yaml` | `.kdenlive` rough-cut project |
@@ -294,6 +294,7 @@ The S1 output adapter turns an `edit.json` edit list into a preview-quality 720p
 ```
 
 - `--theme tech` generates the dark background; `--theme creator` requires `--background FRAME.jpg` (cover-scaled, darkened). The look (colors, fonts, layout, glow) comes from `brand.json` (validated against `schemas/brand.schema.json`); fonts ship in `assets/fonts/` (SIL OFL).
+- `--align left|right` (default `left`) aligns the title and the keyword lines; `right` ends the ink of every line at the brand `layout.text_right_x` and leaves the kicker and the tag where they are.
 - `--concepts FILE` takes the title, keyword, kicker and theme from a `thumbnail_concepts.json` (validated against `schemas/thumbnail_concepts.schema.json`) instead of the flags; `--pick N` (1-based, default 1) chooses the concept. With `--concepts`, `--title`, `--keyword`, `--kicker` and `--theme` must not be given; a `--pick` outside `1..len(concepts)` is a usage error.
 - `--psd` also writes `thumbnail.psd` with the layers `background`, `portrait` (glow baked in), `title`, `keyword`, `kicker`, `tag` for manual retouching.
 - The cut-out uses rembg (`birefnet-portrait`, downloaded to `~/.rembg/models/` on first run); `--skip-cutout` uses the photo's own alpha instead.
@@ -515,6 +516,18 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 `--whisper-model` is passed to `transcribe.py` as `--model` in the `--media` step; without it `transcribe.py` resolves the default (turbo on a CUDA GPU, else medium on CPU for a non-English language (including auto or no language), small only for an explicit en).
 
 The `verify` step compares the corrected `<name>_RO.srt` with the final video already known to the run (`--final-video`, or the `--media` file): the last cue's end time must be within 2 s of the video duration and the SRT must not be older than the video. A mismatch exits 2 naming both times (or saying the subtitles are older) and aborts the chain before translation, metadata and the kit; with no final video the step is skipped with reason `no final video`.
+
+### Shorts publishing sheet (shorts_kit.py)
+
+`shorts_kit.py` reads `shorts_candidates.json` and the Shorts rendered by `shorts_generator.py --candidates` and writes `<shorts dir>/shorts.md`: per Short the file name, a suggested publish date and time, the Studio steps and copy-ready title, description (with the main video link and hashtags), tags and pinned comment. No model call and no upload. Skill: `yt-shorts`.
+
+```bash
+.venv/bin/python scripts/shorts_kit.py --candidates shorts_candidates.json \
+  --shorts-dir shorts/ --main-url https://youtu.be/VIDEO_ID --start-date 2027-01-30 \
+  [--time HH:MM] [--every-days N] [--metadata metadata.json] [--force] [--json]
+```
+
+Only candidates with a rendered `Short<i>-short<rank>.mp4` are listed, in rank order. `--time` defaults to 18:00 and `--every-days` to 2. `--metadata` (the main video's `metadata.json`) is the fallback for hashtags and the pinned comment. An existing `shorts.md` is not overwritten without `--force`. Exit codes: `0`, `2` bad input, `3` the sheet could not be written.
 
 ### Metadata draft (metadata.py)
 

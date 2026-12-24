@@ -265,6 +265,79 @@ def test_keyword_two_lines_with_comma_below_do_not_touch():
     assert ink_rows[-1] - ink_rows[0] == expected_bottom - expected_top
 
 
+def ink_right(image, offset, rows=None):
+    alpha = np.asarray(image.getchannel("A"))
+    if rows is not None:
+        alpha = alpha[rows[0] - offset[1]:rows[1] - offset[1] + 1]
+    return offset[0] + int(np.where((alpha > 0).any(axis=0))[0][-1]) + 1
+
+
+@pytest.mark.parametrize("title, keyword", [
+    ("AI-UL MEA", "AUTOMATIZAT AI"),
+    ("PROIECTUL MEU ACUM GATA", "DIGITAL CONTRACT"),
+    ("TOTUL", "SERVERUL MINUNAT"),
+    ("IARĂȘ", "CUMPĂRĂTURI IAȘ"),
+    ("TOȚ", "ÎNVĂȚĂMÂNTUL TOȚ"),
+    ("MAMĂ", "BUCĂTĂRIA MEA ȚIȚĂ"),
+])
+def test_align_right_ends_every_line_at_text_right_x(title, keyword):
+    brand = json.loads((ROOT / "brand.json").read_text(encoding="utf-8"))
+    brand["shadow"] = None
+    font_path = str(ROOT / brand["fonts"]["title"]["path"])
+    layout = brand["layout"]
+    column = layout["text_right_x"] - layout["text_x"]
+    element, _, _ = thumbnail.render_title(title, brand, font_path, column, "right")
+    assert abs(ink_right(element["image"], element["offset"]) - layout["text_right_x"]) <= 1
+
+    element, size, lines, _ = thumbnail.render_keyword(
+        keyword, brand, font_path, brand["themes"]["tech"], column, "right"
+    )
+    assert len(lines) == 2
+    font = thumbnail.load_font(font_path, size)
+    tracking = brand["fonts"]["title"]["tracking_em"] * size
+    widths = [thumbnail.tracked_width(line, font, tracking) for line in lines]
+    assert abs(widths[0] - widths[1]) > 40
+    leading = thumbnail.keyword_leading(lines, font, tracking, layout["keyword_leading_px"])
+    for index, line in enumerate(lines):
+        top, bottom = thumbnail.line_ink_band(line, font, tracking)
+        baseline = layout["keyword_baseline_y"] + index * leading
+        right = ink_right(element["image"], element["offset"], (baseline + top, baseline + bottom))
+        assert abs(right - layout["text_right_x"]) <= 1
+
+
+def test_align_right_moves_only_title_and_keyword(tmp_path, capsys):
+    brand = json.loads((ROOT / "brand.json").read_text(encoding="utf-8"))
+    brand["shadow"]["opacity"] = 0
+    for spec in brand["fonts"].values():
+        spec["path"] = str(ROOT / spec["path"])
+    brand_path = tmp_path / "brand.json"
+    brand_path.write_text(json.dumps(brand), encoding="utf-8")
+    photo = synthetic_portrait(tmp_path / "cartoon_portrait.png")
+    layers = {}
+    for align in ("left", "right"):
+        out = tmp_path / align
+        assert thumbnail.main(base_args(photo, out) + [
+            "--kicker", "// homelab", "--skip-cutout", "--psd", "--json",
+            "--brand", str(brand_path), "--align", align,
+        ]) == 0
+        assert json.loads(capsys.readouterr().out)["align"] == align
+        layers[align] = {layer.name: layer for layer in PSDImage.open(out / "thumbnail.psd")}
+    for name in ("kicker", "tag"):
+        assert layers["right"][name].bbox == layers["left"][name].bbox
+    for name in ("title", "keyword"):
+        left, right = layers["left"][name].bbox, layers["right"][name].bbox
+        assert abs(right[2] - brand["layout"]["text_right_x"]) <= 1
+        assert (right[1], right[3]) == (left[1], left[3])
+
+
+def test_align_left_is_the_default(tmp_path):
+    photo = synthetic_portrait(tmp_path / "cartoon_portrait.png")
+    common_args = ["--kicker", "// homelab", "--skip-cutout"]
+    assert thumbnail.main(base_args(photo, tmp_path / "default") + common_args) == 0
+    assert thumbnail.main(base_args(photo, tmp_path / "left") + common_args + ["--align", "left"]) == 0
+    assert (tmp_path / "default" / "thumbnail.jpg").read_bytes() == (tmp_path / "left" / "thumbnail.jpg").read_bytes()
+
+
 def test_missing_font_fails_naming_path_and_key(tmp_path, capsys):
     brand = json.loads((ROOT / "brand.json").read_text(encoding="utf-8"))
     brand["fonts"]["title"]["path"] = "assets/fonts/DoesNotExist.ttf"

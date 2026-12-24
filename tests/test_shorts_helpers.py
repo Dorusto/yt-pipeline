@@ -102,20 +102,6 @@ def test_fixed_crop_filter_is_the_old_shape():
     assert sg.fixed_crop_filter(800) == "crop=608:1080:800:0"
 
 
-def test_piecewise_expression_is_linear_between_points():
-    points = [
-        {"t_s": 0.0, "x": 100, "y": 0},
-        {"t_s": 1.0, "x": 200, "y": 0},
-        {"t_s": 2.0, "x": 200, "y": 0},
-    ]
-    expr = sg.piecewise_expression(points, "x")
-    assert expr.startswith("if(lt(t,")
-    assert "100.00+(t-0.000)*100.0000" in expr
-    assert expr.count("if(lt(t,") == 2
-    assert expr.endswith(")")
-    assert sg.piecewise_expression([{"t_s": 0.0, "x": 42, "y": 0}], "x") == "42.00"
-
-
 def test_crop_filter_from_path_constant_uses_fixed_crop():
     record = {
         "crop_w": 608,
@@ -128,19 +114,34 @@ def test_crop_filter_from_path_constant_uses_fixed_crop():
     assert sg.crop_filter_from_path(record) == "crop=608:1080:656:0"
 
 
-def test_crop_filter_from_path_moving_quotes_expression():
+def test_crop_filter_from_path_moving_writes_a_command_file(tmp_path):
     record = {
         "crop_w": 608,
         "crop_h": 1080,
+        "fps": 25.0,
         "points": [
             {"t_s": 0.0, "x": 100, "y": 0, "source": "face", "confidence": 0.9},
             {"t_s": 1.0, "x": 300, "y": 0, "source": "face", "confidence": 0.9},
         ],
     }
-    crop = sg.crop_filter_from_path(record)
-    assert crop.startswith("crop=608:1080:'")
-    assert crop.endswith(":0")
-    assert "if(lt(t," in crop
+    commands = tmp_path / "seg_crop.cmd"
+    crop = sg.crop_filter_from_path(record, commands_path=commands)
+    assert crop.startswith("sendcmd=f=")
+    assert ",crop@face=608:1080:" in crop
+    assert crop.endswith(":0:exact=1")
+    lines = commands.read_text(encoding="utf-8").splitlines()
+    assert lines
+    assert all(" crop@face x " in line and " y " not in line for line in lines)
+
+
+def test_crop_filter_from_path_moving_needs_a_command_file():
+    record = {
+        "crop_w": 608,
+        "crop_h": 1080,
+        "points": [{"t_s": 0.0, "x": 100, "y": 0}, {"t_s": 1.0, "x": 300, "y": 0}],
+    }
+    with pytest.raises(RuntimeError):
+        sg.crop_filter_from_path(record)
 
 
 def test_crop_filter_from_path_rejects_other_crop_sizes():
@@ -153,37 +154,19 @@ def test_crop_filter_from_path_rejects_other_crop_sizes():
         sg.crop_filter_from_path(record)
 
 
-def test_piecewise_expression_shifts_absolute_times_by_the_segment_start():
-    points = [
-        {"t_s": 644.5, "x": 851, "y": 0},
-        {"t_s": 645.0, "x": 900, "y": 0},
-    ]
-    assert (
-        sg.piecewise_expression(points, "x", start=644.5)
-        == "if(lt(t,0.500),851.00+(t-0.000)*98.0000,900.00)"
-    )
+def test_crop_filter_from_path_uses_segment_relative_times(tmp_path):
+    def build(offset, name):
+        record = {
+            "crop_w": 608,
+            "crop_h": 1080,
+            "fps": 25.0,
+            "points": [{"t_s": offset, "x": 851, "y": 0}, {"t_s": offset + 2, "x": 1000, "y": 0}],
+        }
+        commands = tmp_path / name
+        crop = sg.crop_filter_from_path(record, offset, 2.0, commands)
+        return crop.split(",", 1)[1], commands.read_text(encoding="utf-8")
 
-
-def test_crop_filter_from_path_uses_segment_relative_times():
-    record = {
-        "crop_w": 608,
-        "crop_h": 1080,
-        "points": [
-            {"t_s": 644.5, "x": 851, "y": 0},
-            {"t_s": 645.0, "x": 900, "y": 0},
-        ],
-    }
-    crop = sg.crop_filter_from_path(record, start=644.5)
-    assert "851.00+(t-0.000)" in crop
-    assert "644.5" not in crop
-
-
-def test_simplify_points_keeps_the_ends():
-    points = [{"t_s": float(i), "x": i, "y": 0} for i in range(120)]
-    simplified = sg.simplify_points(points, max_points=40)
-    assert len(simplified) == 40
-    assert simplified[0] == points[0]
-    assert simplified[-1] == points[-1]
+    assert build(644.5, "late.cmd") == build(0.0, "early.cmd")
 
 
 def test_reframe_crop_path_invokes_the_tool(monkeypatch, tmp_path):

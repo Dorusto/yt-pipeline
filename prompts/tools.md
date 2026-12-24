@@ -38,6 +38,7 @@ channel-specific.
 - `yt publish` — the publish kit.
 - `yt shorts_rank` — rank the Shorts candidates.
 - `yt shorts_generator` — cut the Shorts.
+- `yt shorts_kit` — write the Shorts publishing sheet (shorts.md).
 - `yt reframe` — a vertical crop path.
 - `yt mode_b` — the Mode B rough cut.
 - `yt rough_cut` — the rough-cut Kdenlive project.

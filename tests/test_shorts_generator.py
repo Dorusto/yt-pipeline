@@ -310,6 +310,98 @@ def test_align_srt_words_pairs_empty_tokens_by_position():
     assert (aligned[1]["start"], aligned[1]["end"]) == (2.0, 2.2)
 
 
+def timed(*items):
+    return [{"word": word, "start": start, "end": end} for word, start, end in items]
+
+
+def align_text(text, timed_words, duration):
+    return sg.align_srt_words([{"text": text, "start": 0.0, "end": duration}], timed_words, duration)
+
+
+def assert_ordered(aligned, duration):
+    previous_end = 0.0
+    for word in aligned:
+        assert previous_end - 1e-9 <= word["start"] <= word["end"] <= duration + 1e-9
+        previous_end = word["end"]
+
+
+def lengths(aligned):
+    return [word["end"] - word["start"] for word in aligned]
+
+
+def test_align_srt_words_gives_a_missing_word_between_touching_words_a_minimum():
+    words = timed(("că", 0.0, 0.3), ("o", 0.3, 0.5), ("idee", 0.5, 1.0))
+    aligned = align_text("că e o idee", words, 1.0)
+    assert [word["word"] for word in aligned] == ["că", "e", "o", "idee"]
+    assert min(lengths(aligned)) >= 0.08 - 1e-9
+    assert (aligned[0]["start"], aligned[0]["end"]) == (0.0, pytest.approx(0.22))
+    assert (aligned[2]["start"], aligned[2]["end"]) == (0.3, 0.5)
+    assert (aligned[3]["start"], aligned[3]["end"]) == (0.5, 1.0)
+    assert_ordered(aligned, 1.0)
+
+
+def test_align_srt_words_gives_two_missing_words_a_minimum_each():
+    words = timed(("unu", 0.0, 0.3), ("doi", 0.3, 0.9))
+    aligned = align_text("unu a b doi", words, 0.9)
+    assert min(lengths(aligned)) >= 0.08 - 1e-9
+    assert (aligned[0]["start"], aligned[0]["end"]) == (0.0, 0.3)
+    assert aligned[3]["start"] == pytest.approx(0.46)
+    assert_ordered(aligned, 0.9)
+
+
+def test_align_srt_words_gives_a_missing_first_and_last_word_a_minimum():
+    words = timed(("unu", 0.0, 0.5), ("doi", 0.5, 1.0))
+    aligned = align_text("a unu doi b", words, 1.0)
+    assert lengths(aligned) == pytest.approx([0.08, 0.42, 0.42, 0.08])
+    assert_ordered(aligned, 1.0)
+
+
+def test_align_srt_words_does_not_squeeze_a_short_neighbour():
+    words = timed(("unu", 0.0, 0.12), ("doi", 0.12, 0.23), ("trei", 0.23, 0.6))
+    aligned = align_text("unu doi x y trei", words, 0.6)
+    assert min(lengths(aligned)) >= 0.08 - 1e-9
+    assert (aligned[0]["start"], aligned[0]["end"]) == (0.0, 0.12)
+    assert_ordered(aligned, 0.6)
+
+
+def test_align_srt_words_takes_the_rest_from_further_words_when_neighbours_are_spent():
+    words = timed(("unu", 0.0, 0.5), ("doi", 0.5, 0.59), ("trei", 0.59, 0.68))
+    aligned = align_text("unu doi x trei", words, 0.68)
+    assert min(lengths(aligned)) >= 0.08 - 1e-9
+    assert_ordered(aligned, 0.68)
+
+
+def test_align_srt_words_lengthens_a_zero_length_matched_word():
+    words = timed(("unu", 0.0, 0.5), ("doi", 0.5, 0.5), ("trei", 0.5, 0.8))
+    aligned = align_text("unu doi trei", words, 0.8)
+    assert lengths(aligned) == pytest.approx([0.42, 0.08, 0.3])
+    assert_ordered(aligned, 0.8)
+
+
+@pytest.mark.parametrize("duration", [0.0, 0.1])
+def test_align_srt_words_shares_a_too_short_segment_without_failing(duration):
+    aligned = align_text("unu doi trei", timed(("unu", 0.0, duration)), duration)
+    assert lengths(aligned) == pytest.approx([duration / 3] * 3)
+    assert_ordered(aligned, duration)
+
+
+def test_align_srt_words_without_timed_words_stays_ordered():
+    aligned = align_text("unu doi", [], 1.0)
+    assert min(lengths(aligned)) >= 0.08 - 1e-9
+    assert_ordered(aligned, 1.0)
+
+
+def test_generate_karaoke_ass_highlights_a_word_missing_from_the_words_file(tmp_path):
+    words = timed(("că", 0.0, 0.3), ("o", 0.3, 0.5), ("idee", 0.5, 1.0))
+    out = tmp_path / "karaoke.ass"
+    sg.generate_karaoke_ass(align_text("că e o idee", words, 1.0), str(out))
+    highlighted = [
+        event for event in pysubs2.load(str(out)) if re.search(r"\{\\c[^}]*\}e\{", event.text)
+    ]
+    assert len(highlighted) == 1
+    assert highlighted[0].end - highlighted[0].start >= 79
+
+
 def test_split_phrases_on_punctuation_and_pause():
     words = [
         {"word": "Salut.", "start": 0.0, "end": 0.5},
