@@ -7,6 +7,7 @@ budget. It holds no secrets: API keys stay in environment variables.
 
 import math
 import os
+import re
 from pathlib import Path
 
 import yaml
@@ -133,6 +134,27 @@ def _validate_backends(data):
         raise ConfigError("agent.answers_dir must be a non-empty string")
 
 
+def _validate_language(section):
+    """Check ``language``: ``clip`` is one code, ``publish`` one or two codes."""
+    if section is None:
+        return
+    if not isinstance(section, dict) or set(section) - {"clip", "publish"}:
+        raise ConfigError("language must be a mapping with the keys clip and publish")
+
+    def is_code(value):
+        return isinstance(value, str) and re.fullmatch(r"[a-z]{2,3}", value) is not None
+
+    clip = section.get("clip")
+    if clip is not None and not is_code(clip):
+        raise ConfigError("language.clip must be a language code such as ro or en (quote 'no')")
+    publish = section.get("publish")
+    if publish is None:
+        return
+    if (not isinstance(publish, list) or not 1 <= len(publish) <= 2
+            or not all(is_code(code) for code in publish) or len(set(publish)) != len(publish)):
+        raise ConfigError("language.publish must list one or two different language codes")
+
+
 def _check_brand_logo(value):
     """Raise a ConfigError when ``value`` is not one of the brand options."""
     if value is not None and value not in BRAND_OPTIONS:
@@ -167,6 +189,7 @@ def _validate(data):
     if backend not in VALID_BACKENDS:
         raise ConfigError("llm_backend must be 'openrouter' or 'mock'")
     _validate_backends(data)
+    _validate_language(data.get("language"))
 
     mock_text = data.get("llm_mock_text")
     if mock_text is not None:
