@@ -11,19 +11,28 @@ screen-blended onto the background before the portrait is composited. The
 portrait sits on either side (``--portrait-side``) with the text block on the
 other one, and a photo background is darkened behind the text. With
 ``--psd`` the same render is also written as a layered ``thumbnail.psd``
-(psd-tools, rasterized text layers). No model calls; ``llm_cost_usd`` is 0.0.
+(psd-tools, rasterized text layers).
+
+``--languages`` adds one ``thumbnail_<CODE>.jpg`` per language other than the
+main publish language, from the same cut-out, background and layout with the
+title, keyword and kicker translated. The text comes from ``--texts``; only a
+language missing there is translated by the ``translate`` model role. Without
+``--languages`` no model is called and ``llm_cost_usd`` is 0.0.
 
 Usage:
     python scripts/thumbnail.py --photo IN.jpg --title "AI-UL MEU" --keyword "RULEAZĂ ACASĂ" \
         --kicker "// homelab · automatizări" --theme tech --out DIR [--psd] [--json]
     python scripts/thumbnail.py --photo IN.jpg --concepts thumbnail_concepts.json --pick 1 \
         --out DIR [--psd] [--json]
+    python scripts/thumbnail.py --photo IN.jpg --concepts thumbnail_concepts.json --pick 1 \
+        --languages en,de [--texts thumbnail_texts.json] --out DIR [--json]
 """
 
 import argparse
 import json
 import math
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -36,6 +45,9 @@ from common.brand import BrandError, parse_hex_color
 from common.brand import load_brand as load_brand_kit
 from common.brand import resolve_font as resolve_font_kit
 from common.schema import SchemaError, validate_or_raise
+from common.config import ConfigError, load_config
+from common.language import language_name, publish_languages
+from common.llm import LLMError, make_client
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
@@ -47,6 +59,8 @@ KEYWORD_FLOOR_PX = 48
 KEYWORD_STEP_PX = 4
 KICKER_FLOOR_PX = 16
 KICKER_STEP_PX = 2
+SHRINK_FLOOR_PX = 8
+"""Smallest size a translated line is shrunk to before the render is refused."""
 JPEG_QUALITY = 92
 EDGE_FADE_PX = 32
 """Canvas px over which a cut-out edge cut by the source photo frame fades out."""
@@ -88,6 +102,11 @@ def build_parser():
             "--keyword \"RULEAZĂ ACASĂ\" --theme tech --align right --out thumb/\n"
             "  python scripts/thumbnail.py --photo photo.jpg --title \"AI-UL MEU\" "
             "--keyword \"RULEAZĂ ACASĂ\" --theme tech --portrait-side right --align center --out thumb/\n"
+            "  python scripts/thumbnail.py --photo photo.jpg --concepts thumbnail_concepts.json "
+            "--languages en,de --texts thumbnail_texts.json --out thumb/\n"
+            "\n"
+            "--texts file: {\"en\": {\"title\": \"MY OWN AI\", \"keyword\": \"RUNS AT HOME\", "
+            "\"kicker\": \"// homelab\"}}\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -107,6 +126,16 @@ def build_parser():
     )
     parser.add_argument("--concepts", default=None, help="a thumbnail_concepts.json to take title/keyword/kicker/theme from")
     parser.add_argument("--pick", type=int, default=1, help="1-based concept to use from --concepts (default 1)")
+    parser.add_argument(
+        "--languages", default=None,
+        help="comma-separated language codes (e.g. en,de): one thumbnail_<CODE>.jpg each besides thumbnail.jpg; "
+             "the main publish language is thumbnail.jpg itself",
+    )
+    parser.add_argument(
+        "--texts", default=None,
+        help="JSON file with the text per language, {code: {title, keyword, kicker}}; "
+             "a language not in it is translated by the translate model role",
+    )
     parser.add_argument("--background", default=None, help="frame for the background (required for creator, optional for tech)")
     parser.add_argument("--out", required=True, help="output directory (created if missing)")
     parser.add_argument("--psd", action="store_true", help="also write thumbnail.psd with one separate layer per element")
@@ -304,6 +333,38 @@ def fit_kicker(text, font_path, spec, column_width):
     while size > KICKER_FLOOR_PX and load_font(font_path, size).getlength(text) > column_width:
         size -= KICKER_STEP_PX
     return size
+
+
+def shrink_until(name, start_px, fits):
+    """The first size from ``start_px`` down at which ``fits`` holds; a translation is never cut."""
+    for size in range(int(start_px), SHRINK_FLOOR_PX - 1, -1):
+        if fits(size):
+            return size
+    raise ThumbnailError(f"{name} does not fit its column even at {SHRINK_FLOOR_PX} px; give a shorter text")
+
+
+def shrink_line(name, text, font_path, tracking_em, start_px, column_width):
+    size = shrink_until(
+        name, start_px,
+        lambda px: tracked_width(text, load_font(font_path, px), tracking_em * px) <= column_width,
+    )
+    return size, f"{name} does not fit {column_width:g} px at its normal smallest size; shrunk to {size} px"
+
+
+def shrink_keyword(text, font_path, tracking_em, start_px, column_width, max_lines):
+    """Whole-word wrap of the keyword below the normal floor: ``(lines, size, warning)``."""
+    def wrap(px):
+        return greedy_wrap(text.split(), load_font(font_path, px), tracking_em * px, column_width)
+
+    def fits(px):
+        lines = wrap(px)
+        return len(lines) <= max_lines and all(
+            tracked_width(line, load_font(font_path, px), tracking_em * px) <= column_width for line in lines
+        )
+
+    size = shrink_until("keyword", start_px, fits)
+    warning = f"keyword does not fit {column_width:g} px at its normal smallest size; shrunk to {size} px"
+    return wrap(size), size, warning
 
 
 def blend_blob(image, xx, yy, center, radii, color, weight):
@@ -628,9 +689,12 @@ def render_text_layer(size, glyphs, color, shadow):
     return layer.crop(bbox), (bbox[0], bbox[1])
 
 
-def render_title(text, brand, font_path, column_width, align="left"):
+def render_title(text, brand, font_path, column_width, align="left", shrink=False):
     spec = brand["fonts"]["title"]
     size, warnings = fit_title(text, font_path, spec, column_width)
+    if shrink and warnings:
+        size, warning = shrink_line("title", text, font_path, spec["tracking_em"], size, column_width)
+        warnings = [warning]
     font = load_font(font_path, size)
     tracking_px = spec["tracking_em"] * size
     origin_x = line_origin_x(text, font, tracking_px, brand["layout"], align)
@@ -646,11 +710,14 @@ def render_title(text, brand, font_path, column_width, align="left"):
     return {"name": "title", "image": image, "offset": offset}, size, warnings
 
 
-def render_keyword(text, brand, font_path, theme, column_width, align="left"):
+def render_keyword(text, brand, font_path, theme, column_width, align="left", shrink=False):
     spec = brand["fonts"]["title"]
     tracking_em = spec["tracking_em"]
     max_lines = brand["layout"]["keyword_max_lines"]
     lines, size, warnings = fit_keyword(text, font_path, spec, tracking_em, column_width, max_lines)
+    if shrink and warnings:
+        lines, size, warning = shrink_keyword(text, font_path, tracking_em, size, column_width, max_lines)
+        warnings = [warning]
     font = load_font(font_path, size)
     tracking_px = tracking_em * size
     origins = [line_origin_x(line, font, tracking_px, brand["layout"], align) for line in lines]
@@ -668,11 +735,15 @@ def render_keyword(text, brand, font_path, theme, column_width, align="left"):
     return {"name": "keyword", "image": image, "offset": offset}, size, lines, warnings
 
 
-def render_kicker(text, brand, font_path, theme, column_width, align="left"):
+def render_kicker(text, brand, font_path, theme, column_width, align="left", warnings=None):
+    """The kicker element; a ``warnings`` list asks for a translation to be kept inside the column."""
     if not text:
         return None
     spec = brand["fonts"]["kicker"]
     size = fit_kicker(text, font_path, spec, column_width)
+    if warnings is not None and load_font(font_path, size).getlength(text) > column_width:
+        size, warning = shrink_line("kicker", text, font_path, 0, size, column_width)
+        warnings.append(warning)
     font = load_font(font_path, size)
     origin_x = brand["layout"]["text_x"]
     if align == "center":
@@ -779,6 +850,102 @@ def load_concepts(path, pick):
     return concepts[pick - 1]
 
 
+def parse_languages(value):
+    """The codes of ``--languages``, lower-case, in order, without repeats."""
+    codes = list(dict.fromkeys(code.strip().lower() for code in value.split(",") if code.strip()))
+    bad = [code for code in codes if not re.fullmatch(r"[a-z]{2,3}", code)]
+    if bad or not codes:
+        raise ThumbnailError(f"--languages takes comma-separated language codes such as en,de, not '{value}'")
+    return codes
+
+
+def text_entry(entry, with_kicker):
+    """``{title, keyword, kicker}`` from one language's entry, or None when a needed text is missing.
+
+    An empty ``kicker`` string drops the kicker of that language.
+    """
+    if not isinstance(entry, dict):
+        return None
+    keys = ("title", "keyword", "kicker") if with_kicker else ("title", "keyword")
+    if not all(isinstance(entry.get(key), str) for key in keys):
+        return None
+    text = {key: " ".join(entry[key].split()) for key in keys}
+    if not text["title"] or not text["keyword"]:
+        return None
+    text.setdefault("kicker", "")
+    return text
+
+
+def load_texts(path, codes, with_kicker):
+    """``(texts, warnings)`` from a ``--texts`` file, for the asked languages it names."""
+    texts_path = Path(path).expanduser()
+    try:
+        document = json.loads(texts_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ThumbnailError(f"cannot read texts file '{texts_path}': {exc}")
+    if not isinstance(document, dict):
+        raise ThumbnailError(f"texts file '{texts_path}' must be an object of language code to texts")
+    texts = {}
+    warnings = []
+    for key, entry in document.items():
+        code = key.lower()
+        if code not in codes:
+            warnings.append(f"texts file has '{key}', which --languages does not ask for; not used")
+            continue
+        texts[code] = text_entry(entry, with_kicker)
+        if texts[code] is None:
+            needed = "title, keyword and kicker" if with_kicker else "title and keyword"
+            raise ThumbnailError(f"texts file '{texts_path}': '{key}' needs the strings {needed}")
+        if isinstance(entry.get("kicker"), str):
+            texts[code]["kicker"] = " ".join(entry["kicker"].split())
+    return texts, warnings
+
+
+def translate_texts(source, text, codes):
+    """Translate the thumbnail text into ``codes`` with one call; return ``(texts, cost_usd)``."""
+    wanted = {key: value for key, value in text.items() if value}
+    targets = ", ".join(f'"{code}" ({language_name(code)})' for code in codes)
+    prompt = (
+        f"Translate the text of a YouTube thumbnail from {language_name(source)} into: {targets}.\n"
+        "Rules:\n"
+        "- Keep each text about as short as the original; it is drawn in very large letters\n"
+        "- Keep the capitalisation style, the symbols such as // and names as they are\n"
+        "- The keyword completes the title; translate them so they still read together\n"
+        "Answer with only a JSON object: language code to an object with the same keys as the input.\n\n"
+        f"{json.dumps(wanted, ensure_ascii=False)}"
+    )
+    answer = make_client().complete_json("translate", [{"role": "user", "content": prompt}], temperature=0.3)
+    data = answer.data if isinstance(answer.data, dict) else {}
+    texts = {code: text_entry(data.get(code), bool(text["kicker"])) for code in codes}
+    # Only a text given by hand may drop the kicker.
+    missing = [
+        code for code, value in texts.items()
+        if value is None or (text["kicker"] and not value["kicker"])
+    ]
+    if missing:
+        raise ThumbnailRuntimeError(
+            f"the model gave no usable text for {', '.join(missing)}; give it with --texts"
+        )
+    return texts, answer.cost_usd
+
+
+def localized_texts(args):
+    """``(main_code, {code: text}, warnings, cost_usd)`` for the languages besides the main one."""
+    codes = parse_languages(args.languages)
+    main_code = publish_languages(load_config())[0]
+    codes = [code for code in codes if code != main_code]
+    source = {"title": args.title, "keyword": args.keyword, "kicker": args.kicker or ""}
+    texts, warnings = ({}, [])
+    if args.texts:
+        texts, warnings = load_texts(args.texts, codes, bool(source["kicker"]))
+    missing = [code for code in codes if code not in texts]
+    cost = 0.0
+    if missing:
+        translated, cost = translate_texts(main_code, source, missing)
+        texts.update(translated)
+    return main_code, {code: texts[code] for code in codes}, warnings, cost
+
+
 def render(args, started, concepts_file=None, concept_index=None):
     import numpy as np
 
@@ -820,37 +987,87 @@ def render(args, started, concepts_file=None, concept_index=None):
     screen_blend(canvas, glow_mask, glow_color, glow_rect[0], glow_rect[1])
     paste_layer(canvas, glow_rgba, glow_rect[0], glow_rect[1])
 
-    title_element, title_size, title_warnings = render_title(
-        args.title, brand, font_paths["title"], column_width, align
-    )
-    keyword_element, keyword_size, keyword_lines, keyword_warnings = render_keyword(
-        args.keyword, brand, font_paths["title"], theme, column_width, align
-    )
-    kicker_element = render_kicker(args.kicker, brand, font_paths["kicker"], theme, column_width, align)
     tag_element = render_tag(brand, font_paths["tag"], side)
-    warnings.extend(title_warnings)
-    warnings.extend(keyword_warnings)
 
-    text_elements = [
-        element for element in (title_element, keyword_element, kicker_element, tag_element)
-        if element is not None and element["image"] is not None
-    ]
-    for element in text_elements:
-        paste_layer(canvas, element["image"], element["offset"][0], element["offset"][1])
+    # Asked after the photo and background are read, so a bad input costs no model call.
+    main_code, localized, cost = None, {}, 0.0
+    if args.languages:
+        main_code, localized, text_warnings, cost = localized_texts(args)
+        warnings.extend(text_warnings)
+
+    def compose(title, keyword, kicker, translated):
+        """Draw one language's text on a copy of the shared background and portrait."""
+        title_element, title_size, title_warnings = render_title(
+            title, brand, font_paths["title"], column_width, align, shrink=translated
+        )
+        keyword_element, keyword_size, keyword_lines, keyword_warnings = render_keyword(
+            keyword, brand, font_paths["title"], theme, column_width, align, shrink=translated
+        )
+        kicker_warnings = []
+        kicker_element = render_kicker(
+            kicker, brand, font_paths["kicker"], theme, column_width, align,
+            warnings=kicker_warnings if translated else None,
+        )
+        text_elements = [
+            element for element in (title_element, keyword_element, kicker_element, tag_element)
+            if element is not None and element["image"] is not None
+        ]
+        image = canvas.copy()
+        for element in text_elements:
+            paste_layer(image, element["image"], element["offset"][0], element["offset"][1])
+        return {
+            "flat": image.convert("RGB"),
+            "text_elements": text_elements,
+            "font_size_title_px": title_size,
+            "font_size_keyword_px": keyword_size,
+            "keyword_lines": keyword_lines,
+            "warnings": title_warnings + keyword_warnings + kicker_warnings,
+        }
+
+    # Everything is drawn before anything is written, so a text that cannot fit leaves no half set.
+    main = compose(args.title, args.keyword, args.kicker, False)
+    warnings.extend(main["warnings"])
+    others = {}
+    for code, text in localized.items():
+        try:
+            others[code] = compose(text["title"], text["keyword"], text["kicker"], True)
+        except ThumbnailError as exc:
+            raise ThumbnailError(f"{code}: {exc}")
+        warnings.extend(f"{code}: {warning}" for warning in others[code]["warnings"])
 
     out_dir = Path(args.out).expanduser()
     out_dir.mkdir(parents=True, exist_ok=True)
-    thumbnail_path = out_dir / "thumbnail.jpg"
-    flat = canvas.convert("RGB")
-    atomic_write(thumbnail_path, lambda target: flat.save(target, format="JPEG", quality=JPEG_QUALITY))
 
-    psd_path = None
-    if args.psd:
-        psd_path = out_dir / "thumbnail.psd"
-        psd = build_psd(
-            brand, background_image, glow_rgba, glow_rect, glow_mask, glow_color, text_elements
+    def write(stem, image):
+        thumbnail_path = out_dir / f"{stem}.jpg"
+        atomic_write(
+            thumbnail_path,
+            lambda target: image["flat"].save(target, format="JPEG", quality=JPEG_QUALITY),
         )
-        atomic_write(psd_path, lambda target: psd.save(target))
+        psd_path = None
+        if args.psd:
+            psd_path = out_dir / f"{stem}.psd"
+            psd = build_psd(
+                brand, background_image, glow_rgba, glow_rect, glow_mask, glow_color, image["text_elements"]
+            )
+            atomic_write(psd_path, lambda target: psd.save(target))
+        return str(thumbnail_path), str(psd_path) if psd_path else None
+
+    thumbnail_path, psd_path = write("thumbnail", main)
+    extra = {}
+    if args.languages:
+        files = {}
+        for code, image in others.items():
+            path, psd = write(f"thumbnail_{code.upper()}", image)
+            files[code] = {
+                "thumbnail": path,
+                "psd": psd,
+                **localized[code],
+                "font_size_title_px": image["font_size_title_px"],
+                "font_size_keyword_px": image["font_size_keyword_px"],
+                "keyword_lines": image["keyword_lines"],
+            }
+        extra = {"language": main_code, "localized": files}
 
     return {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -866,14 +1083,14 @@ def render(args, started, concepts_file=None, concept_index=None):
         "concept": concept_index,
         "brand": str(brand_path),
         "out_dir": str(out_dir),
-        "thumbnail": str(thumbnail_path),
-        "psd": str(psd_path) if psd_path else None,
+        "thumbnail": thumbnail_path,
+        "psd": psd_path,
         "cutout_used": cutout_used,
         "cutout_model": brand["portrait"]["cutout_model"],
         "psd_writer": "psd-tools",
-        "font_size_title_px": title_size,
-        "font_size_keyword_px": keyword_size,
-        "keyword_lines": keyword_lines,
+        "font_size_title_px": main["font_size_title_px"],
+        "font_size_keyword_px": main["font_size_keyword_px"],
+        "keyword_lines": main["keyword_lines"],
         "subject_bbox_px": {
             "left": placed_rect[0],
             "top": placed_rect[1],
@@ -882,7 +1099,8 @@ def render(args, started, concepts_file=None, concept_index=None):
         },
         "warnings": warnings,
         "wall_time_s": round(time.monotonic() - started, 2),
-        "llm_cost_usd": 0.0,
+        "llm_cost_usd": cost,
+        **extra,
     }
 
 
@@ -920,16 +1138,23 @@ def main(argv=None):
         ]
         if missing:
             parser.error("the following arguments are required: " + ", ".join(missing))
+    if args.texts and not args.languages:
+        parser.error("--texts needs --languages")
     try:
         summary = render(args, started, concepts_file, concept_index)
-    except ThumbnailRuntimeError as exc:
+    except (ThumbnailRuntimeError, LLMError) as exc:
         return report_error(exc, EXIT_RUNTIME, args.json)
-    except (ThumbnailError, OSError) as exc:
+    except (ThumbnailError, ConfigError, OSError) as exc:
         return report_error(exc, EXIT_USAGE, args.json)
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
         print(human_summary(summary))
+        for code, entry in summary.get("localized", {}).items():
+            print(f"thumbnail {code}: {entry['thumbnail']} "
+                  f"({entry['title']} / {entry['keyword']} / {entry['kicker']})")
+        for warning in summary["warnings"] if args.languages else []:
+            print(f"[warning] {warning}", file=sys.stderr)
     return EXIT_OK
 
 

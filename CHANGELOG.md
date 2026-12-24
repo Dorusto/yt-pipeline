@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Dubbing (experimental): `dub.py` makes a voice track in another language from the finished video and its subtitle, with a local cloned voice (Qwen3-TTS or Chatterbox) over the music and effects that Demucs keeps; Whisper checks every take, words are never cut, and it writes the dubbed MP4 (picture copied), the audio alone and `dub.json`. Setup: `docs/guides/dub.md` (#147).
+- Shorts pro mode: separate switches `pro_mode.cut_pauses` and `pro_mode.movement`, both on by default (#196).
 - Shorts (experimental): `shorts_generator.py --engine openshorts` lets OpenShorts frame the picture, with an optional pro mode and a setting for the background light; moments and captions stay ours and `builtin` stays the default. `openshorts_setup.py` installs, updates and switches its version.
 - One language setting: `language: {clip, publish}` in the config is read by every tool (default: a Romanian clip published in Romanian and English, as before). Prompts are in English and take the output language as an input, word lists and file labels are kept per language, `translate_srt.py --from`/`--to` translates between any two languages, and a corrections file per language (`corrections_<code>.txt`) sits next to `corrections.txt`. Console messages and help of the transcript tools are now in English (#183).
 - Model backend per role: `backends` in the config names `agent`, `local` (an OpenAI-compatible server such as Ollama or llama.cpp, cost 0; no key, or one read from the environment variable named in `local.api_key_env`) or `api` for the `text`, `vision` and `translation` roles; `describe.py` can hand its frames to the host agent. With no new config nothing changes (#184).
@@ -25,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Publish kit: `metadata.py` writes `titles_en` (3 English titles, same order as `titles`) into `metadata.json` and shows them under `## Titles (EN)` in `metadata.md`; `studio.md` gains an English title block matched to the chosen Romanian title by index and a Tags-for-Shorts block.
 - Mode B: `mode_b.py --no-screen` (or `mode_b.screen_dir: none`, any case) ignores the screen folder and pairs no screen file in both layouts and with `--check`; a flagged screen file's warning suggests `--no-screen`, and a manifest that changed since the previous run (screen pairs added or removed, a new camera file) keeps the previous `edit.json`, `chapters.json` and `project.fcproj` aside as `<stem>.before-<stamp><suffix>` (listed in `kept_previous`), so the owner's FilmCraft cuts in `project.fcproj` survive and the missing files rebuild.
 - Shorts: `shorts_kit.py` writes `shorts.md` next to the rendered Shorts — per Short the title, description with the main video link and hashtags, tags, pinned comment, a suggested publish date and time and the Studio steps; `shorts_rank.py` asks for `hashtags` and `pinned_comment` per candidate in the same model pass, both optional.
+- Localized thumbnails: `thumbnail.py --languages en,de` renders one `thumbnail_<CODE>.jpg` per language from the same cut-out, background and layout, with the text given by `--texts FILE` or translated by the `translate` model role; text too long for its column is shrunk with a warning, and the publish kit lists each file with its Studio step.
 - Thumbnail: `thumbnail.py --align right` ends the title and every keyword line at the brand `layout.text_right_x`; the default stays `left`.
 
 ### Changed
@@ -36,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Shorts pro mode: with real word times (`--words`) a pause cut no longer removes the quiet start or end of a word (#196).
 - Shorts: `shorts_generator.py` no longer overwrites existing Shorts or side files — it lists them and exits 2 unless `--overwrite` is given; with a linked video the outputs land beside the link (#202).
 - Web app: the model credit no longer shows as unknown for the first minutes after the computer starts (#200).
 - Shorts: a subtitle line that starts with a capital letter starts a new caption, so two sentences no longer run together when Whisper left out the full stop.
