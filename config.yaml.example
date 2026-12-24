@@ -83,8 +83,11 @@ llm_backend: openrouter
 #     run the same command again. No key, cost 0. The folder is
 #     YT_AGENT_ANSWERS or agent.answers_dir; setting the variable sends every
 #     role to the agent, whatever is written here.
-#   local: an OpenAI-compatible server (Ollama, llama.cpp). No key, cost 0; needs
-#     local.base_url and local.models.<group>. Vision needs a model that reads images.
+#   local: an OpenAI-compatible server (Ollama, vLLM, llama.cpp). Cost 0; needs
+#     local.base_url and local.models.<group>. Vision needs a model that reads
+#     images. No key, unless the server asks for one: then local.api_key_env is
+#     the NAME of the environment variable that holds it, never the key itself.
+#     OPENROUTER_API_KEY is not sent to a local server unless you name it there.
 #   api: OpenRouter with OPENROUTER_API_KEY and the ids under models.
 # describe.py --backend and llm_director.py --model do not reach a local model:
 # --backend replaces this block, and a local role always runs local.models.
@@ -94,6 +97,7 @@ llm_backend: openrouter
 #   translation: local
 # local:
 #   base_url: http://localhost:11434/v1
+#   api_key_env: LOCAL_LLM_API_KEY
 #   models:
 #     text: <text-model>
 #     vision: <vision-model>
