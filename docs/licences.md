@@ -28,6 +28,7 @@ The credits and the required notices are in [`NOTICE.md`](../NOTICE.md).
 | beat-this | MIT | optional linked library — Beat This! downbeat engine (`beats.py --engine beat_this`), not in `requirements.txt` |
 | pytest | MIT | dev dependency — test runner |
 | pytest-timeout | MIT | dev dependency — per-test timeout |
+| pytest-xdist | MIT | dev dependency — runs the tests in parallel |
 
 ## External programs
 
