@@ -42,7 +42,7 @@ def test_first_install_is_used_at_once(upstream, capsys):
 
 
 def test_update_becomes_a_candidate_then_switches_and_goes_back(upstream, capsys):
-    openshorts.write_state({"current": OLD})
+    openshorts.save_versions({"current": OLD})
     _, out = run_setup(capsys, "--update")
     assert (out["current"], out["candidate"], out["changes"]) == (OLD, NEW, ["b 2026-12-24 feat: x"])
     _, out = run_setup(capsys, "--use", "candidate")
@@ -57,7 +57,7 @@ def test_use_without_that_version_is_a_usage_error(upstream, capsys):
 
 
 def test_a_failed_build_keeps_the_version_in_use(upstream, capsys, monkeypatch):
-    openshorts.write_state({"current": OLD})
+    openshorts.save_versions({"current": OLD})
 
     def fail(commit, log):
         raise openshorts.OpenShortsError("the image was not built")
@@ -110,7 +110,7 @@ CLIP = {"source": "in.mp4", "output": "out.mp4", "words": [], "pro": None}
 
 
 def test_the_container_has_no_network(data_home, tmp_path, monkeypatch):
-    openshorts.write_state({"current": OLD})
+    openshorts.save_versions({"current": OLD})
     calls = []
     monkeypatch.setattr(openshorts, "docker", fake_run(tmp_path, calls=calls))
     commit, results = openshorts.frame_clips([CLIP], tmp_path)
@@ -121,7 +121,7 @@ def test_the_container_has_no_network(data_home, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("kwargs", [{"returncode": 1}, {"write": False}])
 def test_a_failed_container_is_an_error(data_home, tmp_path, monkeypatch, kwargs):
-    openshorts.write_state({"current": OLD})
+    openshorts.save_versions({"current": OLD})
     monkeypatch.setattr(openshorts, "docker", fake_run(tmp_path, **kwargs))
     with pytest.raises(openshorts.OpenShortsError, match="boom"):
         openshorts.frame_clips([CLIP], tmp_path)

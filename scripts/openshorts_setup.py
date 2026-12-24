@@ -138,14 +138,14 @@ def main(argv=None):
                 changes = changes_between(state["current"], fetch_newest())
         elif args.use:
             state = use(state, args.use)
-            openshorts.write_state(state)
+            openshorts.save_versions(state)
         elif args.rebuild:
             if not state.get("current"):
                 raise SetupUsageError("nothing is installed yet; run without --rebuild")
             build(state["current"], log)
         else:
             state, changes = install_or_update(state, log)
-            openshorts.write_state(state)
+            openshorts.save_versions(state)
     except SetupUsageError as exc:
         return report_error(exc, EXIT_USAGE, args.json, **summary_fields(started))
     except OpenShortsError as exc:

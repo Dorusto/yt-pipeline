@@ -39,7 +39,7 @@ def read_state():
         raise OpenShortsError(f"cannot read {path}: {exc}") from exc
 
 
-def write_state(state):
+def save_versions(state):
     path = home() / "state.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(".tmp")
