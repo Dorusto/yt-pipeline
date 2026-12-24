@@ -897,7 +897,7 @@ def fetch_model_credit(api_key, timeout=HTTP_TIMEOUT_SECONDS, opener=None):
     return {"usage": usage, "limit": limit, "remaining": remaining}
 
 
-_credit_cache = {"at": 0.0, "value": None, "failed_at": float("-inf")}
+_credit_cache = {"at": 0.0, "value": None, "failed_at": 0.0}
 
 
 def model_credit(api_key, now=None, timeout=HTTP_TIMEOUT_SECONDS, opener=None):
@@ -915,7 +915,7 @@ def model_credit(api_key, now=None, timeout=HTTP_TIMEOUT_SECONDS, opener=None):
         value = None
     _credit_cache["at"] = now
     _credit_cache["value"] = value
-    _credit_cache["failed_at"] = now if value is None else float("-inf")
+    _credit_cache["failed_at"] = now if value is None else 0.0
     return value
 
 
