@@ -35,6 +35,28 @@ traceback.
 
 ---
 
+## Languages
+
+One setting, read by every tool:
+
+```yaml
+language:
+  clip: ro            # language spoken in the clip
+  publish: [ro, en]   # publish texts, main language first (one or two)
+```
+
+Unset, `clip` is `ro` and `publish` is the clip language followed by `en`.
+`transcribe.py --language` and `subs_from_export.py --language` beat
+`language.clip`; `translate_srt.py --from`/`--to` translate between any two
+languages. Subtitle files are named after the language (`<name>_<LANG>.srt`),
+and the file names, JSON fields and sheet blocks below that say `RO`/`EN` (or
+`_ro`/`_en`) follow the two configured languages: an English-only clip has
+`<name>_EN.srt`, `description_en`, no `titles_<code>` and no translation step.
+Fillers, stock phrases, prompt examples and file labels live per language in
+`scripts/common/wordlists.py`; corrections in `scripts/corrections.txt` for
+`ro` and `scripts/corrections_<code>.txt` for any other language. A language
+without a filler list cuts no filler and `rough_cut.py` says so in one line.
+
 ## The finished-clip pipeline
 
 ### Workflow
@@ -81,7 +103,7 @@ All scripts live in `scripts/` (see paths above for exact commands).
 
 | Script | Input | Output |
 |:---|:---|:---|
-| `correct_srt.py` | `raw.srt` | `raw_corectat.srt` (`--capitalised` also fixes the capitalised variant; a `*wrong|correct` line does it per line) |
+| `correct_srt.py` | `raw.srt` | `raw_corectat.srt` (`raw_corrected.srt` for a clip not in `ro`; `--capitalised` also fixes the capitalised variant; a `*wrong|correct` line does it per line) |
 | `translate_srt.py` | `_RO.srt` + `video.mp4` | `_EN.srt` next to video |
 | `analyze_srt.py` | `_RO.srt` + `video.mp4` | `video_metadata.txt` + `shorts_candidates.txt` |
 | `analyze_srt.py --shorts-config` | config yaml | `{name}_metadata.txt` in `shorts/` |
@@ -435,7 +457,7 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 
 ### Mode B rough cut (rough_cut.py)
 
-`rough_cut.py` turns one or more talking-head + screen recording sessions into an `edit.json` rough cut: silence/pause gaps cut, standalone Romanian filler words dropped (`ok` only as a hesitation between two pauses, never when it opens a sentence that continues within `pause_gap_s`), restarted sentences (retakes) removed, a run of very short segments with small gaps (a slowly spoken passage) kept whole, every cut carrying a reason. The output opens through `export_filmcraft.py` with the screen on `Screen 1` and the camera on `Camera 1`, the same cuts on both, ready for a human edit. Skill: `yt-mode-b`.
+`rough_cut.py` turns one or more talking-head + screen recording sessions into an `edit.json` rough cut: silence/pause gaps cut, standalone filler words of the clip language dropped (`ok` only as a hesitation between two pauses, never when it opens a sentence that continues within `pause_gap_s`), restarted sentences (retakes) removed, a run of very short segments with small gaps (a slowly spoken passage) kept whole, every cut carrying a reason. The output opens through `export_filmcraft.py` with the screen on `Screen 1` and the camera on `Camera 1`, the same cuts on both, ready for a human edit. Skill: `yt-mode-b`.
 
 ```bash
 .venv/bin/python scripts/mode_b.py FOLDER --json
@@ -477,7 +499,7 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 
 ### Subs from export (subs_from_export.py)
 
-`subs_from_export.py` builds the Romanian `.srt` and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON): it transcribes the media with the shared Whisper backend, drops stock phrases, looping segments and every word inside the given ranges, then packs the kept words into cues with the same helpers `subs_from_edit.py` uses. It calls no model service (`llm_cost_usd` is always `0.0`) and has no skill.
+`subs_from_export.py` builds the `.srt` of the clip language and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON): it transcribes the media with the shared Whisper backend, drops stock phrases, looping segments and every word inside the given ranges, then packs the kept words into cues with the same helpers `subs_from_edit.py` uses. It calls no model service (`llm_cost_usd` is always `0.0`) and has no skill.
 
 ```bash
 .venv/bin/python scripts/subs_from_export.py INPUT [--out-dir DIR] [--name NAME] \
@@ -532,7 +554,7 @@ Only candidates with a rendered `Short<i>-short<rank>.mp4` are listed, in rank o
 
 ### Metadata draft (metadata.py)
 
-`metadata.py` turns a corrected Romanian `.srt` plus a context note into a `metadata.md` publish draft: 3 Romanian titles and 3 English titles, a description in Romanian and English with the channel's fixed CTA wording, chapters from the timeline, tags and a pinned-comment proposal. It writes `metadata.json` next to the draft with the validated fields. Skill: `yt-publish`.
+`metadata.py` turns a corrected `.srt` plus a context note into a `metadata.md` publish draft: by default 3 Romanian titles and 3 English titles, a description in Romanian and English with the channel's fixed CTA wording, chapters from the timeline, tags and a pinned-comment proposal. It writes `metadata.json` next to the draft with the validated fields. Skill: `yt-publish`.
 
 ```bash
 .venv/bin/python scripts/metadata.py SRT --context CONTEXT.md [--title TITLE] \
@@ -550,15 +572,15 @@ Only candidates with a rendered `Short<i>-short<rank>.mp4` are listed, in rank o
 
 ### Thumbnail concepts (thumbnail_concepts.py)
 
-`thumbnail_concepts.py` writes 2-3 Romanian thumbnail concepts from the confirmed title, the context note and the corrected `.srt`: `thumbnail_concepts.json` (validated against `schemas/thumbnail_concepts.schema.json`) and a Romanian `thumbnail_concepts.md`. The chosen concept feeds `thumbnail.py --concepts`/`--pick`. Skill: `yt-publish`.
+`thumbnail_concepts.py` writes 2-3 thumbnail concepts in the main publish language from the confirmed title, the context note and the corrected `.srt`: `thumbnail_concepts.json` (validated against `schemas/thumbnail_concepts.schema.json`) and a readable `thumbnail_concepts.md`. The chosen concept feeds `thumbnail.py --concepts`/`--pick`. Skill: `yt-publish`.
 
 ```bash
-.venv/bin/python scripts/thumbnail_concepts.py SRT --context CONTEXT.md --title "AI-UL MEU" \
+.venv/bin/python scripts/thumbnail_concepts.py SRT --context CONTEXT.md --title "MY OWN AI" \
   [--out-dir DIR] [--name NAME] [--prompt PATH] [--json]
 ```
 
 - The model role is `metadata` (same as `metadata.py`); the concepts start from the confirmed title and each phrases the promise its own way.
-- The channel's thumbnail formula comes from `channel.fixed.thumbnail_formula` (RO, else EN) and is handed to the model in a `## Channel` section; with none set the section is omitted.
+- The channel's thumbnail formula comes from `channel.fixed.thumbnail_formula` (main publish language, else the other, else `en`) and is handed to the model in a `## Channel` section; with none set the section is omitted.
 - A `clip_frame` timecode is normalized to `HH:MM:SS` and must be inside the transcript.
 
 ---

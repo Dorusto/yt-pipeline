@@ -5148,3 +5148,15 @@ README short and its links resolving.
 **Why not A:** a new dependency or a second process for what the SDK's `base_url` already does.
 
 **Consequence:** local model ids live in `local.models` because the `models` ids are OpenRouter slugs; one `local.base_url` serves every local group; with the agent backend the described frames are written into the answers folder.
+
+## [2026-12-24] One language setting for every tool (#183)
+
+**Context:** Romanian was written into prompts, word lists, messages, file names and the fixed Romanian/English pair of the publish chain, so a clip in another language could not be published.
+
+**Options:** (A) a translation framework with message catalogues and a prompt per language; (B) one config block, one helper, English prompts with placeholders for the output language, and one data file per language for word lists, prompt examples and file labels.
+
+**Decision:** B. `language.clip` and `language.publish` are read through `scripts/common/language.py`; the publish list holds one or two languages, the first being the main one, and unset it is the clip language followed by `en`. File names and JSON fields carry the language code (`_RO.srt`, `description_en`), so the default names do not change. The prompts rendered for the default setting are word for word the old ones; the Romanian examples moved to `scripts/common/wordlists.py`. The inline prompts of `analyze_srt.py` and `daily_summary_srt.py` were rewritten in English with the same rules and contract.
+
+**Why not A:** a new dependency and a second copy of every prompt, for two tools' worth of labels.
+
+**Consequence:** console messages of the transcript tools are English; a language without a word list cuts no filler and says so; the web app, the director, `thumbnail.py` and the log lines of `shorts_generator.py` are unchanged.
