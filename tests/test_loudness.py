@@ -4,24 +4,75 @@ import stat
 import subprocess
 from pathlib import Path
 
+import pytest
+
 import loudness
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 
 TICKS = 254016000000
 
+# A fake filmcraft-cli that behaves like the app: it keeps the master inserts
+# between calls, answers Auto-Match and writes a real WAV on a test export.
 STUB = """#!/usr/bin/env python3
 import json
+import math
 import os
+import struct
 import sys
+import wave
 
-with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
-    handle.write(json.dumps(sys.argv[1:]) + "\\n")
+args = sys.argv[1:]
+log = os.environ["STUB_LOG"]
+with open(log, "a", encoding="utf-8") as handle:
+    handle.write(json.dumps(args) + "\\n")
 
-if "essentialSound.inspect" in sys.argv:
-    print(json.dumps({"ok": True, "result": {"loudness": {
-        "measured_lufs": -14.2, "target_lufs": -14.0, "match_gain": 0.2}}}))
-else:
-    print(json.dumps({"ok": True}))
+state_path = log + ".mixer"
+inserts = []
+if os.path.exists(state_path):
+    with open(state_path, encoding="utf-8") as handle:
+        inserts = json.load(handle)
+
+
+def param(name):
+    for arg in args:
+        if arg.startswith(name + "="):
+            value = arg[len(name) + 1:]
+            try:
+                return json.loads(value)
+            except ValueError:
+                return value
+
+
+command = args[1] if args[0] == "exec" else args[-2] + " " + args[-1]
+if command == os.environ.get("STUB_FAIL"):
+    sys.exit("boom")
+reply = None
+if command == "inspect sequence":
+    second = 254016000000
+    reply = {"name": "Main", "audio": [{"name": "Audio 1", "items": [
+        {"clip": 9, "item": 8, "start": 0, "duration": 2 * second, "enabled": True},
+        {"clip": 11, "item": 8, "start": 2 * second, "duration": second, "enabled": False},
+    ]}]}
+elif command == "essentialSound.autoMatch":
+    reply = {"clips": [{"clip": clip, "measuredLufs": -30.0, "targetLufs": param("target"), "gainDb": 13.0}
+                       for clip in param("clips")]}
+elif command == "mixer.inspect":
+    reply = {"strips": [{"ref": "A1", "inserts": []}, {"ref": "Mix", "inserts": inserts}]}
+elif command == "mixer.addInsert":
+    inserts.append({"slot": len(inserts), "effect": param("effect"), "enabled": True, "params": {"max": -0.1}})
+    reply = {"slot": len(inserts) - 1}
+elif command == "mixer.setInsert":
+    inserts[param("slot")].update({"enabled": param("enabled"), "params": param("params")})
+elif command == "file.exportMedia":
+    with wave.open(param("path"), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(48000)
+        out.writeframes(b"".join(
+            struct.pack("<h", int(8000 * math.sin(2 * math.pi * 997 * n / 48000))) for n in range(96000)))
+with open(state_path, "w", encoding="utf-8") as handle:
+    json.dump(inserts, handle)
+print(json.dumps(reply))
 """
 
 
@@ -177,96 +228,171 @@ def test_video_backend_missing_file(tmp_path, capsys):
     assert "not found" in capsys.readouterr().err
 
 
-def test_fcproj_runs_three_commands_and_inspect(tmp_path, capsys, monkeypatch):
-    stub = write_stub(tmp_path)
+@pytest.fixture
+def stub_log(tmp_path, monkeypatch):
     log = tmp_path / "stub.log"
-    monkeypatch.setenv("FILMCRAFT_CLI", str(stub))
+    monkeypatch.setenv("FILMCRAFT_CLI", str(write_stub(tmp_path)))
     monkeypatch.setenv("STUB_LOG", str(log))
+    return log
+
+
+def ran(log):
+    """The command ids the fake CLI received, in order."""
+    return [entry[1] if entry[0] == "exec" else " ".join(entry[-2:]) for entry in read_log(log)]
+
+
+def run_json(capsys, argv):
+    rc = loudness.main([*argv, "--json"])
+    assert rc == EXIT_OK
+    return json.loads(capsys.readouterr().out)
+
+
+RECIPE = [
+    "essentialSound.setType",
+    "essentialSound.set",
+    "essentialSound.autoMatch",
+    "mixer.inspect",
+    "mixer.addInsert",
+    "mixer.setInsert",
+    "file.exportMedia",
+]
+
+
+def test_fcproj_runs_the_recipe_on_a_copy(tmp_path, capsys, stub_log):
     project = write_project(tmp_path / "proj.fcproj", [(1, True), (2, True), (2, False)])
     original = project.read_bytes()
 
-    rc = loudness.main(["--fcproj", str(project), "--json"])
-    assert rc == EXIT_OK
-    summary = json.loads(capsys.readouterr().out)
-    assert summary["backend"] == "filmcraft"
-    assert summary["sequence"] == "Main"
-    assert summary["track"] == "Audio 1"
-    assert summary["clips"] == [1, 2]
-    assert summary["target_lufs"] == -14.0
-    assert summary["measured"] == {"measured_lufs": -14.2, "target_lufs": -14.0, "match_gain": 0.2}
-    assert summary["dry_run"] is False
+    summary = run_json(capsys, ["--fcproj", str(project)])
 
+    assert ran(stub_log) == RECIPE
+    assert summary["clips"] == [20, 21]  # timeline clip ids, not project item ids
+    assert summary["target_lufs"] == -17.0
+    assert summary["limiter"] == "added"
+    assert summary["measured"][0] == {"clip": 20, "measured_lufs": -30.0, "target_lufs": -17, "match_gain": 13.0}
+    assert summary["verify"]["end_s"] == 2.0
+    assert summary["verify"]["peak_dbfs"] == pytest.approx(-12.2, abs=0.2)
+    assert summary["verify"]["integrated_lufs"] < -10
     copy = tmp_path / "proj_loudness.fcproj"
-    assert copy.is_file()
-    assert project.read_bytes() == original
+    assert project.read_bytes() == original and copy.is_file()
 
-    entries = read_log(log)
-    assert len(entries) == 4
-    set_type, auto_match, set_values, inspect = entries
-    assert set_type[1] == "essentialSound.setType"
-    assert "type=dialogue" in set_type
-    assert "clips=[1,2]" in set_type
-    assert auto_match[1] == "essentialSound.autoMatch"
-    assert "target=-14" in auto_match
-    assert "clips=[1,2]" in auto_match
-    assert set_values[1] == "essentialSound.set"
-    assert any("clarity.dynamics.amount" in arg for arg in set_values)
-    assert any("clarity.dynamics.on" in arg for arg in set_values)
-    assert inspect[1] == "essentialSound.inspect"
+    entries = read_log(stub_log)
+    set_type, set_values, auto_match = entries[:3]
+    assert {"type=dialogue", "clips=[20,21]"} <= set(set_type)
+    assert any('"clarity.dynamics.on":true' in arg for arg in set_values)
+    assert "target=-17" in auto_match
+    assert 'params={"max":-1.5}' in entries[5]
     for entry in entries:
         assert entry[entry.index("--project") + 1] == str(copy)
-        assert "--save" in entry
-        assert "--compact" in entry
+        assert ("--save" in entry) == (entry[1] not in ("mixer.inspect", "file.exportMedia"))
 
 
-def test_fcproj_in_place_runs_against_original(tmp_path, capsys, monkeypatch):
-    stub = write_stub(tmp_path)
-    log = tmp_path / "stub.log"
-    monkeypatch.setenv("FILMCRAFT_CLI", str(stub))
-    monkeypatch.setenv("STUB_LOG", str(log))
+def test_fcproj_second_run_keeps_one_limiter(tmp_path, capsys, stub_log):
     project = write_project(tmp_path / "proj.fcproj", [(1, True)])
-    original = project.read_bytes()
+    argv = ["--fcproj", str(project), "--in-place", "--target-lufs", "-16"]
+    run_json(capsys, argv)
 
-    rc = loudness.main(["--fcproj", str(project), "--in-place", "--json"])
-    assert rc == EXIT_OK
-    summary = json.loads(capsys.readouterr().out)
-    assert summary["output"] == str(project)
-    assert not (tmp_path / "proj_loudness.fcproj").exists()
-    assert project.read_bytes() == original
-    for entry in read_log(log):
-        assert entry[entry.index("--project") + 1] == str(project)
+    summary = run_json(capsys, argv)
+
+    assert summary["limiter"] == "unchanged"
+    assert ran(stub_log).count("mixer.addInsert") == 1
+    assert ran(stub_log).count("mixer.setInsert") == 1
+    assert "target=-16" in read_log(stub_log)[-3]
 
 
-def test_fcproj_dry_run_does_not_invoke_stub(tmp_path, capsys, monkeypatch):
-    stub = write_stub(tmp_path)
-    log = tmp_path / "stub.log"
-    monkeypatch.setenv("FILMCRAFT_CLI", str(stub))
-    monkeypatch.setenv("STUB_LOG", str(log))
+def test_fcproj_opens_the_chosen_sequence(tmp_path, capsys, stub_log):
+    project = write_project(tmp_path / "proj.fcproj", [(1, True)])
+    data = json.loads(project.read_text(encoding="utf-8"))
+    main = data["project"]["items"]["10"]
+    data["project"]["items"]["13"] = {**main, "id": 13, "name": "Other"}
+    project.write_text(json.dumps(data), encoding="utf-8")
+
+    run_json(capsys, ["--fcproj", str(project), "--sequence", "Main"])
+
+    assert ran(stub_log)[0] == "sequence.open"
+    assert "item=10" in read_log(stub_log)[0]
+
+
+def test_fcproj_dry_run_does_not_invoke_stub(tmp_path, capsys, stub_log):
     project = write_project(tmp_path / "proj.fcproj", [(1, True), (2, True)])
 
-    rc = loudness.main(["--fcproj", str(project), "--dry-run", "--json"])
-    assert rc == EXIT_OK
-    summary = json.loads(capsys.readouterr().out)
+    summary = run_json(capsys, ["--fcproj", str(project), "--dry-run"])
+
     assert summary["dry_run"] is True
-    assert summary["measured"] is None
-    assert len(summary["commands"]) == 3
-    assert "essentialSound.setType" in summary["commands"][0]
-    assert "type=dialogue" in summary["commands"][0]
-    assert "target=-14" in summary["commands"][1]
-    assert "clarity.dynamics.amount" in summary["commands"][2]
-    assert not log.exists()
+    assert summary["measured"] is None and summary["verify"] is None
+    assert [command.split()[2] for command in summary["commands"]] == [
+        step for step in RECIPE if step not in ("mixer.inspect", "file.exportMedia")
+    ]
+    assert not stub_log.exists()
     assert not (tmp_path / "proj_loudness.fcproj").exists()
 
 
-def test_fcproj_dry_run_prints_commands(tmp_path, capsys, monkeypatch):
-    stub = write_stub(tmp_path)
-    monkeypatch.setenv("FILMCRAFT_CLI", str(stub))
-    monkeypatch.setenv("STUB_LOG", str(tmp_path / "stub.log"))
-    project = write_project(tmp_path / "proj.fcproj", [(1, True)])
-    rc = loudness.main(["--fcproj", str(project), "--dry-run"])
+BRIDGE = "127.0.0.1:7878"
+
+
+def test_bridge_runs_the_recipe_without_saving(capsys, stub_log, monkeypatch):
+    monkeypatch.setenv("FILMCRAFT_CONTROL_TOKEN", "f" * 64)
+
+    rc = loudness.main(["--bridge", BRIDGE, "--json"])
+    output = capsys.readouterr()
+    summary = json.loads(output.out)
+
     assert rc == EXIT_OK
+    assert ran(stub_log) == ["inspect sequence", *RECIPE]
+    assert summary["clips"] == [9]
+    assert summary["output"] is None
+    assert summary["undo_steps"] == 5
+    assert summary["limiter"] == "added"
+    for entry in read_log(stub_log):
+        assert entry[entry.index("--bridge") + 1] == BRIDGE
+        assert "--save" not in entry and "--project" not in entry
+    assert "f" * 64 not in output.out + output.err + stub_log.read_text(encoding="utf-8")
+
+    summary = run_json(capsys, ["--bridge", BRIDGE])
+    assert summary["limiter"] == "unchanged"
+    assert summary["undo_steps"] == 3
+
+
+def test_bridge_prints_how_to_undo(capsys, stub_log):
+    assert loudness.main(["--bridge", BRIDGE]) == EXIT_OK
     out = capsys.readouterr().out
-    assert out.count("essentialSound.") == 3
+    assert "nothing was saved" in out and "Ctrl+Z 5 time(s)" in out
+
+
+def test_bridge_dry_run_only_reads(capsys, stub_log):
+    summary = run_json(capsys, ["--bridge", BRIDGE, "--dry-run"])
+    assert ran(stub_log) == ["inspect sequence", "mixer.inspect"]
+    assert summary["limiter"] == "added"
+    assert len(summary["commands"]) == 5
+
+
+def test_bridge_failure_says_what_to_undo(capsys, stub_log, monkeypatch):
+    monkeypatch.setenv("STUB_FAIL", "mixer.addInsert")
+    rc = loudness.main(["--bridge", BRIDGE, "--json"])
+    assert rc == EXIT_RUNTIME
+    err = capsys.readouterr().err
+    assert "3 step(s) applied" in err and "Ctrl+Z 3 time(s)" in err
+
+
+@pytest.mark.parametrize(
+    "extra, message",
+    [
+        (["--sequence", "Other"], "not the one open"),
+        (["--track", "Nope"], "Audio 1"),
+        (["--out", "x.fcproj"], "nothing is saved"),
+        (["--in-place"], "nothing is saved"),
+        (["--fcproj", "x.fcproj"], "exactly one"),
+    ],
+)
+def test_bridge_usage_errors_change_nothing(capsys, stub_log, extra, message):
+    rc = loudness.main(["--bridge", BRIDGE, *extra, "--json"])
+    assert rc == EXIT_USAGE
+    assert message in capsys.readouterr().err
+    assert set(ran(stub_log) if stub_log.exists() else []) <= {"inspect sequence"}
+
+
+def test_bridge_address_needs_a_port(capsys, stub_log):
+    assert loudness.main(["--bridge", "localhost", "--json"]) == EXIT_USAGE
+    assert "HOST:PORT" in capsys.readouterr().err
 
 
 def test_fcproj_missing_binary(tmp_path, capsys, monkeypatch):
@@ -287,7 +413,7 @@ def test_fcproj_dry_run_without_binary(tmp_path, capsys, monkeypatch):
     assert rc == EXIT_OK
     summary = json.loads(capsys.readouterr().out)
     assert summary["dry_run"] is True
-    assert len(summary["commands"]) == 3
+    assert len(summary["commands"]) == 5
     assert "filmcraft-cli" in summary["commands"][0]
 
 

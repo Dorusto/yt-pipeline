@@ -276,17 +276,21 @@ The S1 output adapter turns an `edit.json` edit list into a preview-quality 720p
 
 ### Loudness (loudness.py)
 
-`loudness.py` applies the audio loudness recipe as one command, with two backends. Skill: `yt-filmcraft`.
+`loudness.py` applies the audio loudness recipe as one command, with three backends. Skill: `yt-filmcraft`.
 
 ```bash
 .venv/bin/python scripts/loudness.py --video clip.mp4 --json
 .venv/bin/python scripts/loudness.py --fcproj project.fcproj --sequence Main --json
 .venv/bin/python scripts/loudness.py --fcproj project.fcproj --dry-run
+.venv/bin/python scripts/loudness.py --bridge 127.0.0.1:7878 --json
 ```
 
 - `--video` runs an ffmpeg two-pass `loudnorm` to the YouTube targets (`I=-14 LUFS`, `TP=-1 dBTP`, `LRA 11` by default, set with `--target-i`/`--target-tp`/`--target-lra`), copies the video stream and re-encodes the audio as AAC 320k. `--out` defaults to `<stem>_loud.mp4` (or the input's own suffix); writing onto the input is refused.
-- `--fcproj` applies the Essential Sound recipe (Dialogue type, Auto-Match loudness, Clarity Dynamics medium) to the voice clips of one audio track through the headless `filmcraft-cli` (`$FILMCRAFT_CLI` or PATH). The input project is never modified unless `--in-place` is given; without it the tool works on a copy (`<stem>_loudness.fcproj`). `--dry-run` prints the commands without running them.
-- Both backends report `wall_time_s` and `llm_cost_usd` (`0.0`); `--json` adds the measured and target loudness values.
+- `--fcproj` applies the voice recipe to the clips of one audio track (`--track`, default `Audio 1`) through the headless `filmcraft-cli` (`$FILMCRAFT_CLI` or PATH), in this order: clip type Dialogue, Clarity Dynamics medium on, then Auto-Match to `--target-lufs` (default `-17`; dynamics must be on before Auto-Match measures), then a hard limiter at -1.5 dB on the master bus. A limiter already there is reused, never stacked. The input project is never modified unless `--in-place` is given; without it the tool works on a copy (`<stem>_loudness.fcproj`). `--dry-run` prints the commands without running them.
+- `--bridge HOST:PORT` runs the same steps on the sequence open in the running FilmCraft app (`filmcraft --control PORT`, with the same `FILMCRAFT_CONTROL_TOKEN` set on both sides). Nothing is saved or closed. To undo, press Ctrl+Z (Edit > Undo) as many times as the tool says (`undo_steps`).
+- Both project backends then export up to 60 s of the mix to a temporary WAV and report its integrated LUFS, sample peak and true peak (`verify`). The master limiter acts on every track, music included.
+- All backends report `wall_time_s` and `llm_cost_usd` (`0.0`); `--json` adds the measured and target loudness values.
+- The `-17 LUFS` default is for the project backends only. `--video` (and `publish.py`/`publish_kit.py --kit-loudness`, which call it) keeps `-14 LUFS`: do not run it on an export already levelled with the voice recipe unless you want it raised to -14.
 
 ### Colour (colour.py)
 

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Loudness on the open project: `loudness.py --bridge HOST:PORT` runs the voice recipe on the sequence open in the FilmCraft app, saves nothing and says how to undo; both project backends add a hard limiter at -1.5 dB on the master bus (never a second one) and report the integrated loudness and peaks of a short test export (#168).
 - Shorts (experimental): `shorts_generator.py --engine openshorts` lets OpenShorts frame the picture, with an optional pro mode and a setting for the background light; moments and captions stay ours and `builtin` stays the default. `openshorts_setup.py` installs, updates and switches its version.
 - One language setting: `language: {clip, publish}` in the config is read by every tool (default: a Romanian clip published in Romanian and English, as before). Prompts are in English and take the output language as an input, word lists and file labels are kept per language, `translate_srt.py --from`/`--to` translates between any two languages, and a corrections file per language (`corrections_<code>.txt`) sits next to `corrections.txt`. Console messages and help of the transcript tools are now in English (#183).
 - Model backend per role: `backends` in the config names `agent`, `local` (an OpenAI-compatible server such as Ollama or llama.cpp, cost 0; no key, or one read from the environment variable named in `local.api_key_env`) or `api` for the `text`, `vision` and `translation` roles; `describe.py` can hand its frames to the host agent. With no new config nothing changes (#184).
@@ -28,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `loudness.py --fcproj` targets -17 LUFS by default (was -14; `--target-lufs` overrides) and turns dynamics on before Auto-Match. The `--video` recipe and `--kit-loudness` stay at -14 LUFS (#168).
 - README: a "What works today" table with the state of the tools, taken from recorded checks, and a link to vote on open issues (#185).
 - Publish kit: the kit is written next to the final video (`<final video folder>/kit/`) instead of `<project>/publish-kit/`; a non-empty `kit/` folder that is not a publish kit (no `studio.md` starting with `# Studio kit`) is refused with exit 2 and nothing is deleted, and a publish kit whose first line names another clip than the current `--name` is refused the same way (exit 2, naming the folder and the other clip, nothing deleted).
 - FilmCraft export: `chapters.json` accepts hand-written files — `generated_at` and each chapter's `summary` are optional, so `start_s` + `title` per chapter is enough; a chapter without a summary gets an empty marker comment.
@@ -35,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `loudness.py --fcproj` passed project item ids where FilmCraft needs timeline clip ids, so the recipe failed or could hit the wrong clip, and it reported empty measured values (#168).
 - Shorts: `shorts_generator.py` no longer overwrites existing Shorts or side files — it lists them and exits 2 unless `--overwrite` is given; with a linked video the outputs land beside the link (#202).
 - Web app: the model credit no longer shows as unknown for the first minutes after the computer starts (#200).
 - Shorts: a subtitle line that starts with a capital letter starts a new caption, so two sentences no longer run together when Whisper left out the full stop.
