@@ -24,8 +24,8 @@ Return EXACTLY one JSON object and nothing else:
 ```json
 {
   "scores": [
-    {"id": 1, "hook": 80, "payoff": 70, "reason": "...", "title": "...", "description": "..."},
-    {"id": 2, "hook": 55, "payoff": 40, "reason": "...", "title": "...", "description": "..."}
+    {"id": 1, "hook": 80, "payoff": 70, "reason": "...", "title": "...", "description": "...", "hashtags": ["...", "..."], "pinned_comment": "..."},
+    {"id": 2, "hook": 55, "payoff": 40, "reason": "...", "title": "...", "description": "...", "hashtags": ["...", "..."], "pinned_comment": "..."}
   ]
 }
 ```
@@ -43,3 +43,7 @@ Field rules:
   part in the first words. Natural Romanian.
 - `description` — exactly two sentences that tease the span WITHOUT spoiling the
   payoff. Natural Romanian, at most 400 characters.
+- `hashtags` — 2 to 4 hashtags specific to this span, in the language of the
+  video, each one word without `#` or spaces.
+- `pinned_comment` — one short question to the viewers about this span, in the
+  language of the video, at most 200 characters.

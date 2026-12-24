@@ -517,6 +517,18 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 
 The `verify` step compares the corrected `<name>_RO.srt` with the final video already known to the run (`--final-video`, or the `--media` file): the last cue's end time must be within 2 s of the video duration and the SRT must not be older than the video. A mismatch exits 2 naming both times (or saying the subtitles are older) and aborts the chain before translation, metadata and the kit; with no final video the step is skipped with reason `no final video`.
 
+### Shorts publishing sheet (shorts_kit.py)
+
+`shorts_kit.py` reads `shorts_candidates.json` and the Shorts rendered by `shorts_generator.py --candidates` and writes `<shorts dir>/shorts.md`: per Short the file name, a suggested publish date and time, the Studio steps and copy-ready title, description (with the main video link and hashtags), tags and pinned comment. No model call and no upload. Skill: `yt-shorts`.
+
+```bash
+.venv/bin/python scripts/shorts_kit.py --candidates shorts_candidates.json \
+  --shorts-dir shorts/ --main-url https://youtu.be/VIDEO_ID --start-date 2027-01-30 \
+  [--time HH:MM] [--every-days N] [--metadata metadata.json] [--force] [--json]
+```
+
+Only candidates with a rendered `Short<i>-short<rank>.mp4` are listed, in rank order. `--time` defaults to 18:00 and `--every-days` to 2. `--metadata` (the main video's `metadata.json`) is the fallback for hashtags and the pinned comment. An existing `shorts.md` is not overwritten without `--force`. Exit codes: `0`, `2` bad input, `3` the sheet could not be written.
+
 ### Metadata draft (metadata.py)
 
 `metadata.py` turns a corrected Romanian `.srt` plus a context note into a `metadata.md` publish draft: 3 Romanian titles and 3 English titles, a description in Romanian and English with the channel's fixed CTA wording, chapters from the timeline, tags and a pinned-comment proposal. It writes `metadata.json` next to the draft with the validated fields. Skill: `yt-publish`.

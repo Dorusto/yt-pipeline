@@ -47,13 +47,18 @@ class AutoScoreClient:
     """A client that scores every candidate id it finds in the message."""
 
     def __init__(self, scores=None, default=(50, 50), reason="ok", cost_per_call=0.0, omit=None,
-                 description="Prima propozitie. A doua propozitie."):
+                 description="Prima propozitie. A doua propozitie.", extra=None):
         self.scores = scores or {}
         self.default = default
         self.reason = reason
         self.cost_per_call = cost_per_call
         self.omit = set(omit or ())
         self.description = description
+        self.extra = (
+            {"hashtags": ["unu", "doi"], "pinned_comment": "Tu ce ai face?"}
+            if extra is None
+            else extra
+        )
         self.calls = 0
         self.spent_usd = 0.0
 
@@ -74,6 +79,7 @@ class AutoScoreClient:
                 "reason": self.reason,
                 "title": f"Titlu {candidate_id}",
                 "description": self.description,
+                **self.extra,
             })
         return SimpleNamespace(text=json.dumps({"scores": rows}), cost_usd=self.cost_per_call)
 
@@ -1096,3 +1102,61 @@ def test_fcproj_default_out_is_the_publish_folder(tmp_path, monkeypatch, capsys)
     assert code == 0
     assert (clip / "shorts_candidates.json").is_file()
     assert not (moved_fcproj.parent / "shorts_candidates.json").exists()
+
+
+def test_hashtags_and_pinned_comment_written(tmp_path, monkeypatch, capsys):
+    edit, words = short_fixture(tmp_path)
+    client = AutoScoreClient()
+    assert run_main(tmp_path, monkeypatch, client, edit, words, ["--json"]) == EXIT_OK
+    summary = json.loads(capsys.readouterr().out)
+    document = json.loads(Path(summary["outputs"]["candidates"]).read_text(encoding="utf-8"))
+    for candidate in document["candidates"]:
+        assert candidate["hashtags"] == ["unu", "doi"]
+        assert candidate["pinned_comment"] == "Tu ce ai face?"
+    assert summary["warnings"] == []
+    assert client.calls == 1
+
+
+@pytest.mark.parametrize("extra", [
+    {},
+    {"hashtags": ["un#u", "doi"], "pinned_comment": "x" * 201},
+    {"hashtags": ["#", "doi"]},
+    {"hashtags": ["doua cuvinte", "doi"], "pinned_comment": "  "},
+    {"hashtags": ["unu"], "pinned_comment": 7},
+    {"hashtags": "unu doi", "pinned_comment": None},
+])
+def test_bad_optional_fields_are_dropped_with_a_warning(tmp_path, monkeypatch, capsys, extra):
+    edit, words = short_fixture(tmp_path)
+    client = AutoScoreClient(extra=extra)
+    assert run_main(tmp_path, monkeypatch, client, edit, words, ["--json"]) == EXIT_OK
+    summary = json.loads(capsys.readouterr().out)
+    document = json.loads(Path(summary["outputs"]["candidates"]).read_text(encoding="utf-8"))
+    for candidate in document["candidates"]:
+        assert "hashtags" not in candidate
+        assert "pinned_comment" not in candidate
+    for key in ("hashtags", "pinned_comment"):
+        assert f"candidate 1: {key} missing or malformed, left out" in summary["warnings"]
+    assert len(summary["warnings"]) == 2 * summary["written"]
+    assert client.calls == 1
+
+
+def test_leading_hash_is_stripped_from_hashtags(tmp_path, monkeypatch, capsys):
+    edit, words = short_fixture(tmp_path)
+    client = AutoScoreClient(extra={"hashtags": ["#unu", " ##doi "], "pinned_comment": "Tu?"})
+    assert run_main(tmp_path, monkeypatch, client, edit, words, ["--json"]) == EXIT_OK
+    summary = json.loads(capsys.readouterr().out)
+    document = json.loads(Path(summary["outputs"]["candidates"]).read_text(encoding="utf-8"))
+    for candidate in document["candidates"]:
+        assert candidate["hashtags"] == ["unu", "doi"]
+    assert summary["warnings"] == []
+
+
+def test_file_without_optional_fields_is_valid():
+    candidate = {
+        "rank": 1, "start_s": 70.0, "end_s": 100.0, "duration_s": 30.0, "score": 50,
+        "hook": 50, "payoff": 50, "reason": "ok", "title": "Titlu", "description": "Unu. Doi.",
+    }
+    validate_or_raise(
+        {"schema_version": "0.2", "generated_at": "x", "tool": "t", "candidates": [candidate]},
+        "shorts_candidates",
+    )

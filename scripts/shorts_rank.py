@@ -22,7 +22,9 @@ project (``--fcproj``) or for the timeline ``_words.json`` that
 ``subs_from_edit.py`` already writes (``--timeline-words``). One ``director``
 model pass scores every candidate on hook and payoff and writes a title and a
 description; a description that is not exactly two sentences is a warning in the
-output, never a rejection. The top 5 by ``(hook + payoff) / 2`` that do not
+output, never a rejection. The same pass may return ``hashtags`` and a
+``pinned_comment`` per candidate; both are optional, and a missing or malformed
+one is dropped with a warning. The top 5 by ``(hook + payoff) / 2`` that do not
 overlap by more than 20 % are written to ``shorts_candidates.json`` (validated
 against ``schemas/shorts_candidates.schema.json``). The file is the input of
 ``shorts_generator.py --candidates`` and the top 3 become Mango markers in the
@@ -74,6 +76,9 @@ MAX_REASON = 200
 MAX_TITLE = 60
 MAX_DESCRIPTION = 400
 DESCRIPTION_SENTENCES = 2
+MIN_HASHTAGS = 2
+MAX_HASHTAGS = 4
+MAX_PINNED_COMMENT = 200
 MAX_OVERLAP_FRAC = 0.2
 INTRO_END_S = 60.0
 LAYOUT_POLICIES = ("auto", "on", "off")
@@ -368,8 +373,30 @@ def request_scores(client, message, candidate_ids):
     raise ShortsRankRuntimeError(f"model output is invalid after one retry: {last_error}")
 
 
+def optional_fields(row):
+    """Return the usable ``hashtags`` and ``pinned_comment`` of a score row."""
+    fields = {}
+    hashtags = row.get("hashtags")
+    if isinstance(hashtags, list):
+        hashtags = [
+            tag.strip().lstrip("#") if isinstance(tag, str) else "" for tag in hashtags
+        ]
+    if (
+        isinstance(hashtags, list)
+        and MIN_HASHTAGS <= len(hashtags) <= MAX_HASHTAGS
+        and all(re.fullmatch(r"[^#\s]+", tag) for tag in hashtags)
+    ):
+        fields["hashtags"] = hashtags
+    comment = row.get("pinned_comment")
+    if isinstance(comment, str) and 0 < len(comment.strip()) <= MAX_PINNED_COMMENT:
+        fields["pinned_comment"] = comment.strip()
+    return fields
+
+
 def validate_scores(scores, candidate_ids):
     """Validate one score row per candidate id; return ``{id: {hook, payoff, reason, title, description}}``.
+
+    ``hashtags`` and ``pinned_comment`` are kept only when well formed.
 
     Rows for ids the run never proposed are ignored as model noise; a missing
     row, an out-of-range score, a bad reason, a bad title or a bad description
@@ -428,6 +455,7 @@ def validate_scores(scores, candidate_ids):
             "reason": reason[:MAX_REASON],
             "title": title,
             "description": description,
+            **optional_fields(row),
         }
     for candidate_id in candidate_ids:
         if candidate_id not in by_id:
@@ -458,6 +486,7 @@ def rank_candidates(candidates, scores):
             "reason": row["reason"],
             "title": row["title"],
             "description": row["description"],
+            **{key: row[key] for key in ("hashtags", "pinned_comment") if key in row},
             "chapter_start_s": candidate["chapter_start_s"],
             "chapter_title": candidate["chapter_title"],
         })
@@ -544,7 +573,7 @@ def run(mapped, warnings, primary_input, chapters_path=None, out_path=None, prom
     ranked, dropped_overlap = rank_candidates(candidates, by_id)
 
     output_candidates = []
-    description_warnings = []
+    model_warnings = []
     has_both = has_both_angles(spans or [])
     for rank, item in enumerate(ranked, 1):
         candidate = {
@@ -569,10 +598,15 @@ def run(mapped, warnings, primary_input, chapters_path=None, out_path=None, prom
                 has_both,
                 screen_during(spans or [], item["start_s"], item["end_s"]),
             )
+        for key in ("hashtags", "pinned_comment"):
+            if key in item:
+                candidate[key] = item[key]
+            else:
+                model_warnings.append(f"candidate {rank}: {key} missing or malformed, left out")
         output_candidates.append(candidate)
         sentences = sentence_count(item["description"])
         if sentences != DESCRIPTION_SENTENCES:
-            description_warnings.append(
+            model_warnings.append(
                 f"candidate {rank}: description should be exactly "
                 f"{DESCRIPTION_SENTENCES} sentences (found {sentences})"
             )
@@ -603,7 +637,7 @@ def run(mapped, warnings, primary_input, chapters_path=None, out_path=None, prom
         "dropped_intro": stats.get("dropped_intro", 0),
         "layout": layout,
         "layout_policy": layout_policy,
-        "warnings": list(warnings) + description_warnings,
+        "warnings": list(warnings) + model_warnings,
         "wall_time_s": round(time.monotonic() - started, 3),
         "llm_cost_usd": round(client.spent_usd, 8),
     }
