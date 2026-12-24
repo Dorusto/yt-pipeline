@@ -44,6 +44,22 @@ briefs, and none shows whether a tool works on real footage.
 
 ---
 
+## [2026-12-24] Tests run in parallel with pytest-xdist, `--dist worksteal` (#180)
+
+**Context:** the full suite takes about six minutes in one process.
+
+**Options:** (A) `pytest-xdist` (MIT) with `load`, `loadfile` or `worksteal`
+distribution; (B) splitting the test files into parts by hand.
+
+**Decision:** A with `worksteal`. One run of each mode with 6 workers took
+`load` 97 s, `loadfile` 86 s and `worksteal` 80 s, against 385 s in one process.
+CI uses `-n 4`; with the run limited to 4 CPUs it took 108 s.
+
+**Consequence:** the flags stay on the command line, not in `pytest.ini`, so a
+plain `pytest` works without `pytest-xdist`.
+
+---
+
 ## [2026-12-24] Shorts: smooth crop, minimum highlight, publishing sheet; right-aligned thumbnail text (from-clip lot #170, #178, #171, #175)
 
 **Context:** four problems found while publishing one real clip. #170: the
