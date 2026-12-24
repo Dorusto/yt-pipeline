@@ -6,7 +6,7 @@ compatibility: Run with the `yt` entry point on PATH. CPU only, no GPU, no model
 
 # yt-thumbnail
 
-One command turns a portrait photo + a title into the branded 1280x720 YouTube thumbnail: the portrait is cut out, given an outer glow and placed cut by the left/bottom frame edge; the title, keyword, kicker and `#DEPPSiT` tag are drawn in the brand fonts with drop shadows. Every size, colour and position comes from `brand.json` (validated against `schemas/brand.schema.json`), so the look is tunable without touching code.
+One command turns a portrait photo + a title into the branded 1280x720 YouTube thumbnail: the portrait is cut out, given an outer glow and placed cut by the left (or right) and bottom frame edges; the title, keyword, kicker and `#DEPPSiT` tag are drawn in the brand fonts with drop shadows. Every size, colour and position comes from `brand.json` (validated against `schemas/brand.schema.json`), so the look is tunable without touching code.
 
 ## Step 1: tech theme (generated background)
 
@@ -18,7 +18,16 @@ yt thumbnail --photo photo.jpg --title "AI-UL MEU" --keyword "RULEAZĂ ACASĂ" \
 - `--photo` (required) is the input portrait, read-only. `--title` (required) is one line; `--keyword` (required) is the big accented words, wrapped to at most 2 lines; `--kicker` is the small line above the title (skipped when empty). When the keyword wraps to two lines, the line spacing grows automatically so the comma below a Ș/Ț on the first line never touches the second line's ink (the brand `keyword_leading_px` is kept when it already leaves room).
 - The tech theme generates the dark background (warm/cool glows, grid, vignette, grain). An optional `--background FRAME.jpg` replaces it with a cover-scaled, darkened frame.
 - Writes `thumb/thumbnail.jpg` (1280x720, JPEG quality 92), atomically and re-run safe.
-- `--align left|right` (default `left`) aligns the title and the keyword; with `right` the ink of every line ends at the brand `layout.text_right_x`, which reads better with the person on the left. The kicker and the tag do not move.
+- `--portrait-side left|right` puts the person on that side and the text block and tag on the other (`right` mirrors the brand `layout.text_x`/`text_right_x`/`tag_right_x`; the photo itself is never mirrored). Default: the brand `layout.portrait_side`, else `left`.
+- `--align left|center|right` aligns the text in its block: `right` ends the ink of the title and keyword at the block's right edge and leaves the kicker; `center` centres title, keyword and kicker. Default: the brand `layout.text_align`, else `left`. The tag never moves with it.
+
+```bash
+yt thumbnail --photo photo.jpg --title "AI-UL MEU" --keyword "RULEAZĂ ACASĂ" \
+    --theme tech --portrait-side right --align center --out thumb/
+```
+
+- When the head (the top quarter of the cut-out) would reach into the text block, the portrait moves towards its own side and `warnings` says so.
+- Where the source photo's top or side cuts the person, that edge of the cut-out fades out, and the glow has room around the cut-out, so it never ends in a straight line.
 
 ## Step 2: creator theme (photo background, required)
 
@@ -27,7 +36,7 @@ yt thumbnail --photo photo.jpg --title "AI-UL MEU" --keyword "RULEAZĂ ACASĂ" \
     --theme creator --background frame.jpg --out thumb/
 ```
 
-- `--background` is REQUIRED for `creator`: the frame is cover-scaled to 1280x720, darkened and finished with the same vignette and grain.
+- `--background` is REQUIRED for `creator`: the frame is cover-scaled to 1280x720, darkened and finished with the same vignette and grain. Any photo background is also darkened more behind the text block.
 
 ## Step 3: PSD and cut-out options
 
@@ -53,7 +62,7 @@ yt thumbnail --photo photo.jpg --concepts thumbnail_concepts.json \
 
 ## `--json` keys
 
-`generated_at`, `tool`, `photo`, `title`, `keyword`, `kicker`, `theme`, `align`, `concepts_file` (path or null), `concept` (the picked 1-based index or null), `brand`, `out_dir`, `thumbnail`, `psd` (path or null), `cutout_used`, `cutout_model`, `psd_writer` (always `psd-tools`), `font_size_title_px`, `font_size_keyword_px`, `keyword_lines`, `subject_bbox_px` (`left`/`top`/`width`/`height` of the placed portrait rect), `warnings`, `wall_time_s`, `llm_cost_usd` (always 0.0 — no model calls).
+`generated_at`, `tool`, `photo`, `title`, `keyword`, `kicker`, `theme`, `align`, `portrait_side`, `concepts_file` (path or null), `concept` (the picked 1-based index or null), `brand`, `out_dir`, `thumbnail`, `psd` (path or null), `cutout_used`, `cutout_model`, `psd_writer` (always `psd-tools`), `font_size_title_px`, `font_size_keyword_px`, `keyword_lines`, `subject_bbox_px` (`left`/`top`/`width`/`height` of the placed portrait rect), `warnings`, `wall_time_s`, `llm_cost_usd` (always 0.0 — no model calls).
 
 ## Notes
 

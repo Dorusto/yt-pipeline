@@ -5193,6 +5193,16 @@ README short and its links resolving.
 
 **Decision:** in `llm_director.snap_slots` a structure-beat cut prefers the nearest downbeat only when it lies inside the small window (`BEAT_SNAP_FRACTION × beat_period_s`); otherwise it lands on the nearest beat of the dense grid. Every cut is then on a beat. The rule-based `director.py` never passes downbeats, so it is unchanged. Measured on the first holiday pilot: 9/9 cuts snapped (was 7/9).
 
+## [2026-12-24] Thumbnail: portrait side, centred text and a soft cut edge (#138)
+
+**Context:** the portrait was always on the left, and a person cut by the source frame left a straight line in the glow and in the cut-out.
+
+**Decision:** `portrait_side` and `text_align` are optional brand layout keys with flags over them. The right side mirrors the text block and tag of the one layout instead of adding a second set of coordinates. The head is taken as the top quarter of the cut-out, so no face model is needed.
+
+**Consequence:** brand kits without the new keys render as before, except the soft cut edge, the unclipped glow and the darker text side of a photo background.
+
+---
+
 ## [2026-12-24] Model backend per role: host agent, local server or API (#184)
 
 **Context:** model ids per role were config values, but the server address was a constant and a missing `usage.cost` is an error, so a local server could not be used; `describe.py` had only the mock and OpenRouter.
