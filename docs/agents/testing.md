@@ -3,6 +3,23 @@
 The rules in force live in [`docs/RULES.md`](../RULES.md); this file says how tests
 are written and run here.
 
+## Running the suite
+
+Run the full suite in parallel (`pytest-xdist`, in `requirements-dev.txt`):
+
+```bash
+python -m pytest -n 6 --dist worksteal
+```
+
+- CI uses the same mode with `-n 4`, one worker per runner core. Use fewer
+  workers when the machine is busy.
+- `python -m pytest` without `-n` still runs in one process and does not need
+  `pytest-xdist`; use it for a single file or to debug a failure.
+- A test must not depend on running after another one or share anything with it:
+  write under `tmp_path` (`monkeypatch.chdir(tmp_path)` when the tool writes to
+  the working directory), bind port 0, and set environment variables with
+  `monkeypatch`.
+
 - The synthetic-data rule and the CI matrix are in `docs/RULES.md` and are not
   repeated here.
 - `pytest.ini` sets `timeout = 120` per test, so a hung test fails with its name.
