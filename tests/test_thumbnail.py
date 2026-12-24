@@ -416,3 +416,178 @@ def test_rembg_cutout_integration(tmp_path, capsys):
 
 def test_psd_tools_is_available():
     assert psd_tools.__version__
+
+
+def cut_portrait(path, edge):
+    image = Image.new("RGBA", (800, 1000), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    skin = (240, 190, 150, 255)
+    clothes = (40, 90, 120, 255)
+    if edge == "top":
+        draw.rectangle((280, 0, 540, 260), fill=skin)
+        draw.rectangle((220, 240, 600, 999), fill=clothes)
+    else:
+        draw.ellipse((300, 120, 520, 340), fill=skin)
+        draw.rectangle((280, 320, 540, 999), fill=clothes)
+        draw.rectangle((0, 420, 300, 800) if edge == "left" else (520, 420, 799, 800), fill=clothes)
+    image.save(path, format="PNG")
+    return path
+
+
+def portrait_layer_alpha(out):
+    layer = {item.name: item for item in PSDImage.open(out / "thumbnail.psd")}["portrait"]
+    canvas = np.zeros((720, 1280))
+    alpha = np.asarray(layer.composite(viewport=layer.bbox).getchannel("A"), dtype=np.float64)
+    left, top = layer.left, layer.top
+    x0, y0 = max(0, left), max(0, top)
+    x1, y1 = min(1280, left + alpha.shape[1]), min(720, top + alpha.shape[0])
+    canvas[y0:y1, x0:x1] = alpha[y0 - top:y1 - top, x0 - left:x1 - left]
+    return canvas
+
+
+@pytest.mark.parametrize("edge, side", [("top", "left"), ("top", "right"), ("right", "left"), ("left", "right")])
+def test_cut_edge_and_glow_have_no_straight_line(tmp_path, edge, side):
+    photo = cut_portrait(tmp_path / "cut.png", edge)
+    out = tmp_path / "out"
+    assert thumbnail.main(base_args(photo, out) + ["--skip-cutout", "--psd", "--portrait-side", side]) == 0
+    alpha = portrait_layer_alpha(out)
+    if edge == "top":
+        column = alpha[:400, int(np.argmax((alpha[:400] > 250).sum(axis=0)))]
+        profile = column[:int(np.argmax(column > 250)) + 1]
+    else:
+        row = alpha[500] if edge == "left" else alpha[500][::-1]
+        profile = row[:int(np.argmax(row > 250)) + 1]
+    assert profile[0] == 0
+    assert np.abs(np.diff(profile)).max() < 20
+
+
+def test_fade_edges_ramps_only_the_named_edge():
+    image = Image.new("RGBA", (100, 100), (10, 20, 30, 255))
+    faded = thumbnail.fade_edges(image, {"top"}, 20)
+    alpha = np.asarray(faded.getchannel("A"))
+    assert alpha[0].max() == 0
+    assert 100 < alpha[10, 50] < 155
+    assert alpha[20:].min() == 255
+    assert np.asarray(faded)[..., :3].tolist() == np.asarray(image)[..., :3].tolist()
+
+
+def test_touched_edges_ignores_a_subject_inside_the_frame(tmp_path):
+    inside = Image.open(synthetic_portrait(tmp_path / "inside.png"))
+    assert thumbnail.touched_edges(inside, 40) == set()
+    for edge in ("top", "left", "right"):
+        cut = Image.open(cut_portrait(tmp_path / f"{edge}.png", edge))
+        assert thumbnail.touched_edges(cut, 40) == {edge}
+
+
+@pytest.mark.parametrize("side, block", [("left", (700, 1240)), ("right", (40, 580))])
+@pytest.mark.parametrize("align", ["left", "center", "right"])
+def test_text_stays_in_the_block_opposite_the_portrait(tmp_path, capsys, side, block, align):
+    photo = synthetic_portrait(tmp_path / "cartoon_portrait.png")
+    out = tmp_path / "out"
+    assert thumbnail.main(base_args(photo, out) + [
+        "--kicker", "// homelab", "--skip-cutout", "--psd", "--json",
+        "--portrait-side", side, "--align", align,
+    ]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert (summary["portrait_side"], summary["align"]) == (side, align)
+    subject_centre = summary["subject_bbox_px"]["left"] + summary["subject_bbox_px"]["width"] / 2
+    assert (subject_centre < 640) == (side == "left")
+    layers = {layer.name: layer for layer in PSDImage.open(out / "thumbnail.psd")}
+    shadow_px = 45
+    for name in ("title", "keyword", "kicker"):
+        left, _, right, _ = layers[name].bbox
+        assert left >= block[0] - shadow_px and right <= block[1] + shadow_px
+    kicker = layers["kicker"].bbox
+    if align == "center":
+        assert abs((kicker[0] + kicker[2]) / 2 - sum(block) / 2) <= 3
+    else:
+        assert abs(kicker[0] - block[0]) <= 4
+    tag = layers["tag"].bbox
+    assert tag[0] >= 1000 if side == "left" else tag[2] <= 280
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_center_centres_the_ink_of_every_line(side):
+    brand = json.loads((ROOT / "brand.json").read_text(encoding="utf-8"))
+    brand["shadow"] = None
+    layout = thumbnail.side_layout(brand["layout"], side, 1280)
+    brand["layout"] = layout
+    font_path = str(ROOT / brand["fonts"]["title"]["path"])
+    column = layout["text_right_x"] - layout["text_x"]
+    centre = (layout["text_x"] + layout["text_right_x"]) / 2
+    element, _, _ = thumbnail.render_title("AI-UL MEA", brand, font_path, column, "center")
+    left, right = element["offset"][0], element["offset"][0] + element["image"].width
+    assert abs((left + right) / 2 - centre) <= 1
+    element, size, lines, _ = thumbnail.render_keyword(
+        "AUTOMATIZAT AI", brand, font_path, brand["themes"]["tech"], column, "center"
+    )
+    font = thumbnail.load_font(font_path, size)
+    tracking = brand["fonts"]["title"]["tracking_em"] * size
+    leading = thumbnail.keyword_leading(lines, font, tracking, layout["keyword_leading_px"])
+    alpha = np.asarray(element["image"].getchannel("A"))
+    for index, line in enumerate(lines):
+        top, bottom = thumbnail.line_ink_band(line, font, tracking)
+        first = layout["keyword_baseline_y"] + index * leading + top - element["offset"][1]
+        columns = np.where((alpha[first:first + bottom - top + 1] > 0).any(axis=0))[0]
+        assert abs(element["offset"][0] + (columns[0] + columns[-1] + 1) / 2 - centre) <= 1
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_a_head_reaching_the_text_block_moves_the_portrait_out(tmp_path, capsys, side):
+    image = Image.new("RGBA", (1500, 800), (0, 0, 0, 0))
+    ImageDraw.Draw(image).ellipse((50, 40, 1450, 760), fill=(240, 190, 150, 255))
+    photo = tmp_path / "wide.png"
+    image.save(photo)
+    out = tmp_path / "out"
+    assert thumbnail.main(base_args(photo, out) + ["--skip-cutout", "--json", "--portrait-side", side]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert any("head" in warning for warning in summary["warnings"])
+
+
+def test_clear_face_shifts_by_the_overlap():
+    head = Image.new("RGBA", (200, 400), (0, 0, 0, 255))
+    layout = {"text_x": 700, "text_right_x": 580}
+    rect, warnings = thumbnail.clear_face(head, (550, 100, 750, 500), layout, "left", 1280, 40)
+    assert rect == (500, 100, 700, 500) and len(warnings) == 1
+    rect, warnings = thumbnail.clear_face(head, (530, 100, 730, 500), layout, "right", 1280, 40)
+    assert rect == (580, 100, 780, 500) and len(warnings) == 1
+    rect, warnings = thumbnail.clear_face(head, (100, 100, 300, 500), layout, "left", 1280, 40)
+    assert rect == (100, 100, 300, 500) and warnings == []
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_photo_background_is_darker_only_behind_the_text(tmp_path, side):
+    brand = json.loads((ROOT / "brand.json").read_text(encoding="utf-8"))
+    frame = tmp_path / "flat.png"
+    Image.new("RGB", (1280, 720), (200, 200, 200)).save(frame)
+    theme = brand["themes"]["creator"]
+    shaded = thumbnail.build_background(str(frame), theme, brand, 1280, 720, side)
+    plain = thumbnail.photo_background(frame, brand, 1280, 720)
+    ratio = shaded[360].mean(axis=1) / plain[360].mean(axis=1)
+    text_edge, other_edge = (ratio[1279], ratio[0]) if side == "left" else (ratio[0], ratio[1279])
+    assert text_edge == pytest.approx(1 - thumbnail.TEXT_SHADE_OPACITY, abs=0.01)
+    assert other_edge == pytest.approx(1.0)
+    assert np.abs(np.diff(ratio)).max() < 0.01
+
+
+def test_brand_keys_set_the_layout_and_flags_override(tmp_path, capsys):
+    brand = json.loads((ROOT / "brand.json").read_text(encoding="utf-8"))
+    brand["layout"]["portrait_side"] = "right"
+    brand["layout"]["text_align"] = "center"
+    for spec in brand["fonts"].values():
+        spec["path"] = str(ROOT / spec["path"])
+    brand_path = tmp_path / "brand.json"
+    brand_path.write_text(json.dumps(brand), encoding="utf-8")
+    photo = synthetic_portrait(tmp_path / "cartoon_portrait.png")
+    command = base_args(photo, tmp_path / "out") + ["--skip-cutout", "--json", "--brand", str(brand_path)]
+    assert thumbnail.main(command) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert (summary["portrait_side"], summary["align"]) == ("right", "center")
+    assert thumbnail.main(command + ["--portrait-side", "left", "--align", "left"]) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert (summary["portrait_side"], summary["align"]) == ("left", "left")
+    del brand["layout"]["portrait_side"], brand["layout"]["text_align"]
+    brand_path.write_text(json.dumps(brand), encoding="utf-8")
+    assert thumbnail.main(command) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert (summary["portrait_side"], summary["align"]) == ("left", "left")

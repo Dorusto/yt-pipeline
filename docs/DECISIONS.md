@@ -4,6 +4,62 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-24] Shorts: OpenShorts frames the picture, moments and captions stay ours (#181, #196)
+
+**Context:** both tools ran on the same moments of one talking-head clip and two travel fragments.
+
+**Options:** (A) keep our crop; (B) move to OpenShorts as a whole; (C) use only its framing, behind one setting.
+
+**Decision:** C. Its crop stayed still where ours drifted 10-56 px, and it shows shots without a person whole over a blurred background. Our moments were complete ideas, theirs often stopped mid-idea, and the owner prefers our captions.
+
+**Why not A or B:** A means maintaining a crop that loses on the same footage. B brings accounts, publishing and an image of 15 GB for parts we do not need.
+
+**Consequence:** the built-in engine stays selectable. The newest upstream version is followed, but it becomes the one in use only after the reference clip passes. Nothing is taken from its `cloud/` folder.
+
+---
+
+## [2026-12-24] Audit: keep, connect or adopt per segment, and a check on a real clip
+
+**Context:** the scripts grew faster than they were proven, and the owner could not tell
+what works. Several segments also have mature open-source alternatives.
+
+**Options:** (A) keep building on every segment; (B) replace segments with ready-made
+tools straight away; (C) decide per segment, compare on the same clip before replacing
+anything, and freeze what is not proven. For the way of working: adopt a spec-driven
+tool (OpenSpec, Superpowers, Spec Kit, BMAD) or add a check line to every issue.
+
+**Decision:** C, with the check line. The segments, their cards, the candidates and the
+order of work are in [`reports/AUDIT-2026-12.md`](reports/AUDIT-2026-12.md). No paid
+subscription and no required API key; the host agent or a local model does the
+reasoning. The holiday director and the web app are frozen: no new features until #190.
+
+**Why not A or B:** A repeats the problem. B trusts documentation: the candidates were
+read, not run, and several lack Romanian, need a key or crop with a fixed frame.
+
+**Why no spec tool:** each adds documents next to `RULES.md`, `DECISIONS.md` and the
+briefs, and none shows whether a tool works on real footage.
+
+**Consequence:** new rules in `RULES.md` under *Checks on real clips*; issues
+#181-#191; the director issues #119, #124, #125 and #126 leave the v0.4.0 milestone. No code changed.
+
+---
+
+## [2026-12-24] Tests run in parallel with pytest-xdist, `--dist worksteal` (#180)
+
+**Context:** the full suite takes about six minutes in one process.
+
+**Options:** (A) `pytest-xdist` (MIT) with `load`, `loadfile` or `worksteal`
+distribution; (B) splitting the test files into parts by hand.
+
+**Decision:** A with `worksteal`. One run of each mode with 6 workers took
+`load` 97 s, `loadfile` 86 s and `worksteal` 80 s, against 385 s in one process.
+CI uses `-n 4`; with the run limited to 4 CPUs it took 108 s.
+
+**Consequence:** the flags stay on the command line, not in `pytest.ini`, so a
+plain `pytest` works without `pytest-xdist`.
+
+---
+
 ## [2026-12-24] Shorts: smooth crop, minimum highlight, publishing sheet; right-aligned thumbnail text (from-clip lot #170, #178, #171, #175)
 
 **Context:** four problems found while publishing one real clip. #170: the
@@ -5136,6 +5192,16 @@ README short and its links resolving.
 **Context:** issue #95 — in the first holiday-flow pilot most cuts missed the beat; the director notes carried `cut k: not snapped to a beat (nearest X s away)` for 4 of the cuts. Reproduced on the first holiday pilot: the cuts that start a new `shot_plan` structure beat snap to the nearest **downbeat**, and the downbeat grid is sparse (every 4 beats ≈ 2.1 s), so the nearest downbeat is often farther than the half-beat snap window and the cut is left unsnapped even though a beat is ~0.2 s away.
 
 **Decision:** in `llm_director.snap_slots` a structure-beat cut prefers the nearest downbeat only when it lies inside the small window (`BEAT_SNAP_FRACTION × beat_period_s`); otherwise it lands on the nearest beat of the dense grid. Every cut is then on a beat. The rule-based `director.py` never passes downbeats, so it is unchanged. Measured on the first holiday pilot: 9/9 cuts snapped (was 7/9).
+
+## [2026-12-24] Thumbnail: portrait side, centred text and a soft cut edge (#138)
+
+**Context:** the portrait was always on the left, and a person cut by the source frame left a straight line in the glow and in the cut-out.
+
+**Decision:** `portrait_side` and `text_align` are optional brand layout keys with flags over them. The right side mirrors the text block and tag of the one layout instead of adding a second set of coordinates. The head is taken as the top quarter of the cut-out, so no face model is needed.
+
+**Consequence:** brand kits without the new keys render as before, except the soft cut edge, the unclipped glow and the darker text side of a photo background.
+
+---
 
 ## [2026-12-24] Model backend per role: host agent, local server or API (#184)
 

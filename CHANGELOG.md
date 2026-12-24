@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - One language setting: `language: {clip, publish}` in the config is read by every tool (default: a Romanian clip published in Romanian and English, as before). Prompts are in English and take the output language as an input, word lists and file labels are kept per language, `translate_srt.py --from`/`--to` translates between any two languages, and a corrections file per language (`corrections_<code>.txt`) sits next to `corrections.txt`. Console messages and help of the transcript tools are now in English (#183).
 - Model backend per role: `backends` in the config names `agent`, `local` (an OpenAI-compatible server such as Ollama or llama.cpp, no key, cost 0) or `api` for the `text`, `vision` and `translation` roles; `describe.py` can hand its frames to the host agent. With no new config nothing changes (#184).
+- Tests: the suite runs in parallel with `pytest-xdist` (`python -m pytest -n 6 --dist worksteal`, `-n 4` in CI); a plain `pytest` still runs in one process.
+- Thumbnail layout: `thumbnail.py --portrait-side left|right` and `--align center` (brand keys `layout.portrait_side` / `layout.text_align`) put the person on the right with the text centred on the left; a photo background is darkened behind the text.
 - Transcription coverage: `transcribe.py` runs Whisper with `condition_on_previous_text=False` by default (`--condition-on-previous-text` or `transcribe.condition_on_previous_text` restores it) and re-transcribes audible stretches with no real words longer than `transcribe.coverage_min_gap_s` (20 s by default), reporting the gaps it could not fill in `coverage_gaps`/`warnings`; `mode_b.py` surfaces them before the rough cut.
 - Subs from export: `subs_from_export.py` builds the Romanian `.srt` and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON) — stock phrases (built-in plus `subs.stock_phrases` plus `--stock-phrases FILE`), looping segments and every word inside a `--drop-range` are dropped, and the kept words are packed with the same cue helpers `subs_from_edit.py` uses.
 - Export check: `check_export.py` checks a finished export before upload — the sequence In/Out marks cover the whole sequence, the video duration matches the sequence duration within 0.5 s and the file decodes without errors; exit 1 when a check fails.
@@ -31,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Thumbnail glow: a cut-out cut by the source photo's top or side no longer ends in a straight line — the glow is built with room around the cut-out and the cut edge fades out.
 - Shorts: the vertical crop follows the speaker smoothly — head movements of up to 15 px are ignored and the rest is eased over 2 s, one position per frame, instead of 40 keyframes joined by straight lines.
 - Shorts: with `--words`, every caption word is highlighted for at least 80 ms, so a word missing from the words file is no longer shown without a highlight.
 - Entry points: `bin/yt` runs `scripts/yt.py` with `<repo>/.venv/bin/python` when it is executable, else `python3`, and every `scripts/*.py --help` works without `cv2`/`numpy` installed (lazy imports inside the functions that need them); `doctor.py` names the interpreter it checked in the `python_deps` detail.

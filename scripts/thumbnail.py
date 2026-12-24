@@ -7,7 +7,9 @@ The look comes from the brand kit (``brand.json``, validated against
 portrait cut-out and placement, the generated-background recipe and per-theme
 colour roles. The portrait is cut out with rembg (``birefnet-portrait``, lazy
 import) or, with ``--skip-cutout``, the photo's own alpha; the outer glow is
-screen-blended onto the background before the portrait is composited. With
+screen-blended onto the background before the portrait is composited. The
+portrait sits on either side (``--portrait-side``) with the text block on the
+other one, and a photo background is darkened behind the text. With
 ``--psd`` the same render is also written as a layered ``thumbnail.psd``
 (psd-tools, rasterized text layers). No model calls; ``llm_cost_usd`` is 0.0.
 
@@ -46,6 +48,16 @@ KEYWORD_STEP_PX = 4
 KICKER_FLOOR_PX = 16
 KICKER_STEP_PX = 2
 JPEG_QUALITY = 92
+EDGE_FADE_PX = 32
+"""Canvas px over which a cut-out edge cut by the source photo frame fades out."""
+GLOW_REACH_SIGMAS = 3
+"""Glow blur radii of transparent padding, beyond the dilation, around the cut-out."""
+HEAD_ZONE_FRACTION = 0.25
+"""Top share of the subject's height treated as the head that text must not cover."""
+TEXT_SHADE_OPACITY = 0.35
+"""Extra darkening of a photo background behind the text block."""
+TEXT_SHADE_RAMP_PX = 240
+"""Width over which that darkening builds up before the text block."""
 
 
 class ThumbnailRuntimeError(RuntimeError):
@@ -74,6 +86,8 @@ def build_parser():
             "--theme tech --out thumb/ --skip-cutout --json\n"
             "  python scripts/thumbnail.py --photo photo.jpg --title \"AI-UL MEU\" "
             "--keyword \"RULEAZĂ ACASĂ\" --theme tech --align right --out thumb/\n"
+            "  python scripts/thumbnail.py --photo photo.jpg --title \"AI-UL MEU\" "
+            "--keyword \"RULEAZĂ ACASĂ\" --theme tech --portrait-side right --align center --out thumb/\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -83,8 +97,13 @@ def build_parser():
     parser.add_argument("--kicker", default=None, help="small line above the title (e.g. // homelab · automatizări)")
     parser.add_argument("--theme", default=None, choices=("tech", "creator"), help="brand theme")
     parser.add_argument(
-        "--align", default="left", choices=("left", "right"),
-        help="title and keyword alignment in the text column (default left)",
+        "--align", default=None, choices=("left", "center", "right"),
+        help="text alignment in the text block (default: brand layout.text_align, else left); "
+             "center also centres the kicker",
+    )
+    parser.add_argument(
+        "--portrait-side", default=None, choices=("left", "right"),
+        help="side of the portrait, the text takes the other (default: brand layout.portrait_side, else left)",
     )
     parser.add_argument("--concepts", default=None, help="a thumbnail_concepts.json to take title/keyword/kicker/theme from")
     parser.add_argument("--pick", type=int, default=1, help="1-based concept to use from --concepts (default 1)")
@@ -180,11 +199,16 @@ def line_ink_band(line, font, tracking_px):
 
 
 def line_origin_x(line, font, tracking_px, layout, align):
-    """Pen x of a line: ``text_x``, or for right alignment the x ending its ink at ``text_right_x``."""
-    if align == "right":
+    """Pen x of a line in the text block ``text_x``..``text_right_x``.
+
+    Left starts the pen at ``text_x``; right and center place the ink of the line.
+    """
+    if align != "left":
         box = line_ink_box(line, font, tracking_px)
         if box is not None:
-            return layout["text_right_x"] - box[2]
+            if align == "right":
+                return layout["text_right_x"] - box[2]
+            return (layout["text_x"] + layout["text_right_x"] - box[0] - box[2]) // 2
     return layout["text_x"]
 
 
@@ -365,9 +389,36 @@ def photo_background(path, brand, width, height):
     return image
 
 
-def build_background(background_path, theme, brand, width, height):
+def side_layout(layout, side, width):
+    """The brand layout for a portrait side: ``right`` mirrors the text block and the tag."""
+    if side == "left":
+        return layout
+    return dict(
+        layout,
+        text_x=width - layout["text_right_x"],
+        text_right_x=width - layout["text_x"],
+        tag_right_x=width - layout["tag_right_x"],
+    )
+
+
+def shade_text_side(image, layout, side):
+    """Darken a photo background behind the text block, which is opposite ``side``."""
+    import numpy as np
+
+    x = np.arange(image.shape[1], dtype=np.float64)
+    if side == "left":
+        depth = x - (layout["text_x"] - TEXT_SHADE_RAMP_PX)
+    else:
+        depth = (layout["text_right_x"] + TEXT_SHADE_RAMP_PX) - x
+    ramp = np.clip(depth / TEXT_SHADE_RAMP_PX, 0.0, 1.0)
+    image *= (1.0 - TEXT_SHADE_OPACITY * ramp)[None, :, None]
+
+
+def build_background(background_path, theme, brand, width, height, side="left"):
     if background_path:
-        return photo_background(Path(background_path), brand, width, height)
+        image = photo_background(Path(background_path), brand, width, height)
+        shade_text_side(image, side_layout(brand["layout"], side, width), side)
+        return image
     if theme["background"] == "photo":
         raise ThumbnailError(
             f"--background is required for this theme (theme background is photo); "
@@ -399,7 +450,81 @@ def harden_alpha(portrait_rgba, spec):
     return result
 
 
-def place_portrait(portrait_rgba, brand):
+def touched_edges(portrait_rgba, alpha_min):
+    """The source frame edges (top, left, right) that cut through the subject."""
+    import numpy as np
+
+    alpha = np.asarray(portrait_rgba.getchannel("A"))
+    borders = {"top": alpha[0, :], "left": alpha[:, 0], "right": alpha[:, -1]}
+    return {name for name, border in borders.items() if (border > alpha_min).any()}
+
+
+def fade_edges(image, edges, fade_px=EDGE_FADE_PX):
+    """Ramp the alpha from 0 at each named edge up to its own value ``fade_px`` inwards."""
+    import numpy as np
+
+    if not edges:
+        return image
+    alpha = np.array(image.getchannel("A"), dtype=np.float64)
+    height, width = alpha.shape
+    step = np.clip(np.arange(max(width, height)) / fade_px, 0.0, 1.0)
+    ramp = step * step * (3.0 - 2.0 * step)
+    if "top" in edges:
+        alpha *= ramp[:height][:, None]
+    if "left" in edges:
+        alpha *= ramp[:width][None, :]
+    if "right" in edges:
+        alpha *= ramp[:width][::-1][None, :]
+    result = image.copy()
+    result.putalpha(Image.fromarray(np.round(alpha).astype(np.uint8), "L"))
+    return result
+
+
+def pad_for_glow(placed_rgba, rect, glow_spec):
+    """Add transparent room on the top and sides so the glow never stops at the cut-out bounds.
+
+    The bottom is not padded: there the person is cut by the canvas edge.
+    """
+    dilate_px = max(1, round(glow_spec["spread"] * glow_spec["size_px"]))
+    pad = dilate_px + math.ceil(GLOW_REACH_SIGMAS * glow_spec["size_px"])
+    padded = Image.new("RGBA", (placed_rgba.width + 2 * pad, placed_rgba.height + pad), (0, 0, 0, 0))
+    padded.paste(placed_rgba, (pad, pad))
+    return padded, (rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3])
+
+
+def clear_face(placed_rgba, rect, layout, side, width, alpha_min):
+    """Move the portrait towards its own side while its head reaches into the text block.
+
+    Returns the placed rect and a list of warnings.
+    """
+    import numpy as np
+
+    subject = np.asarray(placed_rgba.getchannel("A")) > alpha_min
+    rows = np.where(subject.any(axis=1))[0]
+    if not rows.size:
+        return rect, []
+    head_bottom = rows[0] + max(1, round((rows[-1] - rows[0] + 1) * HEAD_ZONE_FRACTION))
+    columns = np.where(subject[rows[0]:head_bottom].any(axis=0))[0]
+    head_left, head_right = rect[0] + int(columns[0]), rect[0] + int(columns[-1]) + 1
+    if side == "left":
+        overlap, room = head_right - layout["text_x"], max(0, head_left)
+        direction = -1
+    else:
+        overlap, room = layout["text_right_x"] - head_left, max(0, width - head_right)
+        direction = 1
+    if overlap <= 0:
+        return rect, []
+    shift = min(math.ceil(overlap), room)
+    moved = (rect[0] + direction * shift, rect[1], rect[2] + direction * shift, rect[3])
+    warnings = []
+    if shift:
+        warnings.append(f"portrait moved {shift} px towards the {side} edge to keep the text off the head")
+    if shift < overlap:
+        warnings.append("the head still reaches into the text block; use a photo with more room around it")
+    return moved, warnings
+
+
+def place_portrait(portrait_rgba, brand, side="left"):
     import numpy as np
 
     spec = brand["portrait"]
@@ -415,6 +540,7 @@ def place_portrait(portrait_rgba, brand):
     mean_alpha = float(alpha[y0:y1 + 1, x0:x1 + 1].mean())
     if mean_alpha < spec["harden_mean_min"]:
         portrait_rgba = harden_alpha(portrait_rgba, spec)
+    edges = touched_edges(portrait_rgba, spec["alpha_subject_min"])
     margin = int(spec["margin_px"])
     crop_box = (
         max(0, x0 - margin),
@@ -426,10 +552,14 @@ def place_portrait(portrait_rgba, brand):
     subject_height = y1 - y0 + 1
     scale = (spec["subject_bottom_y"] - spec["subject_top_y"]) / subject_height
     scaled_size = (max(1, round(crop.width * scale)), max(1, round(crop.height * scale)))
-    scaled = crop.resize(scaled_size, Image.LANCZOS)
+    scaled = fade_edges(crop.resize(scaled_size, Image.LANCZOS), edges)
     subject_left_in_crop = (x0 - crop_box[0]) * scale
     subject_bottom_in_crop = (y1 + 1 - crop_box[1]) * scale
-    left = round(spec["subject_left_x"] - subject_left_in_crop)
+    if side == "left":
+        left = round(spec["subject_left_x"] - subject_left_in_crop)
+    else:
+        subject_right_in_crop = (x1 + 1 - crop_box[0]) * scale
+        left = round(brand["canvas"]["width"] - spec["subject_left_x"] - subject_right_in_crop)
     top = round(spec["subject_bottom_y"] - subject_bottom_in_crop)
     return scaled, (left, top, left + scaled_size[0], top + scaled_size[1])
 
@@ -538,13 +668,15 @@ def render_keyword(text, brand, font_path, theme, column_width, align="left"):
     return {"name": "keyword", "image": image, "offset": offset}, size, lines, warnings
 
 
-def render_kicker(text, brand, font_path, theme, column_width):
+def render_kicker(text, brand, font_path, theme, column_width, align="left"):
     if not text:
         return None
     spec = brand["fonts"]["kicker"]
     size = fit_kicker(text, font_path, spec, column_width)
     font = load_font(font_path, size)
     origin_x = brand["layout"]["text_x"]
+    if align == "center":
+        origin_x = line_origin_x(text, font, 0, brand["layout"], align)
     baseline = brand["layout"]["kicker_baseline_y"]
     color = hex_to_rgb(brand["colors"][theme["kicker"]])
 
@@ -557,7 +689,7 @@ def render_kicker(text, brand, font_path, theme, column_width):
     return {"name": "kicker", "image": image, "offset": offset}
 
 
-def render_tag(brand, font_path):
+def render_tag(brand, font_path, side="left"):
     spec = brand["fonts"]["tag"]
     size = int(spec["size_px"])
     font = load_font(font_path, size)
@@ -566,8 +698,10 @@ def render_tag(brand, font_path):
     color = hex_to_rgb(brand["colors"]["muted"])
     text = brand["tag_text"]
 
+    anchor = "rs" if side == "left" else "ls"
+
     def glyphs(draw, dx, dy, fill):
-        draw.text((right_x + dx, baseline + dy), text, font=font, fill=fill, anchor="rs")
+        draw.text((right_x + dx, baseline + dy), text, font=font, fill=fill, anchor=anchor)
 
     image, offset = render_text_layer(
         (brand["canvas"]["width"], brand["canvas"]["height"]), glyphs, color, None
@@ -656,8 +790,11 @@ def render(args, started, concepts_file=None, concept_index=None):
     font_paths = {key: resolve_font(brand, brand_dir, key) for key in FONT_KEYS}
     column_width = brand["layout"]["text_right_x"] - brand["layout"]["text_x"]
     warnings = []
+    side = args.portrait_side or brand["layout"].get("portrait_side", "left")
+    align = args.align or brand["layout"].get("text_align", "left")
 
-    background = build_background(args.background, theme, brand, width, height)
+    background = build_background(args.background, theme, brand, width, height, side)
+    brand = dict(brand, layout=side_layout(brand["layout"], side, width))
 
     photo_path = Path(args.photo).expanduser()
     photo = open_image(photo_path)
@@ -667,24 +804,30 @@ def render(args, started, concepts_file=None, concept_index=None):
     else:
         portrait = cutout_portrait(photo, brand["portrait"]["cutout_model"])
         cutout_used = True
-    placed_rgba, placed_rect = place_portrait(portrait, brand)
+    placed_rgba, placed_rect = place_portrait(portrait, brand, side)
+    placed_rect, face_warnings = clear_face(
+        placed_rgba, placed_rect, brand["layout"], side, width,
+        brand["portrait"]["alpha_subject_min"],
+    )
+    warnings.extend(face_warnings)
 
     glow_color = hex_to_rgb(brand["colors"][theme["glow"]])
-    glow_mask = build_glow_mask(placed_rgba, brand["glow"])
+    glow_rgba, glow_rect = pad_for_glow(placed_rgba, placed_rect, brand["glow"])
+    glow_mask = build_glow_mask(glow_rgba, brand["glow"])
 
     background_image = Image.fromarray(np.clip(background, 0, 255).astype(np.uint8), "RGB")
     canvas = background_image.convert("RGBA")
-    screen_blend(canvas, glow_mask, glow_color, placed_rect[0], placed_rect[1])
-    paste_layer(canvas, placed_rgba, placed_rect[0], placed_rect[1])
+    screen_blend(canvas, glow_mask, glow_color, glow_rect[0], glow_rect[1])
+    paste_layer(canvas, glow_rgba, glow_rect[0], glow_rect[1])
 
     title_element, title_size, title_warnings = render_title(
-        args.title, brand, font_paths["title"], column_width, args.align
+        args.title, brand, font_paths["title"], column_width, align
     )
     keyword_element, keyword_size, keyword_lines, keyword_warnings = render_keyword(
-        args.keyword, brand, font_paths["title"], theme, column_width, args.align
+        args.keyword, brand, font_paths["title"], theme, column_width, align
     )
-    kicker_element = render_kicker(args.kicker, brand, font_paths["kicker"], theme, column_width)
-    tag_element = render_tag(brand, font_paths["tag"])
+    kicker_element = render_kicker(args.kicker, brand, font_paths["kicker"], theme, column_width, align)
+    tag_element = render_tag(brand, font_paths["tag"], side)
     warnings.extend(title_warnings)
     warnings.extend(keyword_warnings)
 
@@ -705,7 +848,7 @@ def render(args, started, concepts_file=None, concept_index=None):
     if args.psd:
         psd_path = out_dir / "thumbnail.psd"
         psd = build_psd(
-            brand, background_image, placed_rgba, placed_rect, glow_mask, glow_color, text_elements
+            brand, background_image, glow_rgba, glow_rect, glow_mask, glow_color, text_elements
         )
         atomic_write(psd_path, lambda target: psd.save(target))
 
@@ -717,7 +860,8 @@ def render(args, started, concepts_file=None, concept_index=None):
         "keyword": args.keyword,
         "kicker": args.kicker or "",
         "theme": args.theme,
-        "align": args.align,
+        "align": align,
+        "portrait_side": side,
         "concepts_file": concepts_file,
         "concept": concept_index,
         "brand": str(brand_path),

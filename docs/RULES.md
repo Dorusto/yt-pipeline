@@ -149,10 +149,19 @@ Current state, one line per rule, with the `DECISIONS.md` entry date it comes fr
 
 - `brand.json` (repo root) + `schemas/brand.schema.json` are the thumbnail brand kit and the interface: palette, font paths, layout baselines, shadow, portrait placement, background recipe and theme roles all live there; `scripts/thumbnail.py` never hardcodes a look value. — 2026-10-17
 - Fonts load only from the brand paths (resolved relative to the brand file; `assets/fonts/` ships Montserrat Black + JetBrains Mono, SIL OFL): a missing font is a hard error naming the path and the brand key, never a silent fallback. — 2026-10-17
-- `thumbnail.py --align left|right` (default `left`) aligns the title and the keyword lines; `right` ends the ink of every line at the brand `layout.text_right_x`, the kicker and the tag do not move. — 2026-12-24 (from-clip lot #175)
+- `thumbnail.py --portrait-side left|right` and `--align left|center|right` override the brand `layout.portrait_side` / `layout.text_align` (default `left`/`left`): `right` side mirrors the text block and the tag, never the photo; `right` alignment ends the ink of every title and keyword line at the block's right edge, `center` centres them and the kicker; a head reaching into the text block moves the portrait outwards; a photo background is darkened behind the text; a cut-out edge cut by the source frame fades out and the glow is never clipped. — 2026-12-24 (from-clip lot #175) / 2026-12-24 (#138)
 - Thumbnail cut-out is `rembg` (`birefnet-portrait`, lazy import, `rembg[cpu]` in requirements) with a mask-hardening safety net; `--skip-cutout` uses the photo's alpha; no PhotoCraft/Photopea anywhere. The PSD is written with `psd-tools` (never `pytoshop`), one rasterized layer per element (background, portrait, title, keyword, kicker, tag), the glow baked inside the portrait layer. — 2026-10-17
 - Thumbnail tests and fixtures use synthetic drawn portraits only — a real photo of anyone never enters the repo (`check_public`); the rembg integration test runs in a subprocess and skips on a missing model or an OOM-kill (BiRefNet needs ~8 GB free RAM). — 2026-10-17
 - The app logo is one of three flat SVG marks in assets/brand/ (own work, AGPL-3.0-or-later), drawn in two theme colours (--sea, --stone) as CSS variables with hex fallbacks; brand.logo (--brand-logo, else YT_PIPELINE_BRAND_LOGO, else the config; default option-1) picks the one this instance shows in the top bar and as the favicon; GET /brand shows all three. — 2026-10-23 (V010 lot logo)
+
+## Checks on real clips
+
+- Every issue that changes a tool carries one line, written before any code: `Check: on clip X, do Y, I should see Z`. The agent writes it and starts; the owner judges the result, not the plan. — 2026-12-24 (audit)
+- The agent stops and asks before: spending money, accounts or keys, deleting data, installing on the system, a change of direction or of taste, and any hard design decision, above all in the holiday director. — 2026-12-24 (audit)
+- Pull requests are written, checked and merged by the agent. Tests, documentation and internal repairs are merged when every check is green; anything that changes a clip or a tool's result is merged only after the owner ran its check and said yes. — 2026-12-24 (audit)
+- After the owner runs the check, the result (pass or fail, which clip, date) is recorded in `docs/RELEASES.md`. — 2026-12-24 (audit)
+- No new feature starts in a segment whose last check failed or is missing; repairs and the check itself are allowed. The segments are listed in [`reports/AUDIT-2026-12.md`](reports/AUDIT-2026-12.md). — 2026-12-24 (audit)
+- A ready-made tool replaces ours only after both ran on the same clip and the owner chose the result. — 2026-12-24 (audit)
 
 ## Releasing
 
