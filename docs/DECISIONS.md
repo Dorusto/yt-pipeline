@@ -4,6 +4,20 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-24] Shorts: OpenShorts frames the picture, moments and captions stay ours (#181, #196)
+
+**Context:** both tools ran on the same moments of one talking-head clip and two travel fragments.
+
+**Options:** (A) keep our crop; (B) move to OpenShorts as a whole; (C) use only its framing, behind one setting.
+
+**Decision:** C. Its crop stayed still where ours drifted 10-56 px, and it shows shots without a person whole over a blurred background. Our moments were complete ideas, theirs often stopped mid-idea, and the owner prefers our captions.
+
+**Why not A or B:** A means maintaining a crop that loses on the same footage. B brings accounts, publishing and an image of 15 GB for parts we do not need.
+
+**Consequence:** the built-in engine stays selectable. The newest upstream version is followed, but it becomes the one in use only after the reference clip passes. Nothing is taken from its `cloud/` folder.
+
+---
+
 ## [2026-12-24] Audit: keep, connect or adopt per segment, and a check on a real clip
 
 **Context:** the scripts grew faster than they were proven, and the owner could not tell
@@ -25,7 +39,7 @@ read, not run, and several lack Romanian, need a key or crop with a fixed frame.
 **Why no spec tool:** each adds documents next to `RULES.md`, `DECISIONS.md` and the
 briefs, and none shows whether a tool works on real footage.
 
-**Consequence:** four new rules in `RULES.md` under *Checks on real clips*; issues
+**Consequence:** new rules in `RULES.md` under *Checks on real clips*; issues
 #181-#191; the director issues #119, #124, #125 and #126 leave the v0.4.0 milestone. No code changed.
 
 ---

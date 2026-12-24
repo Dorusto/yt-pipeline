@@ -154,7 +154,9 @@ Current state, one line per rule, with the `DECISIONS.md` entry date it comes fr
 
 ## Checks on real clips
 
-- Every issue that changes a tool carries one line, approved by the owner before any code: `Check: on clip X, do Y, I should see Z`. — 2026-12-24 (audit)
+- Every issue that changes a tool carries one line, written before any code: `Check: on clip X, do Y, I should see Z`. The agent writes it and starts; the owner judges the result, not the plan. — 2026-12-24 (audit)
+- The agent stops and asks before: spending money, accounts or keys, deleting data, installing on the system, a change of direction or of taste, and any hard design decision, above all in the holiday director. — 2026-12-24 (audit)
+- Pull requests are written, checked and merged by the agent. Tests, documentation and internal repairs are merged when every check is green; anything that changes a clip or a tool's result is merged only after the owner ran its check and said yes. — 2026-12-24 (audit)
 - After the owner runs the check, the result (pass or fail, which clip, date) is recorded in `docs/RELEASES.md`. — 2026-12-24 (audit)
 - No new feature starts in a segment whose last check failed or is missing; repairs and the check itself are allowed. The segments are listed in [`reports/AUDIT-2026-12.md`](reports/AUDIT-2026-12.md). — 2026-12-24 (audit)
 - A ready-made tool replaces ours only after both ran on the same clip and the owner chose the result. — 2026-12-24 (audit)
