@@ -137,6 +137,7 @@ for the rules that depend on review alone (no program can check them).
 | Packaging and brand — fonts load only from the brand paths | `tests/test_thumbnail.py` |
 | Packaging and brand — thumbnail cut-out is rembg | `tests/test_thumbnail.py` |
 | Packaging and brand — thumbnail tests use synthetic portraits | `tests/test_thumbnail.py` |
+| Packaging and brand — localized thumbnails | `tests/test_thumbnail.py` |
 | Packaging and brand — app logo is one of three SVG marks | `tests/test_serve.py` |
 | Releasing — stable tools change only in a named lot | review |
 | Releasing — stable-files check | `tests/test_check_stable.py` |

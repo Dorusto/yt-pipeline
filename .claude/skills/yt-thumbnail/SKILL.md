@@ -1,7 +1,7 @@
 ---
 name: yt-thumbnail
-description: Render a branded 1280x720 YouTube thumbnail from a portrait photo and a title with the DEPPSiT brand kit (brand.json) — cut-out portrait with an outer glow screen-blended onto a generated or photo background, title + keyword + kicker + #DEPPSiT tag in the brand fonts, optional layered thumbnail.psd (psd-tools). Two themes — tech (generated dark background, cool keyword) and creator (photo background, warm keyword). Use when the user asks for a YouTube thumbnail or cover from a photo, wants the branded DEPPSiT look, or wants the text on separate PSD layers for manual retouching. Trigger phrases - "fă thumbnail", "thumbnail cu brand", "generează thumbnail-ul", "cover pentru YouTube", "branded thumbnail". Not for cutting shorts (that is yt-shorts), not for the recap render (that is yt-render), not for background removal from video (that is MatAnyone / D6).
-compatibility: Run with the `yt` entry point on PATH. CPU only, no GPU, no model calls (rembg runs a local ONNX model, ~973 MB downloaded once to ~/.rembg/models/, older rembg to ~/.u2net/; the birefnet-portrait cut-out needs about 8 GB free RAM); writes only the --out directory. psd-tools is needed for --psd; rembg is optional (--skip-cutout works without it).
+description: Render a branded 1280x720 YouTube thumbnail from a portrait photo and a title with the DEPPSiT brand kit (brand.json) — cut-out portrait with an outer glow screen-blended onto a generated or photo background, title + keyword + kicker + #DEPPSiT tag in the brand fonts, optional layered thumbnail.psd (psd-tools), and one localized thumbnail_<CODE>.jpg per extra language. Two themes — tech (generated dark background, cool keyword) and creator (photo background, warm keyword). Use when the user asks for a YouTube thumbnail or cover from a photo, wants the branded DEPPSiT look, or wants the text on separate PSD layers for manual retouching. Trigger phrases - "fă thumbnail", "thumbnail cu brand", "generează thumbnail-ul", "cover pentru YouTube", "branded thumbnail". Not for cutting shorts (that is yt-shorts), not for the recap render (that is yt-render), not for background removal from video (that is MatAnyone / D6).
+compatibility: Run with the `yt` entry point on PATH. CPU only, no GPU, no model calls except `--languages` without hand-written text, which asks the `translate` role once (rembg runs a local ONNX model, ~973 MB downloaded once to ~/.rembg/models/, older rembg to ~/.u2net/; the birefnet-portrait cut-out needs about 8 GB free RAM); writes only the --out directory. psd-tools is needed for --psd; rembg is optional (--skip-cutout works without it).
 ---
 
 # yt-thumbnail
@@ -60,11 +60,24 @@ yt thumbnail --photo photo.jpg --concepts thumbnail_concepts.json \
 - With `--concepts`, `--title`, `--keyword`, `--kicker` and `--theme` must not be given (argparse error, exit 2). `--photo` and `--out` stay required.
 - A missing, unreadable or invalid concepts file, or a `--pick` outside `1..len(concepts)`, is a usage error (exit 2) naming the valid range.
 
+## Step 5: one thumbnail per language
+
+```bash
+yt thumbnail --photo photo.jpg --concepts thumbnail_concepts.json --pick 2 \
+    --languages en,de --texts thumbnail_texts.json --out thumb/
+```
+
+- `--languages CODE[,CODE...]` writes `thumb/thumbnail_<CODE>.jpg` (and `.psd` with `--psd`) per language besides `thumbnail.jpg`, from the same cut-out, background and layout; only the title, keyword and kicker differ. `thumbnail.jpg` is the main publish language (`language.publish`, the first one), so listing it adds nothing.
+- `--texts FILE` gives the text by hand and calls no model for those languages: `{"en": {"title": "MY OWN AI", "keyword": "RUNS AT HOME", "kicker": "// homelab"}}`. `kicker` is needed when the main thumbnail has one; `""` drops it for that language.
+- A language not in the file is translated in one call to the `translate` model role (backend group `translation`). Read the texts in the output before uploading; to fix one, put it in the `--texts` file and run again.
+- A translated line that does not fit its column is shrunk below the normal smallest size and `warnings` says which; words are never split or cut. If it does not fit even at 8 px, the run fails and writes nothing.
+- A run replaces only `thumbnail.jpg` and the files of the languages asked for; files of other languages stay, so delete an outdated one before `publish_kit.py`, which lists every `thumbnail_<CODE>.jpg` it finds.
+
 ## `--json` keys
 
-`generated_at`, `tool`, `photo`, `title`, `keyword`, `kicker`, `theme`, `align`, `portrait_side`, `concepts_file` (path or null), `concept` (the picked 1-based index or null), `brand`, `out_dir`, `thumbnail`, `psd` (path or null), `cutout_used`, `cutout_model`, `psd_writer` (always `psd-tools`), `font_size_title_px`, `font_size_keyword_px`, `keyword_lines`, `subject_bbox_px` (`left`/`top`/`width`/`height` of the placed portrait rect), `warnings`, `wall_time_s`, `llm_cost_usd` (always 0.0 — no model calls).
+`generated_at`, `tool`, `photo`, `title`, `keyword`, `kicker`, `theme`, `align`, `portrait_side`, `concepts_file` (path or null), `concept` (the picked 1-based index or null), `brand`, `out_dir`, `thumbnail`, `psd` (path or null), `cutout_used`, `cutout_model`, `psd_writer` (always `psd-tools`), `font_size_title_px`, `font_size_keyword_px`, `keyword_lines`, `subject_bbox_px` (`left`/`top`/`width`/`height` of the placed portrait rect), `warnings`, `wall_time_s`, `llm_cost_usd` (0.0 unless `--languages` asked the model). With `--languages` also `language` (the main code) and `localized` (per code: `thumbnail`, `psd`, `title`, `keyword`, `kicker`, `font_size_title_px`, `font_size_keyword_px`, `keyword_lines`).
 
 ## Notes
 
-- Exit 0 on success; exit 2 on a usage error (missing/unreadable input, invalid brand, missing font, `creator` without `--background`) and exit 3 when the cut-out model is missing or fails, each with one `[error] ...` line on stderr; argparse errors exit 2.
+- Exit 0 on success; exit 2 on a usage error (missing/unreadable input, invalid brand, missing font, `creator` without `--background`) and exit 3 when the cut-out model is missing or fails or the translation fails, each with one `[error] ...` line on stderr; argparse errors exit 2.
 - The photo and background frame are read-only; only `--out` is written.
