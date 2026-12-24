@@ -101,6 +101,15 @@ llm_backend: openrouter
 # agent:
 #   answers_dir: <answers-folder>
 
+# Optional private upload with scripts/youtube_upload.py (docs/guides/youtube-upload.md).
+# Only the places of the program and its two login files; keep the files outside
+# the repository and the video folders. Flags and YT_PIPELINE_YOUTUBE_UPLOADER,
+# _SECRETS and _TOKEN beat these keys. The upload is always private.
+# youtube:
+#   uploader: youtubeuploader
+#   client_secrets: <private-folder>/client_secrets.json
+#   token: <private-folder>/token.json
+
 # Optional Shorts layout policy for scripts/shorts_rank.py: auto, on or off.
 # auto (default) writes 'split' only when the session has a camera and a screen
 # recording and the screen shows something during the candidate; on writes

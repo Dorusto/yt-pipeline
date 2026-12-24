@@ -526,7 +526,7 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
   [--name NAME] [--kit-loudness] [--kit-title TITLE] [--json]
 ```
 
-`--kit-loudness` runs `loudness.py --video <final video> --json` as a subprocess first and links its `_loud` output; the kit stays next to the original `--final-video`. `--kit-title` picks the Studio title (default: the first `metadata.json` title). Before linking the video it prints one line naming the file and its size, and before the loudness pass one line saying it writes a large file (to stderr with `--json`). Checks that would fail in Studio fail loudly before anything is written (title 100 characters, English title 100 characters when `titles_en` matches the chosen title, description 5000, EN subtitles present, thumbnail ≤ 2 MB and 1280x720 when present, tags ≤ 500); a failure exits 2 with one `[error]` line per problem and leaves no `kit/` behind. The thumbnail is optional: when `thumbnail.jpg` is missing the kit is built without it and the checklist says to make and upload one. `studio.md` carries an English title block matched to the chosen Romanian title by index (or says to write it by hand when `metadata.json` has no `titles_en` or `--kit-title` is not one of the titles) and a Tags-for-Shorts block with the same tags line. A non-empty `kit/` folder that is not a publish kit (no `studio.md` whose first line starts with `# Studio kit`) is refused with exit 2 naming the folder and nothing is deleted; a publish kit whose first line names another clip than the current `--name` is refused the same way (exit 2, naming the folder and the other clip, nothing deleted). There is no API upload — an unaudited Google project locks API uploads as private (see `docs/DECISIONS.md`).
+`--kit-loudness` runs `loudness.py --video <final video> --json` as a subprocess first and links its `_loud` output; the kit stays next to the original `--final-video`. `--kit-title` picks the Studio title (default: the first `metadata.json` title). Before linking the video it prints one line naming the file and its size, and before the loudness pass one line saying it writes a large file (to stderr with `--json`). Checks that would fail in Studio fail loudly before anything is written (title 100 characters, English title 100 characters when `titles_en` matches the chosen title, description 5000, EN subtitles present, thumbnail ≤ 2 MB and 1280x720 when present, tags ≤ 500); a failure exits 2 with one `[error]` line per problem and leaves no `kit/` behind. The thumbnail is optional: when `thumbnail.jpg` is missing the kit is built without it and the checklist says to make and upload one. `studio.md` carries an English title block matched to the chosen Romanian title by index (or says to write it by hand when `metadata.json` has no `titles_en` or `--kit-title` is not one of the titles) and a Tags-for-Shorts block with the same tags line. A non-empty `kit/` folder that is not a publish kit (no `studio.md` whose first line starts with `# Studio kit`) is refused with exit 2 naming the folder and nothing is deleted; a publish kit whose first line names another clip than the current `--name` is refused the same way (exit 2, naming the folder and the other clip, nothing deleted).
 
 `publish.py --kit` is orchestration only: it calls `publish_kit.py` as its last step and forwards `--project`, `--name`, `--final-video`, `--kit-loudness` and `--kit-title`; the child's JSON is the run's `kit` summary. The step is skipped when `<final video folder>/kit/studio.md` exists and its first line names the same clip; `--force` re-runs it.
 
@@ -537,6 +537,17 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 ```
 
 `--final-video` defaults to the `--media` file and is required with `--fcproj`/`--from-edit`.
+
+### YouTube upload (youtube_upload.py)
+
+Optional. Sends a publish kit to YouTube as a private video through [youtubeuploader](https://github.com/porjo/youtubeuploader); setup, limits and the first test are in [`youtube-upload.md`](youtube-upload.md). Skill: `yt-publish`.
+
+```bash
+.venv/bin/python scripts/youtube_upload.py --kit kit/ --dry-run
+.venv/bin/python scripts/youtube_upload.py --kit kit/ [--caption-language CODE] [--login] [--again] [--json]
+```
+
+`publish.py --kit --upload` runs it as the last step (off by default; `--upload-dry-run` passes `--dry-run` to it). A kit that was already uploaded is skipped, with `--force` too.
 
 `--whisper-model` is passed to `transcribe.py` as `--model` in the `--media` step; without it `transcribe.py` resolves the default (turbo on a CUDA GPU, else medium on CPU for a non-English language (including auto or no language), small only for an explicit en).
 

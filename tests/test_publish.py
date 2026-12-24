@@ -987,3 +987,53 @@ def test_kit_step_runs_when_the_studio_name_differs(tmp_path):
     assert "another clip" in run2.stderr
     statuses = {entry["name"]: entry["status"] for entry in json.loads(run2.stdout)["steps"]}
     assert statuses["kit"] == "failed"
+
+
+def fake_upload_child(monkeypatch, calls):
+    """Run the real chain but answer the upload step here, so no uploader starts."""
+    real = publish.execute
+
+    def execute(step, argv, ctx):
+        if step["name"] != "upload":
+            return real(step, argv, ctx)
+        calls.append(argv)
+        dry = "--dry-run" in argv
+        if not dry:
+            record = Path(argv[argv.index("--kit") + 1]) / "youtube_upload.json"
+            record.write_text('{"video_id": "abc"}', encoding="utf-8")
+        stdout = json.dumps({"ok": True, "dry_run": dry, "video_id": None if dry else "abc", "by_hand": []})
+        return {
+            "status": "done", "returncode": 0, "outputs": [], "llm_cost_usd": 0.0,
+            "stderr": "", "stdout": stdout, "wall_time_s": 0.1,
+        }
+
+    monkeypatch.setattr(publish, "execute", execute)
+
+
+def test_upload_is_off_by_default_and_needs_the_kit(tmp_path, monkeypatch, capsys):
+    project, clip = build_kit_project(tmp_path)
+    calls = []
+    fake_upload_child(monkeypatch, calls)
+    assert run_kit(project, clip) == 0
+    assert calls == []
+    assert run_publish(project, write_context(tmp_path), ["--upload"]) == 2
+    assert run_kit(project, clip, extra=["--upload-dry-run"]) == 2
+
+
+def test_upload_runs_after_the_kit_once_even_with_force(tmp_path, monkeypatch, capsys):
+    project, clip = build_kit_project(tmp_path)
+    calls = []
+    fake_upload_child(monkeypatch, calls)
+    assert run_kit(project, clip, extra=["--upload", "--upload-dry-run"]) == 0
+    assert calls[0][1:] == ["scripts/youtube_upload.py", "--kit", str(clip.parent / "kit"), "--dry-run", "--json"]
+    capsys.readouterr()
+    assert run_kit(project, clip, extra=["--upload"]) == 0
+    summary = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert summary["steps"][-1]["name"] == "upload" and summary["upload"]["video_id"] == "abc"
+    assert "--dry-run" not in calls[1]
+    capsys.readouterr()
+    assert run_publish(
+        project, write_context(tmp_path),
+        ["--resume", "--kit", "--final-video", str(clip), "--upload", "--force", "--json"],
+    ) in (0, 2, 3)
+    assert len(calls) == 2

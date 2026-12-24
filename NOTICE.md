@@ -60,6 +60,11 @@ creative and thus none of it is subject to copyright".
 
 HyperFrames is licensed under Apache-2.0.
 
+## youtubeuploader
+
+youtubeuploader (https://github.com/porjo/youtubeuploader) is licensed under
+Apache-2.0. It is called as a separate program and is not bundled.
+
 ## Complete list
 
 See [`docs/licences.md`](docs/licences.md) for every dependency, its licence and

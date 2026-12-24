@@ -34,6 +34,7 @@ The credits and the required notices are in [`NOTICE.md`](../NOTICE.md).
 
 | Name | Licence | How it is used | Source |
 |:---|:---|:---|:---|
+| youtubeuploader | Apache-2.0 | called program, not bundled — optional private upload (`youtube_upload.py`) | https://github.com/porjo/youtubeuploader |
 | ffmpeg / ffprobe | LGPL-2.1-or-later or GPL-2.0-or-later (build-dependent) | called program — decode, encode, filters, loudness, noise reduction | https://ffmpeg.org/ |
 | melt | MLT, LGPL-2.1-or-later | called program — optional Kdenlive project validation | https://github.com/mltframework/mlt |
 | OpenShorts | MIT (its `cloud/` folder has another licence and is never put in the image); its image includes ultralytics, AGPL-3.0 | called program, in its own container — optional framing engine of `shorts_generator.py` | https://github.com/mutonby/openshorts |

@@ -41,6 +41,7 @@ EXCLUDE = {
     "translate_srt",
     "yt",
     "yt_mcp",
+    "youtube_upload",
 }
 
 
