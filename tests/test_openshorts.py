@@ -288,3 +288,66 @@ def test_captions_sit_lower_only_when_the_framing_moves(monkeypatch, tmp_path, m
     )
     assert shorts_generator.main(["--video", str(tmp_path / "Clip.mp4"), "--yes", "--encoder", "libx264"]) == 0
     assert bottoms == [bottom]
+
+
+def word(start, end):
+    return {"word": "w", "start": start, "end": end}
+
+
+def test_a_pause_cut_stops_before_a_quiet_word_start(monkeypatch):
+    # Measured on a real Short: the silence ends at the loud onset (10.58), the word starts at 10.16.
+    keep_out = load_worker(monkeypatch).keep_words_out
+    assert keep_out([(8.75, 10.58)], [word(8.2, 8.66), word(10.16, 10.72)]) == [(8.75, 10.16)]
+
+
+@pytest.mark.parametrize("silent, words, expected", [
+    ((2.0, 4.0), [], (2.0, 4.0)),
+    ((2.0, 4.0), [word(1.0, 1.9), word(4.1, 4.5)], (2.0, 4.0)),
+    ((2.0, 4.0), [word(1.0, 2.3)], (2.3, 4.0)),
+    ((2.0, 4.0), [word(1.0, 3.5)], (2.5, 4.0)),  # a stretched word moves the start by 0.5 s only
+    ((2.0, 4.0), [word(2.4, 4.5)], (2.0, 3.5)),  # and the end too
+    ((2.0, 4.0), [word(3.8, 4.5), word(3.6, 3.7)], (2.5, 3.6)),  # the earliest start, and a quiet word inside
+    ((2.0, 2.5), [word(1.5, 2.2), word(2.3, 2.8)], None),  # 0.1 s left is not worth a cut
+])
+def test_pause_cuts_stay_out_of_the_words(monkeypatch, silent, words, expected):
+    result = load_worker(monkeypatch).keep_words_out([silent], words)
+    assert result == ([pytest.approx(expected)] if expected else [])
+
+
+def test_worker_wraps_the_silences_once_per_clip(monkeypatch):
+    worker, pro_mode = load_worker(monkeypatch), fake_pro_mode()
+    worker.set_edit(pro_mode, {}, [word(1.8, 2.4)])
+    assert pro_mode.silences(None) == [(1.0, 1.8)]
+    worker.set_edit(pro_mode, {}, [word(0.5, 1.2)])
+    assert pro_mode.silences(None) == [(1.2, 2.0)]
+    worker.set_edit(pro_mode, {"cut_pauses": False}, [word(0.5, 1.2)])
+    assert pro_mode.silences(None) == []
+
+
+@pytest.mark.parametrize("measured", [True, False])
+def test_only_measured_word_times_reach_the_pause_cuts(monkeypatch, tmp_path, measured):
+    cfg = tmp_path / "shorts_config.yaml"
+    cfg.write_text(
+        'video: "Clip.mp4"\nsrt: "Clip_RO.srt"\nengine: openshorts\npro_mode: true\n'
+        "segments:\n  - name: Hook\n    start: '00:00:10'\n    end: '00:00:13'\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "Clip.mp4").write_bytes(b"")
+    (tmp_path / "Clip_RO.srt").write_text("1\n00:00:10,000 --> 00:00:12,000\none two\n", encoding="utf-8")
+    words_file = tmp_path / "words.json"
+    words_file.write_text(json.dumps([word(10.5, 11.0), word(11.5, 12.0)]), encoding="utf-8")
+    seen = {}
+
+    def framing(video, start, end, words, speech, *args):
+        seen["speech"] = [(item["start"], item["end"]) for item in speech]
+        return tmp_path / "framed.mp4", {"keep": None, "pro": True}
+
+    monkeypatch.setattr(shorts_generator, "CONFIG_PATH", cfg)
+    monkeypatch.setattr(shorts_generator, "version_in_use", lambda version: OLD)
+    monkeypatch.setattr(shorts_generator, "frame_with_openshorts", framing)
+    monkeypatch.setattr(shorts_generator, "probe_duration", lambda path: 3.0)
+    monkeypatch.setattr(shorts_generator, "render_short", lambda *args, **kwargs: "libx264")
+    monkeypatch.setattr(shorts_generator, "generate_karaoke_ass", lambda *args: None)
+    argv = ["--video", str(tmp_path / "Clip.mp4"), "--yes", "--encoder", "libx264"]
+    assert shorts_generator.main(argv + (["--words", str(words_file)] if measured else [])) == 0
+    assert seen["speech"] == ([(0.5, 1.0), (1.5, 2.0)] if measured else [])

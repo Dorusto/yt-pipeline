@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Shorts pro mode: with real word times (`--words`) a pause cut no longer removes the quiet start or end of a word (#196).
 - Shorts: `shorts_generator.py` no longer overwrites existing Shorts or side files — it lists them and exits 2 unless `--overwrite` is given; with a linked video the outputs land beside the link (#202).
 - Web app: the model credit no longer shows as unknown for the first minutes after the computer starts (#200).
 - Shorts: a subtitle line that starts with a capital letter starts a new caption, so two sentences no longer run together when Whisper left out the full stop.

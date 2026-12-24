@@ -889,7 +889,7 @@ def existing_outputs(segments: list, config: dict, engine: str, shorts_dir: Path
     return [path for path in dict.fromkeys(planned) if os.path.lexists(path)]
 
 
-def frame_with_openshorts(video_path, start, end, words, pro, work_dir, encoder, version):
+def frame_with_openshorts(video_path, start, end, words, speech, pro, work_dir, encoder, version):
     """Cut one segment and let OpenShorts frame it; returns ``(framed file, result)``."""
     work_dir = Path(work_dir)
     work_dir.mkdir(exist_ok=True)
@@ -902,7 +902,7 @@ def frame_with_openshorts(video_path, start, end, words, pro, work_dir, encoder,
     )
     if cut.returncode != 0:
         raise ShortsRuntimeError(f"cannot cut the segment: {cut.stderr.strip()}")
-    clip = {"source": source.name, "output": framed.name, "words": words, "pro": pro}
+    clip = {"source": source.name, "output": framed.name, "words": words, "speech": speech, "pro": pro}
     _, results = frame_clips([clip], work_dir, version)
     source.unlink()
     return framed, results[0]
@@ -1118,6 +1118,7 @@ def main(argv=None) -> int:
             log("  → cuvinte din timeline _words.json (timpi reali)...")
             srt_segments = parse_srt_for_alignment(str(srt_path), start, end)
             timed_words = words_for_segment(timeline_words, start, end)
+            speech = timed_words
             if any(segment["text"].split() for segment in srt_segments):
                 words = mark_cue_starts(align_srt_words(srt_segments, timed_words, end - start), srt_segments)
                 log(f"     {len(words)} cuvinte (text din .srt corectat, timpi din _words.json)")
@@ -1135,6 +1136,7 @@ def main(argv=None) -> int:
             srt_segments = parse_srt_for_alignment(str(srt_path), start, end)
             words = mark_cue_starts(words_from_srt_segments(srt_segments), srt_segments)
             words_source = "srt"
+            speech = []  # interpolated times say nothing about where a word is
             log(f"     {len(words)} cuvinte (timing interpolat, nu aliniat pe audio)")
 
         source, cut_start, cut_end, caption_bottom, framing = str(video_path), start, end, safe_zone_frac, {}
@@ -1143,7 +1145,7 @@ def main(argv=None) -> int:
             work_dir = auto_dir / f"{name}_openshorts"
             try:
                 framed, framing = frame_with_openshorts(
-                    video_path, start, end, words, pro, work_dir, encoder, engine_version
+                    video_path, start, end, words, speech, pro, work_dir, encoder, engine_version
                 )
             except (OpenShortsError, ShortsRuntimeError) as exc:
                 return report_error(exc, EXIT_RUNTIME, args.json, **summary_fields(started))

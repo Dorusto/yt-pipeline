@@ -97,7 +97,7 @@ Each chain step is also a standalone script (`transcribe.py`, `correct_srt.py`, 
 
 Outputs: the publish chain writes under `--project`; `translate_srt.py` and `shorts_generator.py` save next to the video file (beside the link when the video is a link). `shorts_generator.py` replaces nothing without `--overwrite`: it lists the files that exist and exits 2.
 
-Pro mode (`pro_mode:` in `shorts_config.yaml`, openshorts engine only) takes `background`, `grade`, `cut_pauses` and `movement`; `cut_pauses: false` keeps the pauses and `movement: false` keeps the framing still.
+Pro mode (`pro_mode:` in `shorts_config.yaml`, openshorts engine only) takes `background`, `grade`, `cut_pauses` and `movement`; `cut_pauses: false` keeps the pauses and `movement: false` keeps the framing still. A pause cut stays out of the words when `--words` gives their real times (an edge moves by at most 0.5 s); with `.srt` timing only, the cuts follow the audio alone.
 
 ### Scripts
 

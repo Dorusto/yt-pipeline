@@ -16,7 +16,7 @@ engine: builtin
 # pro_mode:
 #   background: 1.0   # light kept by the background: 1 unchanged, 0 black
 #   grade: false      # true also applies their colour grade and vignette
-#   cut_pauses: true  # false keeps the pauses
+#   cut_pauses: true  # false keeps the pauses; with --words the cuts stay out of the words
 #   movement: true    # false keeps the framing still (no scale changes, no face following)
 
 # Frame layout (optional; default face)
