@@ -34,6 +34,7 @@ channel-specific.
 - `yt edit_drop` — drop or trim a shot.
 - `yt router` — route a brief.
 - `yt audio_clean` — clean a clip's audio.
+- `yt dub` — a voice track in another language from the subtitle, with a local cloned voice; long, uses the GPU, only your own voice or one with consent.
 - `yt transcribe` — words and subtitles.
 - `yt publish` — the publish kit.
 - `yt shorts_rank` — rank the Shorts candidates.

@@ -63,6 +63,7 @@ for the rules that depend on review alone (no program can check them).
 | Model routing — music models YuE2 and ACE-Step | review |
 | Model routing — no ComfyUI | review |
 | Model routing — no torch unless needed; encoder choice | `tests/test_ffmpeg_tools.py` |
+| Dubbing — workers only, offline, one at a time, words never cut, no overwrite | `tests/test_dub.py` (consent: review) |
 | Tool exit codes — one exit-code table for every tool | `tests/test_tool_contract.py` |
 | Tool exit codes — EXIT_USAGE versus EXIT_RUNTIME | `tests/test_thumbnail_concepts.py` |
 | Tool exit codes — a --json failure is one error object | `tests/test_costs.py` |

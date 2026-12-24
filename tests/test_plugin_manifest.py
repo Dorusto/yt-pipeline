@@ -37,6 +37,7 @@ PLUGIN_SKILLS = {
         "yt-recap-meta",
         "yt-thumbnail",
         "yt-audio-clean",
+        "yt-dub",
     ],
     "yt-shorts": ["yt-shorts", "yt-reframe"],
     "yt-editor": [
