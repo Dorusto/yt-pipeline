@@ -295,3 +295,25 @@ llm_backend: openrouter
 # --brand-logo. GET /brand shows all three side by side.
 # brand:
 #   logo: option-1
+
+# Voice track in another language (scripts/dub.py, docs/guides/dub.md). The
+# voice engines and Demucs run in their own Python environments outside the
+# repository: python is that environment's interpreter, model is the folder that
+# holds the downloaded files. Nothing is downloaded by the tool. threads limits
+# the CPU threads of every step (default 4). whisper.model is a model name or
+# file (default turbo); it runs with the pipeline's own Python. Only the engine
+# you use needs an entry; with chatterbox set, its voice encoder also scores how
+# close each take sounds to the reference.
+# dub:
+#   threads: 4
+#   qwen:
+#     python: <qwen-venv>/bin/python
+#     model: <models>/Qwen3-TTS-12Hz-1.7B-Base
+#   chatterbox:
+#     python: <chatterbox-venv>/bin/python
+#     model: <models>/chatterbox
+#   demucs:
+#     python: <demucs-venv>/bin/python
+#     model: <models>/demucs
+#   whisper:
+#     model: turbo

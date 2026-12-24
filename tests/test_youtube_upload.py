@@ -275,3 +275,12 @@ def test_a_failed_playlist_is_the_only_part_reported_missing(setup, capsys):
 def test_a_kit_without_a_thumbnail_says_so(setup, capsys):
     _, summary = run(setup, capsys, "--dry-run")
     assert any("no thumbnail.jpg" in line for line in summary["warnings"])
+
+
+def test_the_category_is_sent_only_when_given(setup, capsys):
+    _, plain = run(setup, capsys, "--dry-run")
+    _, chosen = run(setup, capsys, "--dry-run", "--category", "28")
+    assert "categoryId" not in plain["metadata"]
+    assert chosen["metadata"]["categoryId"] == "28"
+    with pytest.raises(SystemExit):
+        run(setup, capsys, "--dry-run", "--category", "Education")

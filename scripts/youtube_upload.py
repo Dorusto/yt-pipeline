@@ -4,7 +4,7 @@
 
 Usage:
     python3 scripts/youtube_upload.py --kit DIR [--caption-language CODE] \
-        [--playlist ID] [--dry-run] [--login] [--again] [--json]
+        [--playlist ID] [--category NUMBER] [--dry-run] [--login] [--again] [--json]
 
 The kit's ``studio.md`` is what goes up: title, description per language and
 tags, with the video, the thumbnail and one subtitle. The upload is always
@@ -62,6 +62,12 @@ def playlist_id(value):
     return found
 
 
+def category_id(value):
+    if not re.fullmatch(r"[0-9]{1,2}", value):
+        raise argparse.ArgumentTypeError(f"not a category number: {value}")
+    return value
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="youtube_upload.py",
@@ -90,6 +96,12 @@ def build_parser():
         type=playlist_id,
         metavar="ID",
         help="existing playlist to add the video to, its ID or link (repeatable)",
+    )
+    parser.add_argument(
+        "--category",
+        type=category_id,
+        metavar="NUMBER",
+        help="YouTube category number, e.g. 27 Education, 28 Science & Technology (default: YouTube's own)",
     )
     parser.add_argument(
         "--uploader",
@@ -317,6 +329,8 @@ def main(argv=None):
         plan = read_kit(kit, args.caption_language)
         if args.playlist:
             plan["metadata"]["playlistIds"] = list(dict.fromkeys(args.playlist))
+        if args.category:
+            plan["metadata"]["categoryId"] = args.category
         if plan["thumbnail"] is None:
             plan["warnings"].append("no thumbnail.jpg in the kit: YouTube picks a frame; add the thumbnail in Studio")
         forbidden = [REPO_ROOT, kit, kit.parent, plan["video"].resolve().parent]

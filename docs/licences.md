@@ -40,6 +40,9 @@ The credits and the required notices are in [`NOTICE.md`](../NOTICE.md).
 | OpenShorts | MIT (its `cloud/` folder has another licence and is never put in the image); its image includes ultralytics, AGPL-3.0 | called program, in its own container — optional framing engine of `shorts_generator.py` | https://github.com/mutonby/openshorts |
 | Kdenlive | GPL-3.0-or-later | optional external editor, the `.kdenlive` export target | https://kdenlive.org/ |
 | filmcraft-cli | FilmCraft, MIT OR Apache-2.0 | called program — colour and loudness recipes, PiP finishing | https://github.com/storytold/filmcraft |
+| Demucs | MIT | called program, in its own environment — voice separation (`dub.py`) | https://github.com/facebookresearch/demucs |
+| qwen-tts | Apache-2.0 | run in its own environment — voice generation (`dub.py`) | https://github.com/QwenLM/Qwen3-TTS |
+| chatterbox-tts | MIT | run in its own environment — second voice engine and speaker similarity (`dub.py`) | https://github.com/resemble-ai/chatterbox |
 | node / npx | HyperFrames CLI, Apache-2.0 | called program — graphics engine | https://github.com/heygen-com/hyperframes |
 | git | GPL-2.0-only | called program — `check_public.py`, `common/git.py` | https://git-scm.com/ |
 | Gyroflow | GPL-3.0-or-later | not called by the code, named in the guides as the stabiliser for DJI gyro footage | https://github.com/gyroflow/gyroflow |
@@ -56,6 +59,9 @@ The credits and the required notices are in [`NOTICE.md`](../NOTICE.md).
 | BiRefNet portrait model (rembg) | MIT | downloaded at first run, never committed — thumbnail cut-out | https://github.com/ZhengPeng7/BiRefNet |
 | RobustVideoMatting (RVM) | GPL-3.0 | fetched through `torch.hub` at first run, never vendored — background removal | https://github.com/PeterL1n/RobustVideoMatting |
 | Beat This! model weights (`final0`) | MIT | downloaded at first run, never committed — optional downbeat engine (`beats.py --engine beat_this`) | https://github.com/CPJKU/beat_this |
+| Qwen3-TTS 12Hz 1.7B Base | Apache-2.0 | downloaded by the user, never committed — cloned voice (`dub.py`) | https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base |
+| Chatterbox weights | MIT; output carries an inaudible watermark | downloaded by the user, never committed — cloned voice (`dub.py`) | https://huggingface.co/ResembleAI/chatterbox |
+| Demucs `htdemucs` weights | no licence stated apart from the MIT repository | downloaded by the user, never committed — separation (`dub.py`) | https://github.com/facebookresearch/demucs |
 | MatAnyone2 | NTU S-Lab 1.0, non-commercial | optional personal backend only, never shipped, never the default | https://github.com/pq-yang/MatAnyone |
 | YuE2 / ACE-Step 1.5 / Stable Audio Open | see the notes below | planned music models (D6, not used yet) | https://github.com/multimodal-art-projection/YuE https://github.com/ace-step/ACE-Step https://huggingface.co/stabilityai/stable-audio-open-1.0 |
 

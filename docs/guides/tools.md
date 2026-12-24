@@ -547,7 +547,7 @@ Optional. Sends a publish kit to YouTube as a private video through [youtubeuplo
 
 ```bash
 .venv/bin/python scripts/youtube_upload.py --kit kit/ --dry-run
-.venv/bin/python scripts/youtube_upload.py --kit kit/ [--caption-language CODE] [--playlist ID_OR_LINK] [--login] [--again] [--json]
+.venv/bin/python scripts/youtube_upload.py --kit kit/ [--caption-language CODE] [--playlist ID_OR_LINK] [--category NUMBER] [--login] [--again] [--json]
 ```
 
 `publish.py --kit --upload` runs it as the last step (off by default; `--upload-dry-run` passes `--dry-run` to it). A kit that was already uploaded is skipped, with `--force` too.
@@ -600,6 +600,12 @@ Only candidates with a rendered `Short<i>-short<rank>.mp4` are listed, in rank o
 - A `clip_frame` timecode is normalized to `HH:MM:SS` and must be inside the transcript.
 
 ---
+
+## Dubbing
+
+### A voice track in another language (dub.py)
+
+`yt dub --video FINAL.mp4 --srt NAME_EN.srt --voice reference.wav --out <out>` splits the subtitle into sentences (`phrases.json`, editable), separates voice and background with Demucs, generates takes with a local cloned voice (`--engine qwen|chatterbox`), checks them with Whisper, fits them without cutting words and writes `<name>-en.mp4`, `<name>-en_audio.m4a` and `dub.json`. All local; the models live in their own environments named in the `dub:` config section. Clone only your own voice or one you have written consent for. Install, sizes and licences: [`dub.md`](dub.md). Skill: `yt-dub`.
 
 ## Web app
 

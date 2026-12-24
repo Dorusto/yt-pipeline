@@ -49,6 +49,14 @@ The MobileNetV2 ONNX model (ONNX model zoo) is licensed under Apache-2.0, as its
 [model README](https://github.com/onnx/models/blob/main/validated/vision/classification/mobilenet/README.md)
 states.
 
+## Qwen3-TTS, Chatterbox and Demucs
+
+Used by `scripts/dub.py`; none of their code or weights is in this repository,
+the user installs them (`docs/guides/dub.md`). Qwen3-TTS (Alibaba Qwen team) is
+licensed under Apache-2.0. Chatterbox (Resemble AI) is licensed under MIT and
+adds an inaudible watermark to the audio it generates. Demucs (Meta) is licensed
+under MIT.
+
 ## RNNoise
 
 RNNoise is licensed under BSD-3-Clause. The noise-reduction model `arnndn.rnnn`

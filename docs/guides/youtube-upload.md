@@ -63,10 +63,12 @@ If you used youtubeuploader before, move its old `request.token` and `client_sec
    `yt youtube_upload --kit <video folder>/kit --dry-run`
 3. Read the title, the description, the files and the line naming the subtitle left to add by hand.
 4. Upload and log in: `yt youtube_upload --kit <video folder>/kit --login`. The program cannot log in without uploading. A browser opens; choose the account, then the channel. Google may warn that the app is not verified; it is your own app, so continue.
-5. In Studio check: the video is on the right channel and **Private**; you can change the visibility; title, description and the other language's title and description; tags; thumbnail; the uploaded subtitle. Then add the other subtitle, pick the category, check "Made for kids" and "Altered content" (sent as "no"), and paste the pinned comment.
+5. In Studio check: the video is on the right channel and **Private**; you can change the visibility; title, description and the other language's title and description; tags; thumbnail; the uploaded subtitle. Then add the other subtitle, check the category, check "Made for kids" and "Altered content" (sent as "no"), and paste the pinned comment.
 6. Delete the test video.
 
-To add the video to a playlist you already have, pass its link or ID: `--playlist "https://www.youtube.com/playlist?list=..."` (repeatable). A title is refused, because youtubeuploader would create a new playlist when no title matches. The thumbnail goes up when the kit holds `thumbnail.jpg`; without it the tool warns.
+To add the video to a playlist you already have, pass its link or ID: `--playlist "https://www.youtube.com/playlist?list=..."` (repeatable). A title is refused, because youtubeuploader would create a new playlist when no title matches. The thumbnail goes up when the kit holds `thumbnail.jpg`; without it the tool warns. `--category 28` sets the category (27 Education, 28 Science & Technology).
+
+End screens, cards and the pinned comment are added in Studio; this tool does not send them. Links to other videos go in the description in `studio.md`.
 
 Later runs need no `--login` until the login expires. The tool stops and says so instead of opening a browser.
 
