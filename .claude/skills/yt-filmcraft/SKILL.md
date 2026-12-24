@@ -1,7 +1,7 @@
 ---
 name: yt-filmcraft
 description: Bridge the FilmCraft edit and the publish flow without needing FilmCraft installed. Read a .fcproj project's timeline markers into markers.json, apply the loudness recipe or a colour recipe to the camera clips. Use when the user asks to pull the markers out of a FilmCraft project, wants the redo list outside the editor, wants the project's voice clips loudness-matched, wants a video normalised to the YouTube loudness targets, or wants the camera clips' colour evened out between sessions. Trigger phrases - "scoate markerele din proiectul FilmCraft", "fă markers.json din fcproj", "lista de refăcut din editor", "normalizează sunetul proiectului", "aplică rețeta de loudness", "read the FilmCraft markers", "markers.json from fcproj", "loudness match the project", "normalise this video to -14 LUFS", "normalizează culoarea clipurilor", "potrivește culoarea sesiunilor", "even out the colour between sessions", "colour recipe", "white balance per session". Not for `director`/`llm_director`, `render` or `audio-clean`.
-compatibility: Run with the `yt` entry point on PATH. Needs the repo .venv and ffmpeg/ffprobe. The markers tool reads the .fcproj read-only. The loudness --video backend needs only ffmpeg; the --fcproj backend needs filmcraft-cli (from $FILMCRAFT_CLI or PATH) and never modifies the input project unless --in-place is given. The colour tool needs filmcraft-cli too and never modifies the input project unless --in-place is given.
+compatibility: Run with the `yt` entry point on PATH. Needs the repo .venv and ffmpeg/ffprobe. The markers tool reads the .fcproj read-only. The loudness --video backend needs only ffmpeg; the --fcproj backend needs filmcraft-cli (from $FILMCRAFT_CLI or PATH) and never modifies the input project unless --in-place is given; --bridge also needs the running app started with --control and FILMCRAFT_CONTROL_TOKEN, and saves nothing. The colour tool needs filmcraft-cli too and never modifies the input project unless --in-place is given.
 ---
 
 # yt-filmcraft
@@ -36,7 +36,7 @@ yt fcproj_markers project.fcproj --chapters chapters.json
 
 ## Loudness (`loudness.py`)
 
-The audio recipe as one command, with two backends.
+The audio recipe as one command, with three backends.
 
 ### Without an editor (`--video`)
 
@@ -55,9 +55,13 @@ yt loudness --video clip.mp4 --out clip_loud.mp4 \
 
 ### In the editor (`--fcproj`)
 
-Applies the Essential Sound recipe to the voice clips of one audio track through the
-headless `filmcraft-cli`: Dialogue type, Auto-Match loudness and Clarity Dynamics
-medium (`clarity.enabled`, `clarity.dynamics.on`, `clarity.dynamics.amount: 5`).
+Applies the voice recipe to the clips of one audio track through the headless
+`filmcraft-cli`, in this order:
+
+1. clip type Dialogue (`essentialSound.setType`);
+2. Clarity Dynamics medium on (`clarity.enabled`, `clarity.dynamics.on`, `clarity.dynamics.amount: 5`);
+3. Auto-Match to `--target-lufs`, default `-17` (`essentialSound.autoMatch`). It must come after the dynamics, else the result is some LUFS too quiet;
+4. a hard limiter at -1.5 dB on the master bus (`mixer.addInsert` / `mixer.setInsert`).
 
 ```bash
 yt loudness --fcproj project.fcproj --sequence Main --json
@@ -67,10 +71,28 @@ yt loudness --fcproj project.fcproj --in-place
 
 - The binary comes from `$FILMCRAFT_CLI` or `filmcraft-cli` on PATH; missing → exit 3 naming both (not on `--dry-run`, which prints without needing the binary).
 - The input project is never modified unless `--in-place` is given; without it the tool copies it to `--out` (default `<stem>_loudness.fcproj`) and runs against the copy. The copy path is re-run safe (it overwrites the derived copy only).
-- Voice clips are the `enabled` timeline clips of the audio track named `--track` (default `Audio 1`); their item ids are the `clips` parameter. No such clip → exit 2 naming the track.
-- Three commands run (`essentialSound.setType`, `essentialSound.autoMatch`, `essentialSound.set`), then `essentialSound.inspect` prints the measured and final loudness (`measured_lufs`, `target_lufs`, `match_gain`). A non-zero CLI exit or an `{"ok": false}` reply → exit 3 naming the command.
+- Voice clips are the `enabled` timeline clips of the audio track named `--track` (default `Audio 1`); their timeline clip ids are the `clips` parameter. No such clip → exit 2 naming the track.
+- A hard limiter already on the master bus is reused (set to -1.5 dB if it differs), so running twice never stacks a second one. It acts on every track, music included.
+- With more than one sequence, the chosen one is opened first (`sequence.open`), because the mixer and the export act on the active sequence.
+- After the steps, up to 60 s of the mix (from the first voice clip) is exported to a temporary WAV and measured with ffmpeg: `verify: {integrated_lufs, peak_dbfs, true_peak_dbtp, start_s, end_s}`. A limiter that has to cut a lot lowers the integrated value below the target.
+- A non-zero CLI exit or an `{"ok": false}` reply → exit 3 naming the command.
 - `--dry-run` prints the exact command lines and skips the copy, without needing `filmcraft-cli` installed; `--json` then has `commands` and `dry_run: true`.
-- `--json` reports `output`, `backend: "filmcraft"`, `sequence`, `track`, `clips`, `measured` (or `null` on `--dry-run`), `target_lufs`, `commands`, `wall_time_s`, `llm_cost_usd`.
+- `--json` reports `output`, `backend: "filmcraft"`, `sequence`, `track`, `clips`, `target_lufs`, `limiter_ceiling_db`, `limiter` (`added`, `updated` or `unchanged`), `measured` (per clip: `clip`, `measured_lufs`, `target_lufs`, `match_gain`), `verify`, `commands`, `dry_run`, `wall_time_s`, `llm_cost_usd`. On `--fcproj --dry-run`, `measured`, `verify` and `limiter` are `null`.
+
+### In the open app (`--bridge`)
+
+The same steps on the sequence open in the running FilmCraft app, unsaved changes included.
+
+```bash
+yt loudness --bridge 127.0.0.1:7878 --dry-run
+yt loudness --bridge 127.0.0.1:7878 --json
+```
+
+- The app runs with `filmcraft --control <port>`; `filmcraft-cli` reads the token from `FILMCRAFT_CONTROL_TOKEN`, the same value on both sides. Never print it or pass it as an argument.
+- Nothing is saved, closed or switched. `--sequence`, when given, must be the open one (else exit 2). `--out` and `--in-place` are refused.
+- Undo: Ctrl+Z (Edit > Undo) `undo_steps` times. The tool prints this; after a failure the error says how many steps were applied.
+- `--dry-run` only reads the app. `--json` adds `bridge` and `undo_steps`; `output` is `null`.
+- The test export runs in the app and writes only the temporary WAV.
 
 ## Colour (`colour.py`)
 
@@ -130,7 +152,7 @@ yt export_filmcraft edit.json --out project.fcproj \
 - Importing subtitles into the FilmCraft caption track.
 - Mapping clip-level markers to timeline time (reported, not mapped).
 - Changing `graphics_plan.py`, `publish.py` or any schema.
-- Running the real FilmCraft app: the `--fcproj` backend is tested against a stub binary via `FILMCRAFT_CLI`.
+- Running the real FilmCraft app in tests: the `--fcproj` and `--bridge` backends are tested against a fake `filmcraft-cli` via `FILMCRAFT_CLI`.
 
 ## Notes
 

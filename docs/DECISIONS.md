@@ -5226,3 +5226,15 @@ README short and its links resolving.
 **Why not A:** a new dependency and a second copy of every prompt, for two tools' worth of labels.
 
 **Consequence:** console messages of the transcript tools are English; a language without a word list cuts no filler and says so; the web app, the director, `thumbnail.py` and the log lines of `shorts_generator.py` are unchanged.
+
+## [2026-12-24] Voice loudness on the open project, -17 LUFS (#168)
+
+**Context:** `loudness.py` only worked on a project file, at -14 LUFS; a project open in FilmCraft with unsaved changes was levelled by hand.
+
+**Options:** (A) ask the person to save and close, then run on the file; (B) a `--bridge` backend that sends the same `filmcraft-cli` commands to the running app.
+
+**Decision:** B. Order: Dialogue type, dynamics, Auto-Match at -17 LUFS (spoken word), one hard limiter at -1.5 dB on the master bus, then a measured test export. Nothing is saved; each step is one undo step in the app. The `--video` recipe (and `--kit-loudness`) is a separate ffmpeg pass and stays at -14 LUFS.
+
+**Why not A:** saving and closing in the middle of an edit is the conflict the issue describes.
+
+**Consequence:** the `--fcproj` default changes from -14 to -17 LUFS; a finished export that already went through the recipe should not get `--kit-loudness` unless -14 is wanted.
