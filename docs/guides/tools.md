@@ -35,6 +35,28 @@ traceback.
 
 ---
 
+## Languages
+
+One setting, read by every tool:
+
+```yaml
+language:
+  clip: ro            # language spoken in the clip
+  publish: [ro, en]   # publish texts, main language first (one or two)
+```
+
+Unset, `clip` is `ro` and `publish` is the clip language followed by `en`.
+`transcribe.py --language` and `subs_from_export.py --language` beat
+`language.clip`; `translate_srt.py --from`/`--to` translate between any two
+languages. Subtitle files are named after the language (`<name>_<LANG>.srt`),
+and the file names, JSON fields and sheet blocks below that say `RO`/`EN` (or
+`_ro`/`_en`) follow the two configured languages: an English-only clip has
+`<name>_EN.srt`, `description_en`, no `titles_<code>` and no translation step.
+Fillers, stock phrases, prompt examples and file labels live per language in
+`scripts/common/wordlists.py`; corrections in `scripts/corrections.txt` for
+`ro` and `scripts/corrections_<code>.txt` for any other language. A language
+without a filler list cuts no filler and `rough_cut.py` says so in one line.
+
 ## The finished-clip pipeline
 
 ### Workflow
@@ -81,7 +103,7 @@ All scripts live in `scripts/` (see paths above for exact commands).
 
 | Script | Input | Output |
 |:---|:---|:---|
-| `correct_srt.py` | `raw.srt` | `raw_corectat.srt` (`--capitalised` also fixes the capitalised variant; a `*wrong|correct` line does it per line) |
+| `correct_srt.py` | `raw.srt` | `raw_corectat.srt` (`raw_corrected.srt` for a clip not in `ro`; `--capitalised` also fixes the capitalised variant; a `*wrong|correct` line does it per line) |
 | `translate_srt.py` | `_RO.srt` + `video.mp4` | `_EN.srt` next to video |
 | `analyze_srt.py` | `_RO.srt` + `video.mp4` | `video_metadata.txt` + `shorts_candidates.txt` |
 | `analyze_srt.py --shorts-config` | config yaml | `{name}_metadata.txt` in `shorts/` |
@@ -121,6 +143,7 @@ Shared building blocks for the AI Director track (see `docs/VISION.md`). Indepen
 
 - `scripts/common/` — shared code no tool may duplicate: `notify.py` (ntfy), `ffmpeg_tools.py` (encoder selection), `schema.py` (JSON-Schema validation), `config.py` (AI Director config loader), `summary.py` (`--json` wall time and LLM cost fields), `__init__.py`.
 - `config.yaml` — project-wide AI Director config: OpenRouter model id per role, per-job `llm_budget_usd`, `llm_backend`, optional `spend_ledger`. Copy from the committed `config.yaml.example`; `config.yaml` is git-ignored and holds no secrets (API keys stay in `OPENROUTER_API_KEY`).
+- Model backends: `backends` in the config names `agent`, `local` or `api` per role group (`vision`, `translation`, `text`); without it `llm_backend` applies, as before. `local` is an OpenAI-compatible server (`local.base_url`, `local.models.<group>`; Ollama, llama.cpp): no key, cost 0, and a server failure is an error, never a paid call. `agent` hands the prompts (and, for vision, the frames as JPEG files) to the coding agent through `YT_AGENT_ANSWERS` or `agent.answers_dir`: answer the `*.prompt.md` files and run the same command again. `describe.py` writes all its open prompts in one run and writes a clip only when all of that clip's prompts are answered. The keys and their limits are in `config.yaml.example`.
 - `scripts/common/llm.py` — OpenRouter client with `llm_budget_usd` spend tracking against a per-project ledger file (`<workspace>/llm_spend.json`), role-to-model resolution and a mock backend for offline tests and dry runs. An OpenRouter response without `usage.cost` raises `MissingUsageCost` instead of counting as free.
 - `schemas/` — JSON Schemas for the artifacts that pass between stages. `fragments.schema.json` describes the edit decision list read by `kdenlive_from_fragments.py` and `srt_from_fragments.py`; `ingest.schema.json`, `motion.schema.json` and `quality.schema.json` describe the D1a analysis outputs; `reframe.schema.json` describes the crop path written by `reframe.py`.
 - `tests/` — pytest suite with tiny offline fixtures. Runs on a CPU-only machine (no GPU, no torch/whisperx).
@@ -295,7 +318,8 @@ The S1 output adapter turns an `edit.json` edit list into a preview-quality 720p
 ```
 
 - `--theme tech` generates the dark background; `--theme creator` requires `--background FRAME.jpg` (cover-scaled, darkened). The look (colors, fonts, layout, glow) comes from `brand.json` (validated against `schemas/brand.schema.json`); fonts ship in `assets/fonts/` (SIL OFL).
-- `--align left|right` (default `left`) aligns the title and the keyword lines; `right` ends the ink of every line at the brand `layout.text_right_x` and leaves the kicker and the tag where they are.
+- `--portrait-side left|right` puts the person on that side and the text block and tag on the other; `--align left|center|right` aligns the text in its block (`center` centres the kicker too). Both default to the brand `layout.portrait_side` / `layout.text_align`, else `left`.
+- A photo background is darkened behind the text. Where the source frame cuts the person, the cut-out edge fades and the glow ends softly.
 - `--concepts FILE` takes the title, keyword, kicker and theme from a `thumbnail_concepts.json` (validated against `schemas/thumbnail_concepts.schema.json`) instead of the flags; `--pick N` (1-based, default 1) chooses the concept. With `--concepts`, `--title`, `--keyword`, `--kicker` and `--theme` must not be given; a `--pick` outside `1..len(concepts)` is a usage error.
 - `--psd` also writes `thumbnail.psd` with the layers `background`, `portrait` (glow baked in), `title`, `keyword`, `kicker`, `tag` for manual retouching.
 - The cut-out uses rembg (`birefnet-portrait`, downloaded to `~/.rembg/models/` on first run); `--skip-cutout` uses the photo's own alpha instead.
@@ -435,7 +459,7 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 
 ### Mode B rough cut (rough_cut.py)
 
-`rough_cut.py` turns one or more talking-head + screen recording sessions into an `edit.json` rough cut: silence/pause gaps cut, standalone Romanian filler words dropped (`ok` only as a hesitation between two pauses, never when it opens a sentence that continues within `pause_gap_s`), restarted sentences (retakes) removed, a run of very short segments with small gaps (a slowly spoken passage) kept whole, every cut carrying a reason. The output opens through `export_filmcraft.py` with the screen on `Screen 1` and the camera on `Camera 1`, the same cuts on both, ready for a human edit. Skill: `yt-mode-b`.
+`rough_cut.py` turns one or more talking-head + screen recording sessions into an `edit.json` rough cut: silence/pause gaps cut, standalone filler words of the clip language dropped (`ok` only as a hesitation between two pauses, never when it opens a sentence that continues within `pause_gap_s`), restarted sentences (retakes) removed, a run of very short segments with small gaps (a slowly spoken passage) kept whole, every cut carrying a reason. The output opens through `export_filmcraft.py` with the screen on `Screen 1` and the camera on `Camera 1`, the same cuts on both, ready for a human edit. Skill: `yt-mode-b`.
 
 ```bash
 .venv/bin/python scripts/mode_b.py FOLDER --json
@@ -477,7 +501,7 @@ Consecutive video slots sharing the same `id` are two angles of one cut window: 
 
 ### Subs from export (subs_from_export.py)
 
-`subs_from_export.py` builds the Romanian `.srt` and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON): it transcribes the media with the shared Whisper backend, drops stock phrases, looping segments and every word inside the given ranges, then packs the kept words into cues with the same helpers `subs_from_edit.py` uses. It calls no model service (`llm_cost_usd` is always `0.0`) and has no skill.
+`subs_from_export.py` builds the `.srt` of the clip language and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON): it transcribes the media with the shared Whisper backend, drops stock phrases, looping segments and every word inside the given ranges, then packs the kept words into cues with the same helpers `subs_from_edit.py` uses. It calls no model service (`llm_cost_usd` is always `0.0`) and has no skill.
 
 ```bash
 .venv/bin/python scripts/subs_from_export.py INPUT [--out-dir DIR] [--name NAME] \
@@ -532,7 +556,7 @@ Only candidates with a rendered `Short<i>-short<rank>.mp4` are listed, in rank o
 
 ### Metadata draft (metadata.py)
 
-`metadata.py` turns a corrected Romanian `.srt` plus a context note into a `metadata.md` publish draft: 3 Romanian titles and 3 English titles, a description in Romanian and English with the channel's fixed CTA wording, chapters from the timeline, tags and a pinned-comment proposal. It writes `metadata.json` next to the draft with the validated fields. Skill: `yt-publish`.
+`metadata.py` turns a corrected `.srt` plus a context note into a `metadata.md` publish draft: by default 3 Romanian titles and 3 English titles, a description in Romanian and English with the channel's fixed CTA wording, chapters from the timeline, tags and a pinned-comment proposal. It writes `metadata.json` next to the draft with the validated fields. Skill: `yt-publish`.
 
 ```bash
 .venv/bin/python scripts/metadata.py SRT --context CONTEXT.md [--title TITLE] \
@@ -550,15 +574,15 @@ Only candidates with a rendered `Short<i>-short<rank>.mp4` are listed, in rank o
 
 ### Thumbnail concepts (thumbnail_concepts.py)
 
-`thumbnail_concepts.py` writes 2-3 Romanian thumbnail concepts from the confirmed title, the context note and the corrected `.srt`: `thumbnail_concepts.json` (validated against `schemas/thumbnail_concepts.schema.json`) and a Romanian `thumbnail_concepts.md`. The chosen concept feeds `thumbnail.py --concepts`/`--pick`. Skill: `yt-publish`.
+`thumbnail_concepts.py` writes 2-3 thumbnail concepts in the main publish language from the confirmed title, the context note and the corrected `.srt`: `thumbnail_concepts.json` (validated against `schemas/thumbnail_concepts.schema.json`) and a readable `thumbnail_concepts.md`. The chosen concept feeds `thumbnail.py --concepts`/`--pick`. Skill: `yt-publish`.
 
 ```bash
-.venv/bin/python scripts/thumbnail_concepts.py SRT --context CONTEXT.md --title "AI-UL MEU" \
+.venv/bin/python scripts/thumbnail_concepts.py SRT --context CONTEXT.md --title "MY OWN AI" \
   [--out-dir DIR] [--name NAME] [--prompt PATH] [--json]
 ```
 
 - The model role is `metadata` (same as `metadata.py`); the concepts start from the confirmed title and each phrases the promise its own way.
-- The channel's thumbnail formula comes from `channel.fixed.thumbnail_formula` (RO, else EN) and is handed to the model in a `## Channel` section; with none set the section is omitted.
+- The channel's thumbnail formula comes from `channel.fixed.thumbnail_formula` (main publish language, else the other, else `en`) and is handed to the model in a `## Channel` section; with none set the section is omitted.
 - A `clip_frame` timecode is normalized to `HH:MM:SS` and must be inside the transcript.
 
 ---

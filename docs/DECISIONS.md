@@ -4,6 +4,46 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-24] Shorts: OpenShorts frames the picture, moments and captions stay ours (#181, #196)
+
+**Context:** both tools ran on the same moments of one talking-head clip and two travel fragments.
+
+**Options:** (A) keep our crop; (B) move to OpenShorts as a whole; (C) use only its framing, behind one setting.
+
+**Decision:** C. Its crop stayed still where ours drifted 10-56 px, and it shows shots without a person whole over a blurred background. Our moments were complete ideas, theirs often stopped mid-idea, and the owner prefers our captions.
+
+**Why not A or B:** A means maintaining a crop that loses on the same footage. B brings accounts, publishing and an image of 15 GB for parts we do not need.
+
+**Consequence:** the built-in engine stays selectable. The newest upstream version is followed, but it becomes the one in use only after the reference clip passes. Nothing is taken from its `cloud/` folder.
+
+---
+
+## [2026-12-24] Audit: keep, connect or adopt per segment, and a check on a real clip
+
+**Context:** the scripts grew faster than they were proven, and the owner could not tell
+what works. Several segments also have mature open-source alternatives.
+
+**Options:** (A) keep building on every segment; (B) replace segments with ready-made
+tools straight away; (C) decide per segment, compare on the same clip before replacing
+anything, and freeze what is not proven. For the way of working: adopt a spec-driven
+tool (OpenSpec, Superpowers, Spec Kit, BMAD) or add a check line to every issue.
+
+**Decision:** C, with the check line. The segments, their cards, the candidates and the
+order of work are in [`reports/AUDIT-2026-12.md`](reports/AUDIT-2026-12.md). No paid
+subscription and no required API key; the host agent or a local model does the
+reasoning. The holiday director and the web app are frozen: no new features until #190.
+
+**Why not A or B:** A repeats the problem. B trusts documentation: the candidates were
+read, not run, and several lack Romanian, need a key or crop with a fixed frame.
+
+**Why no spec tool:** each adds documents next to `RULES.md`, `DECISIONS.md` and the
+briefs, and none shows whether a tool works on real footage.
+
+**Consequence:** new rules in `RULES.md` under *Checks on real clips*; issues
+#181-#191; the director issues #119, #124, #125 and #126 leave the v0.4.0 milestone. No code changed.
+
+---
+
 ## [2026-12-24] Tests run in parallel with pytest-xdist, `--dist worksteal` (#180)
 
 **Context:** the full suite takes about six minutes in one process.
@@ -5152,3 +5192,37 @@ README short and its links resolving.
 **Context:** issue #95 — in the first holiday-flow pilot most cuts missed the beat; the director notes carried `cut k: not snapped to a beat (nearest X s away)` for 4 of the cuts. Reproduced on the first holiday pilot: the cuts that start a new `shot_plan` structure beat snap to the nearest **downbeat**, and the downbeat grid is sparse (every 4 beats ≈ 2.1 s), so the nearest downbeat is often farther than the half-beat snap window and the cut is left unsnapped even though a beat is ~0.2 s away.
 
 **Decision:** in `llm_director.snap_slots` a structure-beat cut prefers the nearest downbeat only when it lies inside the small window (`BEAT_SNAP_FRACTION × beat_period_s`); otherwise it lands on the nearest beat of the dense grid. Every cut is then on a beat. The rule-based `director.py` never passes downbeats, so it is unchanged. Measured on the first holiday pilot: 9/9 cuts snapped (was 7/9).
+
+## [2026-12-24] Thumbnail: portrait side, centred text and a soft cut edge (#138)
+
+**Context:** the portrait was always on the left, and a person cut by the source frame left a straight line in the glow and in the cut-out.
+
+**Decision:** `portrait_side` and `text_align` are optional brand layout keys with flags over them. The right side mirrors the text block and tag of the one layout instead of adding a second set of coordinates. The head is taken as the top quarter of the cut-out, so no face model is needed.
+
+**Consequence:** brand kits without the new keys render as before, except the soft cut edge, the unclipped glow and the darker text side of a photo background.
+
+---
+
+## [2026-12-24] Model backend per role: host agent, local server or API (#184)
+
+**Context:** model ids per role were config values, but the server address was a constant and a missing `usage.cost` is an error, so a local server could not be used; `describe.py` had only the mock and OpenRouter.
+
+**Options:** (A) a proxy or a routing library in front of the OpenAI SDK; (B) a `backends` block per role group (`text`, `vision`, `translation`) routed inside `common/llm.py`, with a small client for a local OpenAI-compatible server and images added to the existing answers-folder mechanism.
+
+**Decision:** B. `common/config.py:backend_for` is the one place that decides; `RoutedClient` keeps one budget and ledger and sends each call through the backend of its role. `llm_backend` and `YT_AGENT_ANSWERS` keep their meaning, and a configured mock stays a mock. A local call is recorded with cost 0, the API still refuses a missing cost, and an unknown `backends` key is a config error, so a typo cannot leave a role on the paid API.
+
+**Why not A:** a new dependency or a second process for what the SDK's `base_url` already does.
+
+**Consequence:** local model ids live in `local.models` because the `models` ids are OpenRouter slugs; one `local.base_url` serves every local group; with the agent backend the described frames are written into the answers folder.
+
+## [2026-12-24] One language setting for every tool (#183)
+
+**Context:** Romanian was written into prompts, word lists, messages, file names and the fixed Romanian/English pair of the publish chain, so a clip in another language could not be published.
+
+**Options:** (A) a translation framework with message catalogues and a prompt per language; (B) one config block, one helper, English prompts with placeholders for the output language, and one data file per language for word lists, prompt examples and file labels.
+
+**Decision:** B. `language.clip` and `language.publish` are read through `scripts/common/language.py`; the publish list holds one or two languages, the first being the main one, and unset it is the clip language followed by `en`. File names and JSON fields carry the language code (`_RO.srt`, `description_en`), so the default names do not change. The prompts rendered for the default setting are word for word the old ones; the Romanian examples moved to `scripts/common/wordlists.py`. The inline prompts of `analyze_srt.py` and `daily_summary_srt.py` were rewritten in English with the same rules and contract.
+
+**Why not A:** a new dependency and a second copy of every prompt, for two tools' worth of labels.
+
+**Consequence:** console messages of the transcript tools are English; a language without a word list cuts no filler and says so; the web app, the director, `thumbnail.py` and the log lines of `shorts_generator.py` are unchanged.

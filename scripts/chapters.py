@@ -29,6 +29,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from common.language import prompt_values, render_prompt
 from common.config import ConfigError
 from common.jsonio import now_iso
 from common.llm import LLMError, make_client
@@ -240,6 +241,7 @@ def run(mapped, warnings, primary_input, out_path=None, prompt_path=None, publis
     except OSError as exc:
         raise ChaptersError(f"cannot read prompt file '{prompt_file}': {exc}")
 
+    prompt_text = render_prompt(prompt_text, prompt_values())
     message = build_message(prompt_text, format_timeline(mapped))
     client = get_client()
     chapters = request_chapters(client, message)

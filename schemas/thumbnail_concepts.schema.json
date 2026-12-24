@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Dorusto/yt-pipeline/schemas/thumbnail_concepts.schema.json",
   "title": "thumbnail_concepts",
-  "description": "2-3 Romanian thumbnail concepts proposed by scripts/thumbnail_concepts.py from a confirmed title, a context note and a corrected Romanian .srt. Each concept maps to thumbnail.py --concepts thumbnail_concepts.json --pick N: the creator's own face, a real emotion and short text, never a generic illustration. The chosen concept feeds thumbnail.py directly.",
+  "description": "2-3 thumbnail concepts proposed by scripts/thumbnail_concepts.py from a confirmed title, a context note and a corrected .srt. Each concept maps to thumbnail.py --concepts thumbnail_concepts.json --pick N: the creator's own face, a real emotion and short text, never a generic illustration. The chosen concept feeds thumbnail.py directly.",
   "type": "object",
   "required": [
     "schema_version",
@@ -52,7 +52,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "short Romanian label for the concept"
+            "description": "short label for the concept"
           },
           "pose": {
             "type": "string",

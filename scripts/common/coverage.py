@@ -9,19 +9,9 @@ re-transcribed.
 """
 
 from common.text import normalise_text
+from common.wordlists import all_languages
 
-STOCK_PHRASES = (
-    "Să vă mulțumim pentru vizionare!",
-    "Mulțumit pentru vizionare",
-    "Mulțumim pentru vizionare",
-    "Vă mulțumim pentru vizionare",
-    "Thanks for watching!",
-    "Thank you for watching",
-    "Muzica",
-    "Music",
-    "Subtitrare",
-    "Subtitrări",
-)
+STOCK_PHRASES = tuple(all_languages("stock_phrases"))
 
 
 def _numeric(value):

@@ -38,6 +38,8 @@
   "layout": {
     "text_x": 700,
     "text_right_x": 1240,
+    "portrait_side": "left",
+    "text_align": "left",
     "kicker_baseline_y": 160,
     "title_baseline_y": 258,
     "keyword_baseline_y": 352,

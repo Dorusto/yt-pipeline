@@ -34,6 +34,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from common.language import clip_language
 from common.config import ConfigError, load_config
 from common.coverage import (
     STOCK_PHRASES,
@@ -287,7 +288,7 @@ def fill_coverage_gaps(result, transcriber, language, audible, media_path, *,
     return result, reported
 
 
-def run(input_path, out_dir=None, name=None, model=None, language="ro", backend="whisper",
+def run(input_path, out_dir=None, name=None, model=None, language=None, backend="whisper",
         condition_on_previous_text=False, coverage_min_gap_s=None):
     """Transcribe ``input_path`` and write ``<name>.srt`` and ``<name>_words.json``."""
     started = time.monotonic()
@@ -301,6 +302,8 @@ def run(input_path, out_dir=None, name=None, model=None, language="ro", backend=
         raise TranscribeError(f"input file is not readable: {input_path}")
 
     try:
+        if language is None:
+            language = clip_language()
         transcriber = make_transcriber(backend, model, language)
         conditioning = resolve_condition_on_previous_text(condition_on_previous_text)
         min_gap = resolve_coverage_min_gap_s(coverage_min_gap_s)
@@ -388,8 +391,8 @@ def build_parser():
     )
     parser.add_argument(
         "--language",
-        default="ro",
-        help="Whisper language code; 'auto' lets Whisper detect (default: ro)",
+        default=None,
+        help="Whisper language code; 'auto' lets Whisper detect (default: language.clip, else ro)",
     )
     parser.add_argument(
         "--backend",

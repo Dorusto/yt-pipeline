@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Build a Romanian timeline .srt and word list from a FilmCraft project or an edit.json.
+"""Build a timeline .srt and word list from a FilmCraft project or an edit.json.
 
 The tool maps the per-source Whisper word JSON files onto the cuts of an edit
 timeline and writes a flat ``_words.json`` (the shape ``shorts_generator.py``
-consumes) plus a standard ``_RO.srt``. It never transcribes: word times come
+consumes) plus a standard ``_<LANG>.srt`` named after the clip language (``_RO.srt`` by default). It never transcribes: word times come
 only from the given JSON files. A FilmCraft project and an ``edit.json`` edit
 list are both accepted and use the same mapping rule.
 
@@ -30,6 +30,8 @@ from common.timeline_words import (
 from common.subs import attach_hyphen_suffixes, build_cues, build_srt, layout_lines
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
+from common.config import ConfigError
+from common.language import clip_language
 
 
 class SubsError(Exception):
@@ -97,7 +99,7 @@ def run(fcproj, sequence, track, from_edit, words_dir, out_dir, name):
 
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
-    srt_path = out_path / f"{output_name}_RO.srt"
+    srt_path = out_path / f"{output_name}_{clip_language().upper()}.srt"
     words_path = out_path / f"{output_name}_words.json"
     srt_path.write_text(build_srt(cues), encoding="utf-8")
     flat = [{key: item[key] for key in ("word", "start", "end")} for item in placements]
@@ -116,7 +118,7 @@ def run(fcproj, sequence, track, from_edit, words_dir, out_dir, name):
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        description="Build a Romanian .srt and a timeline word list from a FilmCraft project or an edit.json.",
+        description="Build an .srt and a timeline word list from a FilmCraft project or an edit.json.",
         epilog=(
             "Example: python3 scripts/subs_from_edit.py --fcproj project.fcproj "
             "--sequence Main --words-dir words/ --out-dir out/"
@@ -151,7 +153,7 @@ def main(argv=None):
             args.out_dir,
             args.name,
         )
-    except (SubsError, TimelineWordsError) as exc:
+    except (SubsError, TimelineWordsError, ConfigError) as exc:
         return report_error(exc, EXIT_USAGE, args.json)
 
     if args.json:

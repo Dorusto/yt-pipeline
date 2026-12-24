@@ -8,7 +8,7 @@ Usage:
 
 The tool reads one or more recording sessions (a camera file, an optional
 screen file and the session's Whisper word JSON), cuts silence/pause gaps,
-standalone Romanian filler words and restarted sentences (retakes), and writes
+standalone filler words of the session language and restarted sentences (retakes), and writes
 an ``edit.json`` edit list validated against ``schemas/edit.schema.json``. Every
 cut carries a reason; the kept windows become video slots, paired screen and
 camera slots sharing one id when a session has a screen file. The optional
@@ -34,6 +34,8 @@ import yaml
 
 from common.config import ConfigError
 from common.coverage import STOCK_PHRASES
+from common.language import clip_language
+from common.wordlists import word_list
 from common.jsonio import now_iso
 from common.llm import LLMError, make_client
 from common.media import parse_stamp
@@ -75,11 +77,9 @@ DEFAULT_CONFIG = {
     "slow_passage_min_segments": 4,
     "slow_passage_max_words": 2,
     "slow_passage_max_gap_s": 1.0,
-    "fillers": {
-        "always": ["ă", "îî", "ăă", "ăăă"],
-        "repeated": ["deci", "practic"],
-    },
-    "language": "ro",
+    # Filled per language by load_cut_config.
+    "fillers": {"always": [], "repeated": []},
+    "language": None,
     "hallucinations": list(STOCK_PHRASES),
     "hallucination_no_speech_prob": 0.6,
     "hallucination_avg_logprob": -1.0,
@@ -117,13 +117,18 @@ def load_sessions(path):
 def load_cut_config(path=None):
     """Return the cut rules: the defaults, overridden by the optional config file."""
     config = json.loads(json.dumps(DEFAULT_CONFIG))
-    if path is None:
-        return config
-    data = load_yaml(path)
+    data = {} if path is None else load_yaml(path)
     if not isinstance(data, dict):
         raise RoughCutError(f"config '{path}': root must be a mapping")
+    try:
+        config["language"] = str(data.get("language") or clip_language()).lower()
+    except ConfigError as exc:
+        raise RoughCutError(str(exc))
+    fillers = word_list(config["language"], "fillers")
+    if fillers:
+        config["fillers"] = {key: list(value) for key, value in fillers.items()}
     for key in ("pause_gap_s", "handle_s", "retake_window_s", "retake_similarity",
-                "retake_min_words", "repeat_window_s", "language",
+                "retake_min_words", "repeat_window_s",
                 "slow_passage_min_segments", "slow_passage_max_words",
                 "slow_passage_max_gap_s",
                 "hallucination_no_speech_prob", "hallucination_avg_logprob"):
@@ -431,11 +436,6 @@ def split_sentences(words, pause_gap_s):
     return sentences
 
 
-# A filler word after one of these is part of the sentence: "nu e ok" keeps its "ok".
-FILLER_MEANT_AFTER = {"e", "este", "nu", "foarte", "destul", "suficient", "mai"}
-HESITATION_FILLER = "ok"
-
-
 def is_hesitation(words, index, pause_gap_s):
     """True when the word at ``index`` stands alone between two pauses."""
     word = words[index]
@@ -523,14 +523,18 @@ def pause_removals(words, config, duration, warnings, camera, slow_ranges=()):
 def filler_removals(words, config):
     """Return the spans of standalone and repeated filler words to remove."""
     always, repeated = filler_tokens(config)
+    # A filler after a "meant_after" word is part of the sentence; a "hesitation"
+    # word is dropped only when it stands alone between two pauses.
+    meant_after = set(config["fillers"].get("meant_after", []))
+    hesitation = set(config["fillers"].get("hesitation", []))
     gap = config["pause_gap_s"]
     removals = []
     previous = None
     for index, word in enumerate(words):
         token = normalize_token(word["text"])
-        if token in always and previous not in FILLER_MEANT_AFTER:
+        if token in always and previous not in meant_after:
             removals.append({"start": word["start"], "end": word["end"], "kind": "filler", "detail": token})
-        elif token == HESITATION_FILLER and is_hesitation(words, index, gap):
+        elif token in hesitation and is_hesitation(words, index, gap):
             removals.append({"start": word["start"], "end": word["end"], "kind": "filler", "detail": token})
         previous = token
     occurrences = {}
@@ -978,6 +982,11 @@ def run(sessions_path, out_path, config_path=None, use_llm=False, review_path=No
     review_rows = load_review(review_path) if review_path else []
     review_state = {"applied": set(), "keep": 0, "cut": 0}
     warnings = []
+    if not any(config["fillers"].values()):
+        warnings.append(
+            f"no filler word list for language '{config['language']}': no filler is cut "
+            "(set fillers: in the cut config)"
+        )
     sources = []
     video = []
     decisions = []

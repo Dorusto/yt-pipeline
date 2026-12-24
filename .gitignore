@@ -4,6 +4,8 @@ __pycache__/
 shorts_config.yaml
 config.yaml
 corrections.txt
+corrections_*.txt
+!corrections_example.txt
 .env
 *.mp4
 *.mp3

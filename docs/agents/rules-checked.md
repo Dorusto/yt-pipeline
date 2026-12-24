@@ -56,6 +56,7 @@ for the rules that depend on review alone (no program can check them).
 | Model routing — vision default and backend | `tests/test_vision.py` |
 | Model routing — local Qwen for private footage | review |
 | Model routing — every LLM call through common/llm.py | `tests/test_llm.py` |
+| Model routing — backend per role group | `tests/test_model_backends.py` |
 | Model routing — transcriber interface | `tests/test_transcribe.py` |
 | Model routing — config.yaml model ids and budget | `tests/test_config.py` |
 | Model routing — director reasoning effort | `tests/test_config.py`, `tests/test_llm_director.py` |

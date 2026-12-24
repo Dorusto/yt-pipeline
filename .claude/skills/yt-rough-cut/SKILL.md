@@ -26,7 +26,7 @@ With `--json` it prints one JSON summary (`ok`, `output`, `days`, `skipped`, `wa
 
 Read this before offering it:
 - Files are grouped by day using 14 consecutive digits in the file name (`YYYYMMDDHHMMSS`, as in `DJI_20250810123456_0001_D.srt`). Files without them are skipped and listed as `[atenție]`.
-- The prompt inside the script is written in Romanian for a solo motorcycle trip dictated on the road or in a tent. The summary is a first-person Romanian diary, 150-400 words per day. For other kinds of footage the framing will be wrong.
+- The prompt inside the script is in English and asks for a first-person diary of a trip in the main publish language; the default output file is `rezumat_pe_zile.md` for `ro`, `daily_summary.md` otherwise.
 - Only the first 80,000 characters of each day are summarised. When it prints `Transcript lung ... trimit primele 80000 chars`, whatever was said later that day is not in the summary. Tell the user.
 - Needs `OPENROUTER_API_KEY`, one API call per day. The output file is written only at the end; an API error leaves nothing.
 - The model id comes from the `summary` role in `config.yaml` (`models:`); a missing role prints `[error] ...` and exits 2; a budget or model error exits 3.

@@ -24,11 +24,13 @@ import pysubs2
 import yaml
 
 from common.brand import BrandError, load_brand, parse_hex_color, resolve_font
+from common.language import clip_language
 from common.corrections import (
     CORRECTIONS_EXAMPLE_FILE,
     CORRECTIONS_FILE,
     CorrectionsError,
     apply_corrections,
+    default_corrections_file,
     load_corrections,
     resolve_corrections_file,
 )
@@ -407,7 +409,7 @@ def run_forced_alignment(audio_path: str, srt_path: str, start: float, end: floa
         print("     [warn] no SRT entries found for this segment")
         return []
 
-    model_a, metadata = whisperx.load_align_model(language_code="ro", device=device)
+    model_a, metadata = whisperx.load_align_model(language_code=clip_language(), device=device)
     result = whisperx.align(segments, model_a, metadata, audio, device=device, return_char_alignments=False)
 
     return [
@@ -983,7 +985,8 @@ def main(argv=None) -> int:
         if args.words:
             timeline_words = timeline_words_from_file(args.words)
             corrections_path = resolve_corrections_file(
-                args.corrections or CORRECTIONS_FILE, CORRECTIONS_EXAMPLE_FILE
+                args.corrections or default_corrections_file(clip_language(), CORRECTIONS_FILE),
+                CORRECTIONS_EXAMPLE_FILE
             )
             corrections = load_corrections(corrections_path) if corrections_path else []
     except UsageError as exc:

@@ -34,7 +34,7 @@ def test_missing_corrections_file_falls_back(tmp_path, monkeypatch, capsys):
     assert output_path.read_text(encoding="utf-8") == SRT
     captured = capsys.readouterr()
     assert str(missing) in captured.err
-    assert "Corecturi încărcate: 0" in captured.out
+    assert "Corrections loaded: 0" in captured.out
 
 
 def test_existing_corrections_file_applies_replacements(tmp_path, monkeypatch, capsys):
@@ -51,8 +51,8 @@ def test_existing_corrections_file_applies_replacements(tmp_path, monkeypatch, c
         "wrongword", "correctword"
     )
     captured = capsys.readouterr()
-    assert "Corecturi încărcate: 1" in captured.out
-    assert "Termeni înlocuiți: 1" in captured.out
+    assert "Corrections loaded: 1" in captured.out
+    assert "Terms replaced: 1" in captured.out
 
 
 def test_missing_corrections_and_example_still_writes(tmp_path, monkeypatch, capsys):
@@ -70,7 +70,7 @@ def test_missing_corrections_and_example_still_writes(tmp_path, monkeypatch, cap
     assert output_path.read_text(encoding="utf-8") == SRT
     captured = capsys.readouterr()
     assert str(missing) in captured.err
-    assert "Corecturi încărcate: 0" in captured.out
+    assert "Corrections loaded: 0" in captured.out
 
 
 def test_json_summary_reports_wall_time_and_cost(tmp_path, monkeypatch, capsys):
@@ -179,7 +179,7 @@ def test_change_count_includes_capitalised_variant(tmp_path, monkeypatch, capsys
     run_main(monkeypatch, input_path, output_path, extra=["--json"])
 
     captured = capsys.readouterr()
-    assert "Termeni înlocuiți: 1" in captured.err
+    assert "Terms replaced: 1" in captured.err
     payload = json.loads(captured.out)
     assert payload["changes"] == 1
 

@@ -25,9 +25,9 @@ Return EXACTLY one JSON object and nothing else:
 
 ```json
 {
-  "title": "Un titlu scurt și concret",
-  "description": "Prima propoziție. A doua propoziție.",
-  "hashtags": ["#calatorie", "#munte", "#drone", "#recap", "#vara"]
+  "title": "{{ex_recap_title}}",
+  "description": "{{ex_recap_description}}",
+  "hashtags": [{{ex_recap_hashtags}}]
 }
 ```
 

@@ -128,6 +128,16 @@
       "properties": {
         "text_x": {"type": "number", "description": "left-aligned text column x"},
         "text_right_x": {"type": "number", "description": "right edge the title and keyword lines must fit in"},
+        "portrait_side": {
+          "type": "string",
+          "enum": ["left", "right"],
+          "description": "side of the portrait (default left); right mirrors the text block and the tag"
+        },
+        "text_align": {
+          "type": "string",
+          "enum": ["left", "center", "right"],
+          "description": "text alignment in the text block (default left)"
+        },
         "kicker_baseline_y": {"type": "number"},
         "title_baseline_y": {"type": "number"},
         "keyword_baseline_y": {"type": "number", "description": "baseline of the first keyword line"},

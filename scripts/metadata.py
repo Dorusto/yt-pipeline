@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Build a metadata.md publish draft from a corrected Romanian .srt and a context note.
+"""Build a metadata.md publish draft from a corrected .srt of the clip and a context note.
 
 The tool sends the prompt in ``prompts/metadata.md`` plus the context, the
 transcript and the links to the ``metadata`` model role, then assembles the
@@ -35,6 +35,7 @@ from common.channel import (
     style_strings,
 )
 from common.config import METADATA_OMIT_PARTS, ConfigError, load_config
+from common.language import prompt_values, publish_languages, render_prompt
 from common.llm import LLMError, make_client
 from common.srt import format_clock, format_transcript, parse_srt
 from common.text import read_text
@@ -42,6 +43,7 @@ from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 DEFAULT_PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "metadata.md"
+DEFAULT_LANGUAGES = ("ro", "en")
 
 _client = None
 
@@ -94,22 +96,23 @@ def require_key(data, key):
     return data[key]
 
 
-def require_localized(value, key):
+def require_localized(value, key, languages):
     if not isinstance(value, dict):
-        raise MetadataRuntimeError(f"model JSON key '{key}' must be an object with 'ro' and 'en'")
-    for lang in ("ro", "en"):
+        names = " and ".join(f"'{lang}'" for lang in languages)
+        raise MetadataRuntimeError(f"model JSON key '{key}' must be an object with {names}")
+    for lang in languages:
         if not isinstance(value.get(lang), str):
             raise MetadataRuntimeError(f"model JSON key '{key}.{lang}' must be a string")
     return value
 
 
-def optional_localized(value, key):
+def optional_localized(value, key, languages):
     if value is None:
         return None
-    return require_localized(value, key)
+    return require_localized(value, key, languages)
 
 
-def validate_model_json(data, require_chapters=True):
+def validate_model_json(data, require_chapters=True, languages=DEFAULT_LANGUAGES):
     """Validate the model contract and return the normalized fields.
 
     When ``require_chapters`` is False the ``chapters`` key is optional and its
@@ -122,16 +125,18 @@ def validate_model_json(data, require_chapters=True):
     if not isinstance(titles, list) or len(titles) != 3 or not all(isinstance(t, str) for t in titles):
         raise MetadataRuntimeError("model JSON key 'titles' must be a list of exactly 3 strings")
 
-    titles_en = require_key(data, "titles_en")
-    if not isinstance(titles_en, list) or len(titles_en) != 3 or not all(
-        isinstance(t, str) for t in titles_en
-    ):
-        raise MetadataRuntimeError("model JSON key 'titles_en' must be a list of exactly 3 strings")
+    translated = {}
+    for lang in languages[1:]:
+        key = f"titles_{lang}"
+        value = require_key(data, key)
+        if not isinstance(value, list) or len(value) != 3 or not all(isinstance(t, str) for t in value):
+            raise MetadataRuntimeError(f"model JSON key '{key}' must be a list of exactly 3 strings")
+        translated[key] = value
 
-    intro = require_localized(require_key(data, "intro"), "intro")
-    github_line = optional_localized(require_key(data, "github_line"), "github_line")
-    previous_line = optional_localized(require_key(data, "previous_line"), "previous_line")
-    subscribe_line = require_localized(require_key(data, "subscribe_line"), "subscribe_line")
+    intro = require_localized(require_key(data, "intro"), "intro", languages)
+    github_line = optional_localized(require_key(data, "github_line"), "github_line", languages)
+    previous_line = optional_localized(require_key(data, "previous_line"), "previous_line", languages)
+    subscribe_line = require_localized(require_key(data, "subscribe_line"), "subscribe_line", languages)
 
     promo_lines = require_key(data, "promo_lines")
     if not isinstance(promo_lines, list):
@@ -139,7 +144,7 @@ def validate_model_json(data, require_chapters=True):
     for index, promo in enumerate(promo_lines):
         if not isinstance(promo, dict):
             raise MetadataRuntimeError(f"model JSON key 'promo_lines[{index}]' must be an object")
-        for field in ("ro", "en", "label"):
+        for field in (*languages, "label"):
             if not isinstance(promo.get(field), str):
                 raise MetadataRuntimeError(f"model JSON key 'promo_lines[{index}].{field}' must be a string")
 
@@ -155,10 +160,12 @@ def validate_model_json(data, require_chapters=True):
                 raise MetadataRuntimeError(f"model JSON key 'chapters[{index}].timestamp' must be a string")
             if not isinstance(chapter.get("title"), str):
                 raise MetadataRuntimeError(f"model JSON key 'chapters[{index}].title' must be a string")
-            if "title_en" in chapter and not isinstance(chapter["title_en"], str):
-                raise MetadataRuntimeError(
-                    f"model JSON key 'chapters[{index}].title_en' must be a string"
-                )
+            for lang in languages[1:]:
+                key = f"title_{lang}"
+                if key in chapter and not isinstance(chapter[key], str):
+                    raise MetadataRuntimeError(
+                        f"model JSON key 'chapters[{index}].{key}' must be a string"
+                    )
 
     tags = require_key(data, "tags")
     if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
@@ -170,7 +177,7 @@ def validate_model_json(data, require_chapters=True):
 
     return {
         "titles": titles,
-        "titles_en": titles_en,
+        **translated,
         "intro": intro,
         "github_line": github_line,
         "previous_line": previous_line,
@@ -223,8 +230,9 @@ def validate_chapters(chapters, srt_end):
         if index == 0 and seconds != 0:
             raise MetadataError(f"chapter 1 ('{raw}') must start at 00:00:00")
         normalized_chapter = {"timestamp": stamp, "title": chapter["title"]}
-        if "title_en" in chapter:
-            normalized_chapter["title_en"] = chapter["title_en"]
+        normalized_chapter.update(
+            {key: value for key, value in chapter.items() if key.startswith("title_")}
+        )
         normalized.append(normalized_chapter)
         previous = seconds
     return normalized
@@ -314,7 +322,8 @@ def build_description(fields, lang, fixed, previous_url, order=None, omit=()):
     return "\n\n".join(paragraphs)
 
 
-def build_markdown(name, fields, chapters, ro_description, en_description):
+def build_markdown(name, fields, chapters, descriptions, languages):
+    """``descriptions`` maps each publish language to its description."""
     lines = [
         f"# Metadata draft — {name}",
         "",
@@ -322,28 +331,21 @@ def build_markdown(name, fields, chapters, ro_description, en_description):
     ]
     for index, title in enumerate(fields["titles"], 1):
         lines.append(f"{index}. {title}")
-    lines.extend([
-        "## Titles (EN)",
-    ])
-    for index, title in enumerate(fields["titles_en"], 1):
-        lines.append(f"{index}. {title}")
-    lines.extend([
-        "## Description RO",
-        "",
-        ro_description,
-        "",
-        "## Description EN",
-        "",
-        en_description,
-        "",
-        "## Chapters",
-    ])
+    for lang in languages[1:]:
+        lines.append(f"## Titles ({lang.upper()})")
+        for index, title in enumerate(fields[f"titles_{lang}"], 1):
+            lines.append(f"{index}. {title}")
+    for lang in languages:
+        lines.extend([f"## Description {lang.upper()}", "", descriptions[lang], ""])
+    lines.append("## Chapters")
     for chapter in chapters:
         lines.append(f"{chapter['timestamp']} {chapter['title']}")
-    if any("title_en" in chapter for chapter in chapters):
-        lines.extend(["", "## Chapters (EN)"])
-        for chapter in chapters:
-            lines.append(f"{chapter['timestamp']} {chapter.get('title_en') or chapter['title']}")
+    for lang in languages[1:]:
+        key = f"title_{lang}"
+        if any(key in chapter for chapter in chapters):
+            lines.extend(["", f"## Chapters ({lang.upper()})"])
+            for chapter in chapters:
+                lines.append(f"{chapter['timestamp']} {chapter.get(key) or chapter['title']}")
     lines.extend([
         "",
         "## Tags",
@@ -380,6 +382,7 @@ def run(
         raise MetadataError("--title must be a non-empty string")
 
     config = load_config()
+    languages = publish_languages(config)
     omit_parts = resolve_omit(omit, config)
     fixed = fixed_strings(config)
     style = style_strings(config)
@@ -403,7 +406,7 @@ def run(
     file_chapters = load_chapters_file(chapters_path) if chapters_path else None
 
     message = build_message(
-        prompt_text,
+        render_prompt(prompt_text, prompt_values(config)),
         context_text,
         transcript_text,
         channel_url,
@@ -418,20 +421,24 @@ def run(
         temperature=0.3,
     )
 
-    fields = validate_model_json(answer.data, require_chapters=chapters_path is None)
+    fields = validate_model_json(
+        answer.data, require_chapters=chapters_path is None, languages=languages
+    )
     chapters = validate_chapters(
         file_chapters if file_chapters is not None else fields["chapters"], srt_end
     )
 
-    ro_description = build_description(fields, "ro", fixed, previous_url, order, omit_parts)
-    en_description = build_description(fields, "en", fixed, previous_url, order, omit_parts)
+    descriptions = {
+        lang: build_description(fields, lang, fixed, previous_url, order, omit_parts)
+        for lang in languages
+    }
 
     output_name = name or srt_path.stem
     out_path = Path(out_dir).expanduser() if out_dir else srt_path.parent
     out_path.mkdir(parents=True, exist_ok=True)
     output_file = out_path / "metadata.md"
     output_file.write_text(
-        build_markdown(output_name, fields, chapters, ro_description, en_description),
+        build_markdown(output_name, fields, chapters, descriptions, languages),
         encoding="utf-8",
     )
     json_file = out_path / "metadata.json"
@@ -440,9 +447,8 @@ def run(
             {
                 "name": output_name,
                 "titles": fields["titles"],
-                "titles_en": fields["titles_en"],
-                "description_ro": ro_description,
-                "description_en": en_description,
+                **{f"titles_{lang}": fields[f"titles_{lang}"] for lang in languages[1:]},
+                **{f"description_{lang}": descriptions[lang] for lang in languages},
                 "chapters": chapters,
                 "tags": fields["tags"],
                 "pinned_comment": fields["pinned_comment"],
@@ -468,18 +474,18 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="metadata.py",
         description=(
-            "Build a metadata.md publish draft from a corrected Romanian .srt and a "
-            "context note; a human reviews it and nothing is uploaded."
+            "Build a metadata.md publish draft from a corrected .srt and a context "
+            "note, in the publish languages; a human reviews it and nothing is uploaded."
         ),
         epilog=(
             "example:\n"
             "  python3 scripts/metadata.py clip_RO.srt --context context.md --json\n"
             "  python3 scripts/metadata.py clip_RO.srt --context context.md "
-            "--title \"Titlul ales\" --json\n"
+            "--title \"The chosen title\" --json\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("srt", help="corrected Romanian .srt (timeline time)")
+    parser.add_argument("srt", help="corrected .srt of the clip (timeline time)")
     parser.add_argument("--context", required=True, help="markdown note with the clip's angle")
     parser.add_argument(
         "--title",
