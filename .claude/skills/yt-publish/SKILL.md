@@ -161,7 +161,7 @@ yt publish_kit --project DIR --final-video FILE \
 
 ```bash
 yt youtube_upload --kit <video folder>/kit --dry-run --json
-yt youtube_upload --kit <video folder>/kit [--caption-language CODE] [--login] [--again] --json
+yt youtube_upload --kit <video folder>/kit [--caption-language CODE] [--playlist ID_OR_LINK] [--login] [--again] --json
 ```
 
 - Run the dry run first and show the owner the result. Upload only after a clear yes, and use `--login` or `--again` only when the owner asks.

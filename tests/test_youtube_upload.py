@@ -34,6 +34,10 @@ if "-thumbnail" in args:
 print("Uploading caption " + args["-caption"])
 if mode == "bad_caption":
     sys.exit("error inserting caption: forbidden")
+for number, name in enumerate(json.loads(Path(args["-metaJSON"]).read_text()).get("playlistIds", [])):
+    if mode == "bad_playlist" and number:
+        sys.exit(f"error adding video to playlist: playlist ID {{name}} doesn't exist")
+    print(f"Video added to playlist Some list ({{name}})")
 """
 
 METADATA = {
@@ -242,3 +246,32 @@ def test_a_failure_without_a_video_id_writes_no_record(setup, capsys):
     code, error = run(setup, capsys)
     assert code == EXIT_RUNTIME and "quotaExceeded" in error["error"]
     assert not (setup["kit"] / "youtube_upload.json").exists()
+
+
+def test_playlists_are_sent_as_ids(setup, capsys):
+    link = "https://www.youtube.com/playlist?list=PLfirst_list-01&si=x"
+    code, _ = run(setup, capsys, "--playlist", link, "--playlist", "PLsecond_list-02")
+    meta = json.loads((setup["kit"] / "youtube_meta.json").read_text(encoding="utf-8"))
+    assert code == EXIT_OK
+    assert meta["playlistIds"] == ["PLfirst_list-01", "PLsecond_list-02"]
+    assert "playlistTitles" not in meta and meta["privacyStatus"] == "private"
+    assert record(setup)["sent"]["playlist PLfirst_list-01"] == "PLfirst_list-01"
+
+
+def test_a_playlist_title_is_refused(setup, capsys):
+    with pytest.raises(SystemExit):
+        run(setup, capsys, "--playlist", "My travel videos")
+
+
+def test_a_failed_playlist_is_the_only_part_reported_missing(setup, capsys):
+    (setup["private"] / "mode").write_text("bad_playlist", encoding="utf-8")
+    code, _ = run(setup, capsys, "--playlist", "PLfirst_list-01", "--playlist", "PLsecond_list-02")
+    saved = record(setup)
+    assert code == EXIT_RUNTIME
+    assert list(saved["not_sent"]) == ["playlist PLsecond_list-02"]
+    assert "caption" in saved["sent"] and "playlist PLfirst_list-01" in saved["sent"]
+
+
+def test_a_kit_without_a_thumbnail_says_so(setup, capsys):
+    _, summary = run(setup, capsys, "--dry-run")
+    assert any("no thumbnail.jpg" in line for line in summary["warnings"])

@@ -4,7 +4,7 @@
 
 Usage:
     python3 scripts/youtube_upload.py --kit DIR [--caption-language CODE] \
-        [--dry-run] [--login] [--again] [--json]
+        [--playlist ID] [--dry-run] [--login] [--again] [--json]
 
 The kit's ``studio.md`` is what goes up: title, description per language and
 tags, with the video, the thumbnail and one subtitle. The upload is always
@@ -53,6 +53,15 @@ class UploadError(RuntimeError):
     """Raised for a kit or setting that cannot be uploaded; nothing has run."""
 
 
+def playlist_id(value):
+    """The playlist ID in ``value``, an ID or a YouTube link; a title is refused, it could create a playlist."""
+    match = re.search(r"[?&]list=([\w-]+)", value)
+    found = match.group(1) if match else value
+    if not re.fullmatch(r"[A-Za-z0-9_-]{12,}", found):
+        raise argparse.ArgumentTypeError(f"not a playlist ID or link: {value}")
+    return found
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="youtube_upload.py",
@@ -73,6 +82,14 @@ def build_parser():
         "--caption-language",
         dest="caption_language",
         help="language code of the subtitle to upload (default: the clip's language)",
+    )
+    parser.add_argument(
+        "--playlist",
+        action="append",
+        default=[],
+        type=playlist_id,
+        metavar="ID",
+        help="existing playlist to add the video to, its ID or link (repeatable)",
     )
     parser.add_argument(
         "--uploader",
@@ -265,16 +282,21 @@ def run_uploader(command, login, on_video_id):
 def upload_record(video_id, plan, output, succeeded):
     """What one upload sent and did not send, from what youtubeuploader printed."""
     thumbnail_sent = succeeded or any(line.startswith("Uploading caption") for line in output)
-    parts = [("video", plan["video"], True), ("caption", plan["caption"], succeeded)]
+    # Playlists come last: a playlist line, or an error about one, means the caption went up.
+    playlist_reached = any("to playlist" in line or "playlist ID" in line for line in output)
+    playlists = plan["metadata"].get("playlistIds", [])
+    added = [name for name in playlists if succeeded or any(f"({name})" in line for line in output)]
+    parts = [("video", plan["video"].name, True), ("caption", plan["caption"].name, succeeded or playlist_reached)]
     if plan["thumbnail"]:
-        parts.append(("thumbnail", plan["thumbnail"], thumbnail_sent))
+        parts.append(("thumbnail", plan["thumbnail"].name, thumbnail_sent))
+    parts.extend((f"playlist {name}", name, name in added) for name in playlists)
     return {
         "video_id": video_id,
         "uploaded_at": now_iso(),
         "privacy": PRIVACY,
         "title": plan["metadata"]["title"],
-        "sent": {part: path.name for part, path, sent in parts if sent},
-        "not_sent": {part: path.name for part, path, sent in parts if not sent},
+        "sent": {part: name for part, name, sent in parts if sent},
+        "not_sent": {part: name for part, name, sent in parts if not sent},
         "by_hand": [path.name for path in plan["by_hand"].values()],
     }
 
@@ -293,6 +315,10 @@ def main(argv=None):
     record_path = kit / UPLOAD_RECORD_NAME
     try:
         plan = read_kit(kit, args.caption_language)
+        if args.playlist:
+            plan["metadata"]["playlistIds"] = list(dict.fromkeys(args.playlist))
+        if plan["thumbnail"] is None:
+            plan["warnings"].append("no thumbnail.jpg in the kit: YouTube picks a frame; add the thumbnail in Studio")
         forbidden = [REPO_ROOT, kit, kit.parent, plan["video"].resolve().parent]
         secrets = private_file("--secrets", "client_secrets", args.secrets, forbidden)
         token = private_file("--token", "token", args.token, forbidden)
@@ -400,7 +426,8 @@ def main(argv=None):
             )
         record = load_json(record_path)
         if returncode != 0:
-            missing = ", ".join(f"{part} {name}" for part, name in record["not_sent"].items())
+            missing = ", ".join(
+                part if part.endswith(name) else f"{part} {name}" for part, name in record["not_sent"].items())
             return report_error(
                 f"the video IS on YouTube as private ({video_ids[0]}), but youtubeuploader then "
                 f"failed (exit {returncode}); not sent: {missing or 'nothing known'}. Add it in Studio; "

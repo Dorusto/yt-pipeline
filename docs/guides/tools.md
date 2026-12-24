@@ -547,7 +547,7 @@ Optional. Sends a publish kit to YouTube as a private video through [youtubeuplo
 
 ```bash
 .venv/bin/python scripts/youtube_upload.py --kit kit/ --dry-run
-.venv/bin/python scripts/youtube_upload.py --kit kit/ [--caption-language CODE] [--login] [--again] [--json]
+.venv/bin/python scripts/youtube_upload.py --kit kit/ [--caption-language CODE] [--playlist ID_OR_LINK] [--login] [--again] [--json]
 ```
 
 `publish.py --kit --upload` runs it as the last step (off by default; `--upload-dry-run` passes `--dry-run` to it). A kit that was already uploaded is skipped, with `--force` too.
