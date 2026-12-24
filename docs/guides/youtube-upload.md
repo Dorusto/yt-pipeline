@@ -68,6 +68,8 @@ If you used youtubeuploader before, move its old `request.token` and `client_sec
 
 To add the video to a playlist you already have, pass its link or ID: `--playlist "https://www.youtube.com/playlist?list=..."` (repeatable). A title is refused, because youtubeuploader would create a new playlist when no title matches. The thumbnail goes up when the kit holds `thumbnail.jpg`; without it the tool warns. `--category 28` sets the category (27 Education, 28 Science & Technology).
 
+**Check the subtitle while the video plays, not in Studio.** Studio can show the uploaded subtitle with empty lines, or not at all, although it works ([youtubeuploader #146](https://github.com/porjo/youtubeuploader/issues/146); seen again on 2026-12-24). Open the video, press the gear, then "Subtitles/CC", and pick the language without "auto-generated".
+
 End screens, cards and the pinned comment are added in Studio; this tool does not send them. Links to other videos go in the description in `studio.md`.
 
 Later runs need no `--login` until the login expires. The tool stops and says so instead of opening a browser.
