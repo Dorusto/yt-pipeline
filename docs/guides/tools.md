@@ -294,6 +294,7 @@ The S1 output adapter turns an `edit.json` edit list into a preview-quality 720p
 ```
 
 - `--theme tech` generates the dark background; `--theme creator` requires `--background FRAME.jpg` (cover-scaled, darkened). The look (colors, fonts, layout, glow) comes from `brand.json` (validated against `schemas/brand.schema.json`); fonts ship in `assets/fonts/` (SIL OFL).
+- `--align left|right` (default `left`) aligns the title and the keyword lines; `right` ends the ink of every line at the brand `layout.text_right_x` and leaves the kicker and the tag where they are.
 - `--concepts FILE` takes the title, keyword, kicker and theme from a `thumbnail_concepts.json` (validated against `schemas/thumbnail_concepts.schema.json`) instead of the flags; `--pick N` (1-based, default 1) chooses the concept. With `--concepts`, `--title`, `--keyword`, `--kicker` and `--theme` must not be given; a `--pick` outside `1..len(concepts)` is a usage error.
 - `--psd` also writes `thumbnail.psd` with the layers `background`, `portrait` (glow baked in), `title`, `keyword`, `kicker`, `tag` for manual retouching.
 - The cut-out uses rembg (`birefnet-portrait`, downloaded to `~/.rembg/models/` on first run); `--skip-cutout` uses the photo's own alpha instead.

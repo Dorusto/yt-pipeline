@@ -72,6 +72,8 @@ def build_parser():
             "--keyword \"RULEAZĂ ACASĂ\" --theme creator --background frame.jpg --out thumb/ --psd\n"
             "  python scripts/thumbnail.py --photo photo.png --title \"T\" --keyword \"K\" "
             "--theme tech --out thumb/ --skip-cutout --json\n"
+            "  python scripts/thumbnail.py --photo photo.jpg --title \"AI-UL MEU\" "
+            "--keyword \"RULEAZĂ ACASĂ\" --theme tech --align right --out thumb/\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -80,6 +82,10 @@ def build_parser():
     parser.add_argument("--keyword", default=None, help="big accented words (e.g. RULEAZĂ ACASĂ), may wrap to 2 lines")
     parser.add_argument("--kicker", default=None, help="small line above the title (e.g. // homelab · automatizări)")
     parser.add_argument("--theme", default=None, choices=("tech", "creator"), help="brand theme")
+    parser.add_argument(
+        "--align", default="left", choices=("left", "right"),
+        help="title and keyword alignment in the text column (default left)",
+    )
     parser.add_argument("--concepts", default=None, help="a thumbnail_concepts.json to take title/keyword/kicker/theme from")
     parser.add_argument("--pick", type=int, default=1, help="1-based concept to use from --concepts (default 1)")
     parser.add_argument("--background", default=None, help="frame for the background (required for creator, optional for tech)")
@@ -147,8 +153,11 @@ def draw_tracked(draw, xy, text, font, fill, tracking_px):
         pen_x += font.getlength(char) + tracking_px
 
 
-def line_ink_band(line, font, tracking_px):
-    """Ink extent of one tracked line relative to its baseline: ``(top, bottom)`` inclusive."""
+def line_ink_box(line, font, tracking_px):
+    """Ink box of one tracked line relative to its pen origin on the baseline, or None.
+
+    ``(left, top, right, bottom)``, with right and bottom exclusive.
+    """
     ascent, descent = font.getmetrics()
     margin = 16
     baseline = ascent + margin
@@ -158,8 +167,25 @@ def line_ink_band(line, font, tracking_px):
     draw_tracked(ImageDraw.Draw(probe), (margin, baseline), line, font, 255, tracking_px)
     bbox = probe.getbbox()
     if bbox is None:
+        return None
+    return bbox[0] - margin, bbox[1] - baseline, bbox[2] - margin, bbox[3] - baseline
+
+
+def line_ink_band(line, font, tracking_px):
+    """Ink extent of one tracked line relative to its baseline: ``(top, bottom)`` inclusive."""
+    box = line_ink_box(line, font, tracking_px)
+    if box is None:
         return 0, 0
-    return bbox[1] - baseline, bbox[3] - 1 - baseline
+    return box[1], box[3] - 1
+
+
+def line_origin_x(line, font, tracking_px, layout, align):
+    """Pen x of a line: ``text_x``, or for right alignment the x ending its ink at ``text_right_x``."""
+    if align == "right":
+        box = line_ink_box(line, font, tracking_px)
+        if box is not None:
+            return layout["text_right_x"] - box[2]
+    return layout["text_x"]
 
 
 def keyword_leading(lines, font, tracking_px, base_leading, min_gap_px=2):
@@ -472,12 +498,12 @@ def render_text_layer(size, glyphs, color, shadow):
     return layer.crop(bbox), (bbox[0], bbox[1])
 
 
-def render_title(text, brand, font_path, column_width):
+def render_title(text, brand, font_path, column_width, align="left"):
     spec = brand["fonts"]["title"]
     size, warnings = fit_title(text, font_path, spec, column_width)
     font = load_font(font_path, size)
     tracking_px = spec["tracking_em"] * size
-    origin_x = brand["layout"]["text_x"]
+    origin_x = line_origin_x(text, font, tracking_px, brand["layout"], align)
     baseline = brand["layout"]["title_baseline_y"]
     color = hex_to_rgb(brand["colors"]["ink"])
 
@@ -490,21 +516,21 @@ def render_title(text, brand, font_path, column_width):
     return {"name": "title", "image": image, "offset": offset}, size, warnings
 
 
-def render_keyword(text, brand, font_path, theme, column_width):
+def render_keyword(text, brand, font_path, theme, column_width, align="left"):
     spec = brand["fonts"]["title"]
     tracking_em = spec["tracking_em"]
     max_lines = brand["layout"]["keyword_max_lines"]
     lines, size, warnings = fit_keyword(text, font_path, spec, tracking_em, column_width, max_lines)
     font = load_font(font_path, size)
     tracking_px = tracking_em * size
-    origin_x = brand["layout"]["text_x"]
+    origins = [line_origin_x(line, font, tracking_px, brand["layout"], align) for line in lines]
     baseline = brand["layout"]["keyword_baseline_y"]
     leading = keyword_leading(lines, font, tracking_px, brand["layout"]["keyword_leading_px"])
     color = hex_to_rgb(brand["colors"][theme["keyword"]])
 
     def glyphs(draw, dx, dy, fill):
         for index, line in enumerate(lines):
-            draw_tracked(draw, (origin_x + dx, baseline + index * leading + dy), line, font, fill, tracking_px)
+            draw_tracked(draw, (origins[index] + dx, baseline + index * leading + dy), line, font, fill, tracking_px)
 
     image, offset = render_text_layer(
         (brand["canvas"]["width"], brand["canvas"]["height"]), glyphs, color, brand["shadow"]
@@ -651,9 +677,11 @@ def render(args, started, concepts_file=None, concept_index=None):
     screen_blend(canvas, glow_mask, glow_color, placed_rect[0], placed_rect[1])
     paste_layer(canvas, placed_rgba, placed_rect[0], placed_rect[1])
 
-    title_element, title_size, title_warnings = render_title(args.title, brand, font_paths["title"], column_width)
+    title_element, title_size, title_warnings = render_title(
+        args.title, brand, font_paths["title"], column_width, args.align
+    )
     keyword_element, keyword_size, keyword_lines, keyword_warnings = render_keyword(
-        args.keyword, brand, font_paths["title"], theme, column_width
+        args.keyword, brand, font_paths["title"], theme, column_width, args.align
     )
     kicker_element = render_kicker(args.kicker, brand, font_paths["kicker"], theme, column_width)
     tag_element = render_tag(brand, font_paths["tag"])
@@ -689,6 +717,7 @@ def render(args, started, concepts_file=None, concept_index=None):
         "keyword": args.keyword,
         "kicker": args.kicker or "",
         "theme": args.theme,
+        "align": args.align,
         "concepts_file": concepts_file,
         "concept": concept_index,
         "brand": str(brand_path),

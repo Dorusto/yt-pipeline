@@ -18,6 +18,7 @@ yt thumbnail --photo photo.jpg --title "AI-UL MEU" --keyword "RULEAZĂ ACASĂ" \
 - `--photo` (required) is the input portrait, read-only. `--title` (required) is one line; `--keyword` (required) is the big accented words, wrapped to at most 2 lines; `--kicker` is the small line above the title (skipped when empty). When the keyword wraps to two lines, the line spacing grows automatically so the comma below a Ș/Ț on the first line never touches the second line's ink (the brand `keyword_leading_px` is kept when it already leaves room).
 - The tech theme generates the dark background (warm/cool glows, grid, vignette, grain). An optional `--background FRAME.jpg` replaces it with a cover-scaled, darkened frame.
 - Writes `thumb/thumbnail.jpg` (1280x720, JPEG quality 92), atomically and re-run safe.
+- `--align left|right` (default `left`) aligns the title and the keyword; with `right` the ink of every line ends at the brand `layout.text_right_x`, which reads better with the person on the left. The kicker and the tag do not move.
 
 ## Step 2: creator theme (photo background, required)
 
@@ -52,7 +53,7 @@ yt thumbnail --photo photo.jpg --concepts thumbnail_concepts.json \
 
 ## `--json` keys
 
-`generated_at`, `tool`, `photo`, `title`, `keyword`, `kicker`, `theme`, `concepts_file` (path or null), `concept` (the picked 1-based index or null), `brand`, `out_dir`, `thumbnail`, `psd` (path or null), `cutout_used`, `cutout_model`, `psd_writer` (always `psd-tools`), `font_size_title_px`, `font_size_keyword_px`, `keyword_lines`, `subject_bbox_px` (`left`/`top`/`width`/`height` of the placed portrait rect), `warnings`, `wall_time_s`, `llm_cost_usd` (always 0.0 — no model calls).
+`generated_at`, `tool`, `photo`, `title`, `keyword`, `kicker`, `theme`, `align`, `concepts_file` (path or null), `concept` (the picked 1-based index or null), `brand`, `out_dir`, `thumbnail`, `psd` (path or null), `cutout_used`, `cutout_model`, `psd_writer` (always `psd-tools`), `font_size_title_px`, `font_size_keyword_px`, `keyword_lines`, `subject_bbox_px` (`left`/`top`/`width`/`height` of the placed portrait rect), `warnings`, `wall_time_s`, `llm_cost_usd` (always 0.0 — no model calls).
 
 ## Notes
 
