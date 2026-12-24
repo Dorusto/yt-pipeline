@@ -18,6 +18,9 @@ CONFIG_PATH = REPO_ROOT / "config.yaml"
 EXAMPLE_PATH = REPO_ROOT / "config.yaml.example"
 
 VALID_BACKENDS = ("openrouter", "mock")
+BACKEND_GROUPS = ("text", "vision", "translation")
+ROLE_BACKENDS = ("agent", "local", "api")
+AGENT_ANSWERS_ENV = "YT_AGENT_ANSWERS"
 
 
 class ConfigError(RuntimeError):
@@ -64,6 +67,72 @@ def model_for(config, role):
     return models[role]
 
 
+def backend_group(role):
+    """The ``backends`` key a model role belongs to: vision, translation or text."""
+    if role.startswith("vision"):
+        return "vision"
+    return "translation" if role == "translate" else "text"
+
+
+def backend_for(config, role):
+    """Which backend serves a role: ``agent``, ``local``, ``openrouter`` or ``mock``.
+
+    The one place that decides it: ``YT_AGENT_ANSWERS``, then ``backends`` for
+    the role's group, then ``llm_backend``.
+    """
+    if os.environ.get(AGENT_ANSWERS_ENV):
+        return "agent"
+    named = (config.get("backends") or {}).get(backend_group(role))
+    if named is None:
+        return config.get("llm_backend")
+    return "openrouter" if named == "api" else named
+
+
+def model_id_for(config, role):
+    """The model id a role runs on: ``local.models`` for a local role, else ``models``."""
+    if backend_for(config, role) == "local":
+        return config["local"]["models"][backend_group(role)]
+    return (config.get("models") or {}).get(role)
+
+
+def needs_api_key(config):
+    """True when some role group is served by OpenRouter."""
+    return any(
+        backend_for(config, role) == "openrouter" for role in ("text", "vision", "translate")
+    )
+
+
+def _validate_backends(data):
+    """Check ``backends``, ``local`` and ``agent``; a typo must never leave a role on the paid API."""
+    for section in ("backends", "local", "agent"):
+        if data.get(section) is not None and not isinstance(data[section], dict):
+            raise ConfigError(f"{section} must be a mapping")
+    backends = data.get("backends") or {}
+    local = data.get("local") or {}
+    base_url = local.get("base_url")
+    if base_url is not None and (not isinstance(base_url, str) or not base_url):
+        raise ConfigError("local.base_url must be a non-empty string")
+    models = local.get("models") or {}
+    if not isinstance(models, dict):
+        raise ConfigError("local.models must be a mapping")
+    for name, mapping in (("backends", backends), ("local.models", models)):
+        for key, value in mapping.items():
+            if key not in BACKEND_GROUPS:
+                raise ConfigError(f"{name} keys must be one of: {', '.join(BACKEND_GROUPS)}")
+            if not isinstance(value, str) or not value:
+                raise ConfigError(f"{name}.{key} must be a non-empty string")
+    for group, backend in backends.items():
+        if backend not in ROLE_BACKENDS:
+            raise ConfigError(f"backends.{group} must be one of: {', '.join(ROLE_BACKENDS)}")
+        if backend == "local" and (not base_url or group not in models):
+            raise ConfigError(
+                f"backends.{group} is local: set local.base_url and local.models.{group}"
+            )
+    answers_dir = (data.get("agent") or {}).get("answers_dir")
+    if answers_dir is not None and (not isinstance(answers_dir, str) or not answers_dir):
+        raise ConfigError("agent.answers_dir must be a non-empty string")
+
+
 def _check_brand_logo(value):
     """Raise a ConfigError when ``value`` is not one of the brand options."""
     if value is not None and value not in BRAND_OPTIONS:
@@ -97,6 +166,7 @@ def _validate(data):
     backend = data.get("llm_backend")
     if backend not in VALID_BACKENDS:
         raise ConfigError("llm_backend must be 'openrouter' or 'mock'")
+    _validate_backends(data)
 
     mock_text = data.get("llm_mock_text")
     if mock_text is not None:

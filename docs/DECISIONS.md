@@ -5200,3 +5200,17 @@ README short and its links resolving.
 **Decision:** `portrait_side` and `text_align` are optional brand layout keys with flags over them. The right side mirrors the text block and tag of the one layout instead of adding a second set of coordinates. The head is taken as the top quarter of the cut-out, so no face model is needed.
 
 **Consequence:** brand kits without the new keys render as before, except the soft cut edge, the unclipped glow and the darker text side of a photo background.
+
+---
+
+## [2026-12-24] Model backend per role: host agent, local server or API (#184)
+
+**Context:** model ids per role were config values, but the server address was a constant and a missing `usage.cost` is an error, so a local server could not be used; `describe.py` had only the mock and OpenRouter.
+
+**Options:** (A) a proxy or a routing library in front of the OpenAI SDK; (B) a `backends` block per role group (`text`, `vision`, `translation`) routed inside `common/llm.py`, with a small client for a local OpenAI-compatible server and images added to the existing answers-folder mechanism.
+
+**Decision:** B. `common/config.py:backend_for` is the one place that decides; `RoutedClient` keeps one budget and ledger and sends each call through the backend of its role. `llm_backend` and `YT_AGENT_ANSWERS` keep their meaning, and a configured mock stays a mock. A local call is recorded with cost 0, the API still refuses a missing cost, and an unknown `backends` key is a config error, so a typo cannot leave a role on the paid API.
+
+**Why not A:** a new dependency or a second process for what the SDK's `base_url` already does.
+
+**Consequence:** local model ids live in `local.models` because the `models` ids are OpenRouter slugs; one `local.base_url` serves every local group; with the agent backend the described frames are written into the answers folder.

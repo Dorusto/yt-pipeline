@@ -33,7 +33,7 @@ The corrected .srt is the single source of truth for everything downstream: tran
 
 ## Step 3: translate RO to EN
 
-Needs `OPENROUTER_API_KEY` in the environment for real runs (a missing key prints `[error] ...` and exits 2) and uses a small amount of API credit. Tell the user before running.
+With the default backend it needs `OPENROUTER_API_KEY` in the environment (a missing key prints `[error] ...` and exits 2) and uses a small amount of API credit. Tell the user before running. `backends.translation` in the config can instead name `local` (an OpenAI-compatible server, no key, cost 0) or `agent` (answer the prompt files, then run the same command again); see `config.yaml.example`.
 
 ```bash
 # explicit output path (recommended)

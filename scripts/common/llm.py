@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """LLM client for OpenRouter with job-level spend tracking and a mock backend.
 
-The backend is chosen by ``llm_backend`` in ``config.yaml`` and every model id
-comes from the ``models`` map there; nothing here hard-codes a model. Cloud
-calls go through the ``openai`` SDK pointed at OpenRouter, with the key read
+The backend is chosen per role by ``common.config.backend_for`` (``backends``,
+else ``llm_backend``) and every model id comes from ``config.yaml``; nothing
+here hard-codes a model. A role runs on OpenRouter, a local OpenAI-compatible
+server, the host agent or the mock, and never moves to another one on failure.
+Cloud calls go through the ``openai`` SDK pointed at OpenRouter, with the key read
 from ``OPENROUTER_API_KEY``. The client accumulates the USD cost reported in
 each response ``usage`` block and refuses further calls once the per-run
 ``llm_budget_usd`` is reached.
@@ -14,6 +16,7 @@ one process. An OpenRouter response without ``usage.cost`` raises instead of
 being counted as free.
 """
 
+import base64
 import hashlib
 import json
 import os
@@ -24,17 +27,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
-from common.config import ConfigError
+from common.config import (
+    AGENT_ANSWERS_ENV,
+    ConfigError,
+    backend_for,
+    backend_group,
+    load_config,
+    model_for,
+)
 from common.constants import DEFAULT_BASE_URL
 from common.jsonio import parse_model_json
 
 import openai
 from filelock import FileLock
 
-from common.config import load_config, model_for
-
 LEDGER_NAME = "llm_spend.json"
-AGENT_ANSWERS_ENV = "YT_AGENT_ANSWERS"
 AGENT_COLLECT_ENV = "YT_AGENT_COLLECT"
 
 
@@ -197,9 +204,10 @@ class LLMClient:
     def complete(self, role, messages, model=None, **kwargs):
         """Run one completion, charge its cost and return the response."""
         self._check_budget()
-        resolved = model if model is not None else self._resolve(role)
-        response = self._create(resolved, messages, **kwargs)
-        prompt_tokens, completion_tokens, reasoning_tokens, cost_usd = self._usage_of(response)
+        target = self._target(role)
+        resolved = model if model is not None else target._resolve(role)
+        response = target._create(resolved, messages, **kwargs)
+        prompt_tokens, completion_tokens, reasoning_tokens, cost_usd = target._usage_of(response)
         self._record(
             role=role,
             model=resolved,
@@ -308,6 +316,10 @@ class LLMClient:
                 f"{ledger_note}"
             )
 
+    def _target(self, role):
+        """The client that sends this role's call; the budget and ledger stay here."""
+        return self
+
     def _resolve(self, role):
         if self.config is None:
             return role
@@ -366,10 +378,10 @@ class MockClient(LLMClient):
         self.text = text
         self.texts = dict(texts or {})
 
-    def complete(self, role, messages, model=None, **kwargs):
-        """Return the canned text for ``role`` (``texts[role]``, else the default)."""
+    def _target(self, role):
+        """Pick the canned text for ``role`` (``texts[role]``, else the default)."""
         self.text = self.texts.get(role, self._default_text)
-        return super().complete(role, messages, model=model, **kwargs)
+        return self
 
     def _create(self, model, messages, **kwargs):
         usage = SimpleNamespace(
@@ -377,6 +389,36 @@ class MockClient(LLMClient):
         )
         message = SimpleNamespace(content=self.text)
         return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=usage)
+
+
+class LocalClient(LLMClient):
+    """A local OpenAI-compatible server (Ollama, llama.cpp): no API key, cost 0."""
+
+    def __init__(self, budget_usd=None, config=None, ledger_path=None):
+        super().__init__(budget_usd=budget_usd, config=config, ledger_path=ledger_path)
+        local = (config or {}).get("local") or {}
+        self.base_url = local.get("base_url")
+        if not self.base_url:
+            raise ConfigError("local.base_url is not set")
+        # The SDK insists on a key; a placeholder keeps the real one off the local server.
+        self._client = openai.OpenAI(api_key="local", base_url=self.base_url)
+
+    def _resolve(self, role):
+        group = backend_group(role)
+        model = ((self.config.get("local") or {}).get("models") or {}).get(group)
+        if not model:
+            raise ConfigError(f"local.models.{group} is not set")
+        return model
+
+    def _create(self, model, messages, **kwargs):
+        try:
+            return self._client.chat.completions.create(model=model, messages=messages, **kwargs)
+        except openai.OpenAIError as exc:
+            raise LLMError(f"local model server {self.base_url} failed ({model}): {exc}") from exc
+
+    def _usage_of(self, response):
+        prompt_tokens, completion_tokens, reasoning_tokens, _ = super()._usage_of(response)
+        return prompt_tokens, completion_tokens, reasoning_tokens, 0.0
 
 
 class AgentAnswerNeeded(LLMError):
@@ -388,7 +430,8 @@ class AgentClient(LLMClient):
 
     A prompt is written to ``<dir>/<key>.prompt.md`` and the tool stops with an
     error naming it. The agent writes its answer to ``<dir>/<key>.answer.md`` and
-    runs the same command again; the same prompt then finds the answer.
+    runs the same command again; the same prompt then finds the answer. Images in
+    a message are written next to the prompt, which names their files.
     """
 
     def __init__(self, answers_dir, budget_usd=None, config=None, ledger_path=None):
@@ -396,14 +439,21 @@ class AgentClient(LLMClient):
         self.answers_dir = Path(answers_dir)
 
     def _create(self, model, messages, **kwargs):
-        text = "\n\n".join(f"# {message['role']}\n\n{message['content']}" for message in messages)
+        images = {}
+        text = "\n\n".join(
+            f"# {message['role']}\n\n{_prompt_text(message['content'], images)}"
+            for message in messages
+        )
         key = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
         self.answers_dir.mkdir(parents=True, exist_ok=True)
         answer = self.answers_dir / f"{key}.answer.md"
         if not answer.is_file():
             prompt = self.answers_dir / f"{key}.prompt.md"
+            for name, payload in images.items():
+                (self.answers_dir / name).write_bytes(payload)
             prompt.write_text(text, encoding="utf-8")
-            if os.environ.get(AGENT_COLLECT_ENV):
+            # An empty answer to an image request would be saved as a result, so it always stops.
+            if os.environ.get(AGENT_COLLECT_ENV) and not images:
                 # One pass writes every prompt of a tool that calls in batches; the output of this pass is thrown away.
                 return SimpleNamespace(
                     choices=[SimpleNamespace(message=SimpleNamespace(content=""))],
@@ -415,22 +465,67 @@ class AgentClient(LLMClient):
         return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=usage)
 
 
-def make_client(config=None, ledger_path=None):
-    """Build the client selected by ``llm_backend`` in the config, or by ``YT_AGENT_ANSWERS``."""
-    if config is None:
-        config = load_config()
-    budget = config.get("llm_budget_usd")
-    answers_dir = os.environ.get(AGENT_ANSWERS_ENV)
-    if answers_dir:
-        return AgentClient(answers_dir, budget_usd=budget, config=config, ledger_path=ledger_path)
-    backend = config.get("llm_backend")
+def _prompt_text(content, images):
+    """A message's content as prompt text; inline images go into ``images`` by file name."""
+    if isinstance(content, str):
+        return content
+    lines = []
+    for part in content:
+        if part.get("type") != "image_url":
+            lines.append(part.get("text", ""))
+            continue
+        header, _, data = part["image_url"]["url"].partition(",")
+        payload = base64.b64decode(data)
+        suffix = "png" if "png" in header else "jpg"
+        name = f"{hashlib.sha256(payload).hexdigest()[:16]}.{suffix}"
+        images[name] = payload
+        lines.append(f"[image file next to this prompt, open it: {name}]")
+    return "\n\n".join(lines)
+
+
+class RoutedClient(LLMClient):
+    """One budget and ledger over the backends that ``backends`` names per role."""
+
+    def __init__(self, budget_usd=None, config=None, ledger_path=None):
+        super().__init__(budget_usd=budget_usd, config=config, ledger_path=ledger_path)
+        self._targets = {}
+
+    def _target(self, role):
+        backend = backend_for(self.config, role)
+        if backend not in self._targets:
+            self._targets[backend] = _client_for(backend, self.config, None, self.ledger_path)
+        return self._targets[backend]._target(role)
+
+
+def _client_for(backend, config, budget_usd, ledger_path):
+    """The client of one backend name."""
+    if backend == "agent":
+        answers_dir = os.environ.get(AGENT_ANSWERS_ENV) or (config.get("agent") or {}).get("answers_dir")
+        if not answers_dir:
+            raise ConfigError(f"an agent backend needs {AGENT_ANSWERS_ENV} or agent.answers_dir")
+        return AgentClient(
+            Path(answers_dir).expanduser(), budget_usd=budget_usd, config=config, ledger_path=ledger_path
+        )
+    if backend == "local":
+        return LocalClient(budget_usd=budget_usd, config=config, ledger_path=ledger_path)
     if backend == "mock":
         mock_text = config.get("llm_mock_text")
         text = mock_text if isinstance(mock_text, str) else "mock response"
         texts = mock_text if isinstance(mock_text, dict) else None
         return MockClient(
-            budget_usd=budget, config=config, ledger_path=ledger_path, text=text, texts=texts
+            budget_usd=budget_usd, config=config, ledger_path=ledger_path, text=text, texts=texts
         )
     if backend == "openrouter":
-        return OpenRouterClient(budget_usd=budget, config=config, ledger_path=ledger_path)
+        return OpenRouterClient(budget_usd=budget_usd, config=config, ledger_path=ledger_path)
     raise LLMError(f"unknown llm_backend '{backend}'")
+
+
+def make_client(config=None, ledger_path=None):
+    """Build the client for the config: per role with ``backends``, else one backend."""
+    if config is None:
+        config = load_config()
+    budget = config.get("llm_budget_usd")
+    if config.get("backends") and not os.environ.get(AGENT_ANSWERS_ENV):
+        return RoutedClient(budget_usd=budget, config=config, ledger_path=ledger_path)
+    # Without ``backends`` every role resolves the same way, so any role name will do.
+    return _client_for(backend_for(config, "text"), config, budget, ledger_path)

@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 
 from common.channel import fixed_strings, members_placeholder_used
-from common.config import ConfigError
+from common.config import ConfigError, needs_api_key
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 from common.sizes import BYTES_PER_GB, format_gb
@@ -168,8 +168,9 @@ def check_models(config):
 
 def check_api_key(config):
     backend = (config or {}).get("llm_backend")
-    if backend == "mock":
-        return result("openrouter_api_key", "ok", "not needed (llm_backend: mock)")
+    if config and not needs_api_key(config):
+        reason = "llm_backend: mock" if backend == "mock" else "no role uses the API"
+        return result("openrouter_api_key", "ok", f"not needed ({reason})")
     if not os.environ.get("OPENROUTER_API_KEY"):
         return result(
             "openrouter_api_key", "fail", "OPENROUTER_API_KEY is not set", API_KEY_FIX

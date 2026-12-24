@@ -23,7 +23,10 @@ shotlog candidate. Confident accidental/setup/teardown segments are skipped
 without a model call; every uncertain segment carries a verdict whose label wins
 in the shotlog. When ``ingest.json`` lists still photos, each photo is described
 with one frame as pseudo-segment ``p1`` and carries the main subject centre for
-the Ken Burns move. Frames live in memory only and are never written to disk.
+the Ken Burns move. Frames live in memory only and are never written to disk, except with the
+host-agent backend below.
+With the host-agent backend the frames are written into the answers folder next
+to the prompts, and a clip is written only once all its prompts are answered.
 Sources are read-only; outputs are written atomically.
 """
 
@@ -40,12 +43,12 @@ from pathlib import Path
 import common  # noqa: F401
 from PIL import Image
 
-from common.config import ConfigError, load_config
+from common.config import ConfigError, load_config, model_id_for
 from common.excluded import is_excluded, load_excluded
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from common.errors import report_error
 from common.frames import read_frame_pairs
-from common.llm import BudgetExceeded, LLMError
+from common.llm import AgentAnswerNeeded, BudgetExceeded, LLMError
 from common.peak import valid_vision_peak
 from common.photos import PHOTO_FLAWS, PhotoError, jpeg_bytes, open_photo, sharpness
 from common.pool import ordered_map
@@ -56,6 +59,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PROMPT = REPO_ROOT / "prompts" / "describe_segment.md"
 DEFAULT_PHOTO_PROMPT = REPO_ROOT / "prompts" / "describe_photo.md"
 SKIP_ROLES = {"accidental", "setup", "teardown"}
+AGENT_PENDING = "agent answer needed"
 FRAME_COUNT = 3
 MOSAIC_MIN_FRAMES = 6
 MOSAIC_MAX_FRAMES = 9
@@ -135,6 +139,7 @@ class RunState:
         self.calls = 0
         self.cost_usd = 0.0
         self.stop_reason = None
+        self.pending = []
         self.frames_sampled = 0
         self.mosaics_sent = 0
         self._lock = threading.Lock()
@@ -658,6 +663,10 @@ def describe_segments(
             state.stop("budget_exceeded")
             segments.append(_skipped_segment(segment, "budget_exceeded"))
             continue
+        except AgentAnswerNeeded as exc:
+            state.pending.append(str(exc))
+            segments.append(_skipped_segment(segment, AGENT_PENDING))
+            continue
         segment_cost = response.cost_usd
         answer = parse_answer(response.text)
         if answer is None:
@@ -762,6 +771,9 @@ def describe_photo(photo, model, model_id, base_prompt, frame_width, state):
         except BudgetExceeded:
             state.stop("budget_exceeded")
             skip_reason = "budget_exceeded"
+        except AgentAnswerNeeded as exc:
+            state.pending.append(str(exc))
+            skip_reason = AGENT_PENDING
         if answer is None:
             if skip_reason is not None:
                 segment = _skipped_photo_segment(skip_reason, cost_usd)
@@ -817,10 +829,11 @@ def run(
     effective = dict(config)
     if backend is not None:
         effective["llm_backend"] = backend
+        effective.pop("backends", None)
     if budget_usd is not None:
         effective["llm_budget_usd"] = budget_usd
     if model_id is None:
-        model_id = (effective.get("models") or {}).get("vision")
+        model_id = model_id_for(effective, "vision")
     if not model_id:
         raise DescribeError("no vision model id: set models.vision in the config or pass --model")
     if prompt_path is not None:
@@ -893,6 +906,9 @@ def run(
         if record is None:
             continue
         kind, _, output_path = job
+        # An unanswered clip is not written, so the next run asks for it again.
+        if any(segment.get("skip_reason") == AGENT_PENDING for segment in record["segments"]):
+            continue
         validate_or_raise(record, "describe")
         _atomic_write_json(output_path, record)
         if kind == "clip":
@@ -908,6 +924,8 @@ def run(
         segments_skipped += sum(
             1 for segment in record["segments"] if segment["status"] == "skipped"
         )
+    if state.pending:
+        raise AgentAnswerNeeded(f"{len(state.pending)} prompt(s) open; {state.pending[0]}")
     summary = {
         "clips": len(selected),
         "described": described,
