@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Build a Romanian .srt and a timeline word list from an exported audio file.
+"""Build an .srt and a timeline word list from an exported audio file.
 
 The tool transcribes the export itself (or reads an existing Whisper result JSON),
 drops stock phrases, looping segments and every word inside the given ranges, then
@@ -24,10 +24,12 @@ from pathlib import Path
 from common.config import ConfigError, load_config
 from common.errors import report_error
 from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
+from common.language import clip_language
 from common.subs import attach_hyphen_suffixes, build_cues, build_srt
 from common.summary import summary_fields
 from common.text import normalise_text, read_text
 from common.timeline_words import word_in_window
+from common.wordlists import all_languages
 from common.transcriber import (
     BACKENDS,
     TranscriberUsageError,
@@ -36,27 +38,7 @@ from common.transcriber import (
     make_transcriber,
 )
 
-DEFAULT_STOCK_PHRASES = (
-    "muzica",
-    "music",
-    "subtitrare",
-    "subtitrari",
-    "subtitles",
-    "subtitle",
-    "multumim pentru vizionare",
-    "va multumim pentru vizionare",
-    "multumit pentru vizionare",
-    "sa va multumim pentru vizionare",
-    "thanks for watching",
-    "thank you for watching",
-    "subscribe",
-    "aboneaza-te",
-    "nu uita sa te abonezi",
-    "like and subscribe",
-    "like si subscribe",
-    "da un like",
-    "apasa pe clopotel",
-)
+DEFAULT_STOCK_PHRASES = tuple(all_languages("subtitle_stock_phrases"))
 DROP_RANGE_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)-([0-9]+(?:\.[0-9]+)?)$")
 LOOP_MIN_WORDS = 4
 LOOP_SHARE = 0.5
@@ -242,7 +224,7 @@ def default_name(input_path):
 
 
 def run(input_path, out_dir=None, name=None, drop_ranges=None, stock_phrases_file=None,
-        backend="whisper", model=None, language="ro"):
+        backend="whisper", model=None, language=None):
     """Build the SRT and the flat word list; return the summary."""
     started = time.monotonic()
     if backend not in BACKENDS:
@@ -257,7 +239,12 @@ def run(input_path, out_dir=None, name=None, drop_ranges=None, stock_phrases_fil
 
     out_path = Path(out_dir).expanduser() if out_dir else input_path.parent
     output_name = name or default_name(input_path)
-    srt_path = out_path / f"{output_name}_RO.srt"
+    try:
+        spoken = clip_language(language)
+    except ConfigError as exc:
+        raise SubsExportError(str(exc))
+    language = language or spoken
+    srt_path = out_path / f"{output_name}_{spoken.upper()}.srt"
     words_path = out_path / f"{output_name}_words.json"
     for output in (srt_path, words_path):
         if output.resolve() == input_path.resolve():
@@ -303,7 +290,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="subs_from_export.py",
         description=(
-            "Build a Romanian .srt and a timeline word list from an exported audio file "
+            "Build an .srt and a timeline word list from an exported audio file "
             "or an existing Whisper result JSON, dropping stock phrases, looping segments "
             "and every word inside the given ranges."
         ),
@@ -339,7 +326,7 @@ def build_parser():
         help="Whisper model id (default: the transcribe.model setting)",
     )
     parser.add_argument(
-        "--language", default="ro", help="Whisper language code (default: ro)"
+        "--language", default=None, help="Whisper language code (default: language.clip, else ro)"
     )
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
     return parser

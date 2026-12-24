@@ -47,7 +47,7 @@ def test_translate_en_output_next_to_video(tmp_path, monkeypatch):
     video = tmp_path / "video" / "Clip.mp4"
     video.parent.mkdir()
     video.write_bytes(b"")
-    monkeypatch.setattr(translate_srt, "translate_batch", lambda texts: {})
+    monkeypatch.setattr(translate_srt, "translate_batch", lambda texts, *languages: {})
     monkeypatch.setattr(sys, "argv", ["translate_srt.py", str(srt), str(video)])
     translate_srt.main()
     assert (video.parent / "Clip_RO_EN.srt").exists()
@@ -56,7 +56,7 @@ def test_translate_en_output_next_to_video(tmp_path, monkeypatch):
 def test_translate_default_en_name_next_to_input(tmp_path, monkeypatch):
     srt = tmp_path / "Clip_RO.srt"
     srt.write_text(SAMPLE_SRT, encoding="utf-8")
-    monkeypatch.setattr(translate_srt, "translate_batch", lambda texts: {})
+    monkeypatch.setattr(translate_srt, "translate_batch", lambda texts, *languages: {})
     monkeypatch.setattr(sys, "argv", ["translate_srt.py", str(srt)])
     translate_srt.main()
     assert (tmp_path / "Clip_RO_EN.srt").exists()

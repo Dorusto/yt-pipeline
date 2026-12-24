@@ -7,7 +7,7 @@ Usage:
         [--name NAME] [--kit-loudness] [--kit-title TITLE] [--json]
 
 ``publish_kit.py`` reads the outputs the publish chain already wrote
-(``metadata.json``, ``<name>_RO.srt``, ``<name>_EN.srt``, ``thumbnail.jpg`` and
+(``metadata.json``, one ``<name>_<LANG>.srt`` per subtitle language, ``thumbnail.jpg`` and
 the final video) and writes ``<final video folder>/kit/`` for a manual YouTube
 Studio upload. It never re-runs or overwrites the chain's outputs, and it links
 the final video (hard link, else symlink, else only its path in ``studio.md``)
@@ -24,10 +24,12 @@ import time
 from pathlib import Path
 
 from common.constants import KIT_DIR_NAME
+from common.config import ConfigError, load_config
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from common.errors import report_error
 from common.jsonio import parse_child_json
 from common.kit import studio_kit_name
+from common.language import clip_language, language_name, publish_languages, translation_languages
 from common.sizes import format_size
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -47,7 +49,7 @@ def build_parser():
         prog="publish_kit.py",
         description=(
             "Build the manual-upload publish kit from the publish chain's existing "
-            "outputs: copy the RO/EN subtitles and the thumbnail, link the final video "
+            "outputs: copy the subtitles and the thumbnail, link the final video "
             "and write studio.md. The kit is written next to the final video "
             "(<final video folder>/kit/)."
         ),
@@ -132,17 +134,29 @@ def check_kit_dir(kit_dir, name):
     return None
 
 
-def english_title(metadata, title):
-    """Return the English title matching ``title`` by index, or None when there is no match."""
-    if not isinstance(metadata, dict) or title is None:
+def kit_languages():
+    """The languages of one kit: the clip's, the subtitle files' and the publish texts'."""
+    config = load_config()
+    clip = clip_language(config=config)
+    publish = publish_languages(config)
+    return {
+        "clip": clip,
+        "subtitles": [clip, *translation_languages(config)],
+        "publish": publish,
+    }
+
+
+def translated_title(metadata, title, language):
+    """Return the ``language`` title matching ``title`` by index, or None when there is none."""
+    if not isinstance(metadata, dict) or title is None or language is None:
         return None
     titles = metadata.get("titles")
-    titles_en = metadata.get("titles_en")
-    if not isinstance(titles, list) or not isinstance(titles_en, list):
+    translations = metadata.get(f"titles_{language}")
+    if not isinstance(titles, list) or not isinstance(translations, list):
         return None
-    if len(titles_en) != len(titles) or title not in titles:
+    if len(translations) != len(titles) or title not in titles:
         return None
-    candidate = titles_en[titles.index(title)]
+    candidate = translations[titles.index(title)]
     if isinstance(candidate, str) and candidate:
         return candidate
     return None
@@ -167,23 +181,37 @@ def chapter_mmss(timestamp):
     return timestamp
 
 
-def chapter_lines(chapters, lang="ro"):
+def chapter_lines(chapters, translation=None):
     """Return the YouTube chapter lines (``MM:SS Title``) for the description blocks."""
     lines = []
     for chapter in chapters:
         title = chapter["title"]
-        if lang == "en":
-            title_en = chapter.get("title_en")
-            if isinstance(title_en, str) and title_en:
-                title = title_en
+        if translation is not None:
+            other = chapter.get(f"title_{translation}")
+            if isinstance(other, str) and other:
+                title = other
         lines.append(f"{chapter_mmss(chapter['timestamp'])} {title}")
     return "\n".join(lines)
 
 
-def collect_kit_checks(project, name, final_video, kit_title):
+def full_descriptions(metadata, publish):
+    """Return ``{language: description with its chapter lines}``, main language first."""
+    chapters = metadata.get("chapters") or []
+    full = {}
+    for index, language in enumerate(publish):
+        lines = chapter_lines(chapters, language if index else None)
+        description = metadata.get(f"description_{language}") or ""
+        full[language] = f"{description}\n\n{lines}" if lines else description
+    return full
+
+
+def collect_kit_checks(project, name, final_video, kit_title, languages=None):
     """Return ``(checks, errors)``: the measured check strings and the failing messages."""
     checks = []
     errors = []
+    languages = languages or kit_languages()
+    publish = languages["publish"]
+    second = publish[1] if len(publish) > 1 else None
     metadata, metadata_path = load_metadata_json(project)
     if metadata is None:
         errors.append(
@@ -195,11 +223,12 @@ def collect_kit_checks(project, name, final_video, kit_title):
     else:
         checks.append(f"final_video {final_video}")
 
-    en_srt = Path(project) / f"{name}_EN.srt"
-    if not en_srt.is_file():
-        errors.append(f"EN subtitles not found: {en_srt}")
-    else:
-        checks.append(f"en_srt {en_srt}")
+    for language in languages["subtitles"][1:] or languages["subtitles"]:
+        subtitles = Path(project) / f"{name}_{language.upper()}.srt"
+        if not subtitles.is_file():
+            errors.append(f"{language.upper()} subtitles not found: {subtitles}")
+        else:
+            checks.append(f"{language}_srt {subtitles}")
 
     thumbnail = Path(project) / "thumbnail.jpg"
     if thumbnail.is_file():
@@ -223,32 +252,24 @@ def collect_kit_checks(project, name, final_video, kit_title):
         else:
             checks.append(f"title {len(title)}/{TITLE_MAX}")
 
-        title_en = english_title(metadata, title) if title is not None else None
-        if title_en is not None:
-            if len(title_en) > TITLE_MAX:
+        if second is not None:
+            other = translated_title(metadata, title, second)
+            if other is None:
+                checks.append(f"title_{second} missing (write it by hand)")
+            elif len(other) > TITLE_MAX:
                 errors.append(
-                    f"English title is {len(title_en)} characters, over the {TITLE_MAX} limit"
+                    f"{language_name(second)} title is {len(other)} characters, over the {TITLE_MAX} limit"
                 )
             else:
-                checks.append(f"title_en {len(title_en)}/{TITLE_MAX}")
-        else:
-            checks.append("title_en missing (write it by hand)")
+                checks.append(f"title_{second} {len(other)}/{TITLE_MAX}")
 
-        chapters = metadata.get("chapters") or []
-        ro_lines = chapter_lines(chapters)
-        en_lines = chapter_lines(chapters, "en")
-        ro_description = metadata.get("description_ro") or ""
-        en_description = metadata.get("description_en") or ""
-        ro_full = f"{ro_description}\n\n{ro_lines}" if ro_lines else ro_description
-        en_full = f"{en_description}\n\n{en_lines}" if en_lines else en_description
-        if len(ro_full) > DESCRIPTION_MAX:
-            errors.append(f"RO description is {len(ro_full)} characters, over the {DESCRIPTION_MAX} limit")
-        else:
-            checks.append(f"description_ro {len(ro_full)}/{DESCRIPTION_MAX}")
-        if len(en_full) > DESCRIPTION_MAX:
-            errors.append(f"EN description is {len(en_full)} characters, over the {DESCRIPTION_MAX} limit")
-        else:
-            checks.append(f"description_en {len(en_full)}/{DESCRIPTION_MAX}")
+        for language, full in full_descriptions(metadata, publish).items():
+            if len(full) > DESCRIPTION_MAX:
+                errors.append(
+                    f"{language.upper()} description is {len(full)} characters, over the {DESCRIPTION_MAX} limit"
+                )
+            else:
+                checks.append(f"description_{language} {len(full)}/{DESCRIPTION_MAX}")
 
         tags_line = ", ".join(metadata.get("tags") or [])
         if len(tags_line) > TAGS_MAX:
@@ -259,17 +280,15 @@ def collect_kit_checks(project, name, final_video, kit_title):
     return checks, errors
 
 
-def build_studio_md(name, metadata, title, video_display, video_linked, has_thumbnail=True, title_en=None):
+def build_studio_md(name, metadata, title, video_display, video_linked, has_thumbnail=True,
+                    translated=None, languages=None):
     """Render the Studio sheet with one copy-ready block per field and a Studio-order checklist."""
     titles = metadata.get("titles") or []
     others = [option for option in titles if option != title][:2]
-    chapters = metadata.get("chapters") or []
-    ro_lines = chapter_lines(chapters)
-    en_lines = chapter_lines(chapters, "en")
-    ro_description = metadata.get("description_ro") or ""
-    en_description = metadata.get("description_en") or ""
-    ro_full = f"{ro_description}\n\n{ro_lines}" if ro_lines else ro_description
-    en_full = f"{en_description}\n\n{en_lines}" if en_lines else en_description
+    languages = languages or kit_languages()
+    publish = languages["publish"]
+    main, second = publish[0], publish[1] if len(publish) > 1 else None
+    full = full_descriptions(metadata, publish)
     tags_line = ", ".join(metadata.get("tags") or [])
     pinned = metadata.get("pinned_comment") or ""
     if video_linked:
@@ -290,10 +309,13 @@ def build_studio_md(name, metadata, title, video_display, video_linked, has_thum
         "",
         "- [ ] Upload the video",
         "- [ ] Paste the title",
-        "- [ ] Paste the description (RO)",
-        "- [ ] Add the English title and description as a translation in Studio (language English)",
+        f"- [ ] Paste the description ({main.upper()})",
+        *([f"- [ ] Add the {language_name(second)} title and description as a translation in Studio "
+           f"(language {language_name(second)})"] if second else []),
         thumbnail_line,
-        "- [ ] Upload the subtitles RO + EN (as subtitles, not closed captions)",
+        "- [ ] Upload the subtitles "
+        + " + ".join(code.upper() for code in languages["subtitles"])
+        + " (as subtitles, not closed captions)",
         "- [ ] Set visibility to **private** first",
         "- [ ] Pick the playlist, category and language",
         "- [ ] Paste the pinned comment",
@@ -311,35 +333,20 @@ def build_studio_md(name, metadata, title, video_display, video_linked, has_thum
         parts.append("Other options:")
         parts.extend(f"- {option}" for option in others)
         parts.append("")
-    if title_en is not None:
-        parts.extend([
-            "## English title",
-            "",
-            "```",
-            title_en,
-            "```",
-            "",
-        ])
-    else:
-        parts.extend([
-            "## English title",
-            "",
-            "Write the English title by hand (metadata.json has no titles_en, or --kit-title is not one of the titles).",
-            "",
-        ])
+    if second is not None:
+        name_of_second = language_name(second)
+        parts.extend([f"## {name_of_second} title", ""])
+        if translated is not None:
+            parts.extend(["```", translated, "```", ""])
+        else:
+            parts.extend([
+                f"Write the {name_of_second} title by hand (metadata.json has no titles_{second}, "
+                "or --kit-title is not one of the titles).",
+                "",
+            ])
+    for language, description in full.items():
+        parts.extend([f"## Description ({language.upper()})", "", "```", description, "```", ""])
     parts.extend([
-        "## Description (RO)",
-        "",
-        "```",
-        ro_full,
-        "```",
-        "",
-        "## Description (EN)",
-        "",
-        "```",
-        en_full,
-        "```",
-        "",
         f"## Tags ({len(tags_line)}/{TAGS_MAX} characters)",
         "",
         "```",
@@ -362,8 +369,8 @@ def build_studio_md(name, metadata, title, video_display, video_linked, has_thum
         "",
         "- Pick the playlist.",
         "- Pick the closest category in Studio.",
-        "- Video language: Romanian.",
-        "- Default caption language: RO.",
+        f"- Video language: {language_name(languages['clip'])}.",
+        f"- Default caption language: {languages['clip'].upper()}.",
         "- Made for kids: no.",
         "- Visibility: private until you flip it.",
         "",
@@ -402,14 +409,15 @@ def run_loudness(final_video):
     return Path(output), None
 
 
-def write_kit(kit_dir, project, name, video_source, metadata, title, title_en):
+def write_kit(kit_dir, project, name, video_source, metadata, title, translated, languages):
     """Write the kit folder from the checked inputs and return ``(kit_dir, video_link)``."""
     kit_dir = Path(kit_dir)
     if kit_dir.exists():
         shutil.rmtree(kit_dir)
     kit_dir.mkdir(parents=True)
-    shutil.copy2(Path(project) / f"{name}_RO.srt", kit_dir / f"{name}_RO.srt")
-    shutil.copy2(Path(project) / f"{name}_EN.srt", kit_dir / f"{name}_EN.srt")
+    for language in languages["subtitles"]:
+        subtitles = f"{name}_{language.upper()}.srt"
+        shutil.copy2(Path(project) / subtitles, kit_dir / subtitles)
     thumbnail = Path(project) / "thumbnail.jpg"
     has_thumbnail = thumbnail.is_file()
     if has_thumbnail:
@@ -422,7 +430,8 @@ def write_kit(kit_dir, project, name, video_source, metadata, title, title_en):
         video_display = video_source.name
         video_linked = True
     (kit_dir / "studio.md").write_text(
-        build_studio_md(name, metadata, title, video_display, video_linked, has_thumbnail, title_en),
+        build_studio_md(name, metadata, title, video_display, video_linked, has_thumbnail,
+                        translated, languages),
         encoding="utf-8",
     )
     return kit_dir, video_link
@@ -441,14 +450,21 @@ def main(argv=None):
     except KitError as exc:
         return report_error(str(exc), EXIT_USAGE, args.json)
 
-    checks, errors = collect_kit_checks(project, name, final_video, args.kit_title)
+    try:
+        languages = kit_languages()
+    except ConfigError as exc:
+        return report_error(exc, EXIT_USAGE, args.json)
+    publish = languages["publish"]
+    second = publish[1] if len(publish) > 1 else None
+
+    checks, errors = collect_kit_checks(project, name, final_video, args.kit_title, languages)
     if errors:
         return report_error("; ".join(errors), EXIT_USAGE, args.json)
 
     metadata, _ = load_metadata_json(project)
     titles = (metadata or {}).get("titles") or []
     title = args.kit_title or (titles[0] if titles else None)
-    title_en = english_title(metadata, title) if title is not None else None
+    translated = translated_title(metadata, title, second)
 
     video_source = final_video
     if args.kit_loudness:
@@ -465,7 +481,9 @@ def main(argv=None):
     say(args.json, f"[kit] linking the final video ({format_size(size)}) into the kit: {video_source}")
 
     try:
-        kit_dir, video_link = write_kit(kit_dir, project, name, video_source, metadata, title, title_en)
+        kit_dir, video_link = write_kit(
+            kit_dir, project, name, video_source, metadata, title, translated, languages
+        )
     except OSError as exc:
         return report_error(f"could not write the kit: {exc}", EXIT_RUNTIME, args.json)
 
@@ -474,7 +492,7 @@ def main(argv=None):
         "video": video_source.name,
         "video_link": video_link or "path",
         "title": title,
-        "title_en": title_en,
+        **({f"title_{second}": translated} if second else {}),
         "checks": checks,
         "wall_time_s": round(time.monotonic() - started, 3),
         "llm_cost_usd": 0.0,

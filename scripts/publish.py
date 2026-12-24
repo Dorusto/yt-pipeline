@@ -29,11 +29,13 @@ import sys
 import time
 from pathlib import Path
 from common.constants import KIT_DIR_NAME
+from common.config import ConfigError, load_config
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 from common.ffmpeg_tools import probe_duration
 from common.jsonio import now_iso, parse_child_json
 from common.kit import studio_kit_name
+from common.language import clip_language, translation_languages
 from common.srt import srt_end_seconds
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -81,6 +83,8 @@ class Context:
         resume=False,
         force=False,
         json_mode=False,
+        clip="ro",
+        targets=("en",),
     ):
         self.project = project
         self.name = name
@@ -111,6 +115,12 @@ class Context:
         self.resume = resume
         self.force = force
         self.json_mode = json_mode
+        self.clip = clip
+        self.targets = list(targets)
+
+    def srt(self, language):
+        """The subtitle file of one language."""
+        return self.project / f"{self.name}_{language.upper()}.srt"
 
 
 def build_parser():
@@ -303,7 +313,10 @@ def build_context(args):
     source_kind = resolve_source(args)
     validate_thumbnail(args)
     validate_kit(args)
+    config = load_config()
     return Context(
+        clip=clip_language(config=config),
+        targets=translation_languages(config),
         project=project,
         name=args.name or project.name,
         source_kind=source_kind,
@@ -390,6 +403,11 @@ def build_subtitles_step(ctx):
     return {"name": "subtitles", "argv": argv}
 
 
+def translate_step_name(index, language):
+    """``translate`` for the first target language, ``translate_<code>`` after it."""
+    return "translate" if index == 0 else f"translate_{language}"
+
+
 def build_steps(ctx):
     """Return the ordered step specs for this run, each with its command list."""
     steps = [build_subtitles_step(ctx)]
@@ -400,7 +418,7 @@ def build_steps(ctx):
                 ctx.python,
                 "scripts/correct_srt.py",
                 str(ctx.project / f"{ctx.name}.srt"),
-                str(ctx.project / f"{ctx.name}_RO.srt"),
+                str(ctx.srt(ctx.clip)),
             ],
         }
     )
@@ -409,18 +427,26 @@ def build_steps(ctx):
     else:
         steps.append({"name": "verify"})
     steps.append({"name": "review"})
-    steps.append(
-        {
-            "name": "translate",
-            "argv": [
-                ctx.python,
-                "scripts/translate_srt.py",
-                str(ctx.project / f"{ctx.name}_RO.srt"),
-                str(ctx.project / f"{ctx.name}_EN.srt"),
-            ],
-            "parse_cost_line": True,
-        }
-    )
+    for index, language in enumerate(ctx.targets):
+        steps.append(
+            {
+                "name": translate_step_name(index, language),
+                "language": language,
+                "argv": [
+                    ctx.python,
+                    "scripts/translate_srt.py",
+                    str(ctx.srt(ctx.clip)),
+                    str(ctx.srt(language)),
+                    "--from",
+                    ctx.clip,
+                    "--to",
+                    language,
+                ],
+                "parse_cost_line": True,
+            }
+        )
+    if not ctx.targets:
+        steps.append({"name": "translate", "skip_reason": "no translation needed"})
     if ctx.photo:
         argv = [
             ctx.python,
@@ -443,7 +469,7 @@ def build_steps(ctx):
     metadata_argv = [
         ctx.python,
         "scripts/metadata.py",
-        str(ctx.project / f"{ctx.name}_RO.srt"),
+        str(ctx.srt(ctx.clip)),
         "--context",
         str(ctx.context_path),
         "--out-dir",
@@ -494,9 +520,10 @@ def step_outputs(name, ctx):
     if name == "subtitles":
         return [str(project / f"{ctx.name}.srt"), str(project / f"{ctx.name}_words.json")]
     if name == "correct":
-        return [str(project / f"{ctx.name}_RO.srt")]
-    if name == "translate":
-        return [str(project / f"{ctx.name}_EN.srt")]
+        return [str(ctx.srt(ctx.clip))]
+    for index, language in enumerate(ctx.targets):
+        if name == translate_step_name(index, language):
+            return [str(ctx.srt(language))]
     if name == "thumbnail":
         return [str(project / "thumbnail.jpg")]
     if name == "metadata":
@@ -520,11 +547,11 @@ def step_outputs_exist(name, ctx):
 
 
 def normalize_subs_output(ctx):
-    """Rename the subs_from_edit ``<name>_RO.srt`` to the working ``<name>.srt``."""
+    """Rename the subs_from_edit ``<name>_<LANG>.srt`` to the working ``<name>.srt``."""
     raw = ctx.project / f"{ctx.name}.srt"
-    ro = ctx.project / f"{ctx.name}_RO.srt"
-    if ro.is_file():
-        os.replace(ro, raw)
+    mapped = ctx.srt(ctx.clip)
+    if mapped.is_file():
+        os.replace(mapped, raw)
 
 
 def child_outputs(data):
@@ -711,9 +738,9 @@ def execute_verify(ctx):
     started = time.monotonic()
     errors = []
     final_video = resolve_final_video(ctx)
-    srt = ctx.project / f"{ctx.name}_RO.srt"
+    srt = ctx.srt(ctx.clip)
     if not srt.is_file():
-        errors.append(f"RO subtitles not found: {srt}")
+        errors.append(f"{ctx.clip.upper()} subtitles not found: {srt}")
     if final_video is None:
         errors.append("no final video to compare the subtitles against")
     elif not Path(final_video).is_file():
@@ -839,8 +866,7 @@ def run(ctx):
     outputs = {
         "srt_raw": str(ctx.project / f"{ctx.name}.srt"),
         "words_json": str(ctx.project / f"{ctx.name}_words.json"),
-        "srt_ro": str(ctx.project / f"{ctx.name}_RO.srt"),
-        "srt_en": str(ctx.project / f"{ctx.name}_EN.srt"),
+        **{f"srt_{code}": str(ctx.srt(code)) for code in [ctx.clip, *ctx.targets]},
         "thumbnail": str(ctx.project / "thumbnail.jpg") if ctx.photo else None,
         "metadata": (
             str(ctx.project / "metadata.md")
@@ -868,7 +894,8 @@ def print_human(summary):
             f"publish: stopped for review after {summary['wall_time_s']:.1f}s,"
             f" llm cost ${summary['llm_cost_usd']:.4f}"
         )
-        print(f"review {summary['outputs']['srt_ro']}, then re-run with --resume")
+        review = next(value for key, value in summary["outputs"].items() if key.startswith("srt_") and key != "srt_raw")
+        print(f"review {review}, then re-run with --resume")
         return
     failed = next(
         (entry for entry in summary["steps"] if entry["status"] == "failed"), None
@@ -883,8 +910,8 @@ def print_human(summary):
         f"publish: done in {summary['wall_time_s']:.1f}s,"
         f" llm cost ${summary['llm_cost_usd']:.4f}"
     )
-    for key in ("srt_ro", "srt_en", "thumbnail", "metadata"):
-        if summary["outputs"].get(key):
+    for key in summary["outputs"]:
+        if key not in ("srt_raw", "words_json") and summary["outputs"][key]:
             print(f"{key}: {summary['outputs'][key]}")
     if summary.get("kit"):
         print(f"kit: {summary['kit']['output']}")
@@ -894,7 +921,7 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
         ctx = build_context(args)
-    except PublishError as exc:
+    except (PublishError, ConfigError) as exc:
         return report_error(exc, EXIT_USAGE, args.json)
     summary = run(ctx)
     if args.json:
