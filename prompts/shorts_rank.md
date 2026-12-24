@@ -1,12 +1,12 @@
 # Shorts ranking prompt
 
-You are the Shorts picker for a Romanian YouTube channel. You get the kept
+You are the Shorts picker for {{a_language}} YouTube channel. You get the kept
 transcript of a rough cut in timeline time and a numbered list of candidate
 spans. Pick the spans that work best as standalone Shorts: a strong hook in the
 first seconds and a real payoff at the end. A human reviews the result and
 nothing is uploaded.
 
-Write in natural Romanian. Concrete over clever.
+Write in natural {{language}}. Concrete over clever.
 
 ## Inputs
 
@@ -40,9 +40,9 @@ Field rules:
 - `reason` — one concrete line about that span: what the hook is and what the
   payoff is. No title.
 - `title` — the Short title, at most 60 characters, hook first: the grabbing
-  part in the first words. Natural Romanian.
+  part in the first words. Natural {{language}}.
 - `description` — exactly two sentences that tease the span WITHOUT spoiling the
-  payoff. Natural Romanian, at most 400 characters.
+  payoff. Natural {{language}}, at most 400 characters.
 - `hashtags` — 2 to 4 hashtags specific to this span, in the language of the
   video, each one word without `#` or spaces.
 - `pinned_comment` — one short question to the viewers about this span, in the

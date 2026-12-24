@@ -27,6 +27,7 @@ import sys
 import time
 from pathlib import Path
 
+from common.language import prompt_values, render_prompt
 from common.config import ConfigError, load_config
 from common.channel import RECAP_META_STYLE_PARTS, style_section, style_strings
 from common.brief_facts import FACT_LABELS, load_brief_facts
@@ -306,7 +307,7 @@ def run(workspace, out=None, prompt_path=None, dry_run=False, force=False, budge
     prompt_text = read_prompt(prompt_file)
     facts = build_facts(edit, workspace_path)
     style = style_strings(config)
-    message = build_message(prompt_text, facts, style)
+    message = build_message(render_prompt(prompt_text, prompt_values(config)), facts, style)
 
     if dry_run:
         summary = {

@@ -24,6 +24,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from common.language import prompt_values, render_prompt
 from common.config import ConfigError, load_config, model_for, model_id_for
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from common.errors import report_error
@@ -408,8 +409,9 @@ def run(words_path, markers_path=None, context_path=None, out_path=None, max_ent
     context_text = read_text(context_path, "context", GraphicsPlanError, quote=False) if context_path else None
     prompt_text = read_text(DEFAULT_PROMPT, "prompt", GraphicsPlanError, quote=False)
     transcript = build_transcript(words)
-    message = build_message(prompt_text, transcript, candidates, context_text, max_entries)
     config = load_config()
+    prompt_text = render_prompt(prompt_text, prompt_values(config))
+    message = build_message(prompt_text, transcript, candidates, context_text, max_entries)
     model_id = model_id_for(config, "graphics") or model_for(config, "graphics")
     output = Path(out_path).expanduser() if out_path else words_file.parent / "graphics_plan.json"
 
