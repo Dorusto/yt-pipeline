@@ -8,6 +8,7 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 import thumbnail
+from common.llm import MockClient
 from common.schema import validate
 from fs_probe import safe_is_file
 
@@ -591,3 +592,168 @@ def test_brand_keys_set_the_layout_and_flags_override(tmp_path, capsys):
     assert thumbnail.main(command) == 0
     summary = json.loads(capsys.readouterr().out)
     assert (summary["portrait_side"], summary["align"]) == ("left", "left")
+
+
+LANG_CONFIG = {"models": {"translate": "test/translate"}, "llm_budget_usd": None, "llm_backend": "mock"}
+
+
+def fake_model(monkeypatch, answer=None, cost=0.0):
+    """Replace the model backend; returns the list of prompts it was given."""
+    calls = []
+
+    class Recorder(MockClient):
+        def _create(self, model, messages, **kwargs):
+            calls.append((model, messages[0]["content"]))
+            return super()._create(model, messages, **kwargs)
+
+    def make_client():
+        assert answer is not None, "no model call was expected"
+        return Recorder(text=json.dumps(answer), config=LANG_CONFIG, cost_per_call=cost)
+
+    monkeypatch.setattr(thumbnail, "make_client", make_client)
+    monkeypatch.setattr(thumbnail, "load_config", lambda: LANG_CONFIG)
+    return calls
+
+
+def language_args(tmp_path, out, kicker="// homelab"):
+    photo = synthetic_portrait(tmp_path / "cartoon_portrait.png")
+    return base_args(photo, out) + ["--kicker", kicker, "--skip-cutout", "--json"]
+
+
+def texts_file(tmp_path, document):
+    path = tmp_path / "texts.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return str(path)
+
+
+EN_TEXT = {"title": "MY OWN AI", "keyword": "RUNS AT HOME", "kicker": "// homelab"}
+
+
+def test_texts_by_hand_render_each_language_without_a_model_call(tmp_path, monkeypatch, capsys):
+    fake_model(monkeypatch)
+    plain = tmp_path / "plain"
+    assert thumbnail.main(language_args(tmp_path, plain)) == EXIT_OK
+    plain_summary = json.loads(capsys.readouterr().out)
+    assert "localized" not in plain_summary and "language" not in plain_summary
+
+    out = tmp_path / "out"
+    texts = texts_file(tmp_path, {"EN": EN_TEXT, "de": {"title": "MEINE KI", "keyword": "LÄUFT DAHEIM", "kicker": ""}})
+    code = thumbnail.main(language_args(tmp_path, out) + ["--languages", "ro,en,de", "--texts", texts, "--psd"])
+    assert code == EXIT_OK
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["language"] == "ro"
+    assert summary["llm_cost_usd"] == 0.0
+    assert sorted(path.name for path in out.iterdir()) == [
+        "thumbnail.jpg", "thumbnail.psd", "thumbnail_DE.jpg", "thumbnail_DE.psd",
+        "thumbnail_EN.jpg", "thumbnail_EN.psd",
+    ]
+    assert list(summary["localized"]) == ["en", "de"]
+    assert summary["localized"]["de"]["kicker"] == ""
+    assert "kicker" not in [layer.name for layer in PSDImage.open(out / "thumbnail_DE.psd")]
+    assert summary["localized"]["en"]["keyword"] == "RUNS AT HOME"
+    # The main output does not change, and the languages differ from it only in the text.
+    assert (out / "thumbnail.jpg").read_bytes() == (plain / "thumbnail.jpg").read_bytes()
+    main_pixels = np.asarray(Image.open(out / "thumbnail.jpg"), dtype=int)
+    en_pixels = np.asarray(Image.open(out / "thumbnail_EN.jpg"), dtype=int)
+    changed = np.abs(main_pixels - en_pixels).max(axis=2) > 24
+    assert changed.any()
+    brand = json.loads((ROOT / "brand.json").read_text(encoding="utf-8"))
+    assert not changed[:, :brand["layout"]["text_x"] - 24].any()
+
+
+def test_only_the_missing_language_is_translated(tmp_path, monkeypatch, capsys):
+    calls = fake_model(
+        monkeypatch, {"de": {"title": "MEINE KI", "keyword": "LÄUFT DAHEIM", "kicker": "// zuhause"}}, cost=0.001
+    )
+    out = tmp_path / "out"
+    texts = texts_file(tmp_path, {"en": EN_TEXT})
+    code = thumbnail.main(language_args(tmp_path, out) + ["--languages", "en,de", "--texts", texts])
+    assert code == EXIT_OK
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["llm_cost_usd"] == 0.001
+    assert summary["localized"]["de"]["keyword"] == "LÄUFT DAHEIM"
+    assert len(calls) == 1
+    model, prompt = calls[0]
+    assert model == "test/translate"
+    assert '"de" (German)' in prompt and '"en"' not in prompt
+    assert "RULEAZĂ ACASĂ" in prompt
+
+
+@pytest.mark.parametrize("answer", [
+    {},
+    {"en": {"title": "MY OWN AI", "keyword": ""}},
+    {"en": {"title": "MY OWN AI", "keyword": "AT HOME", "kicker": ""}},
+])
+def test_an_unusable_translation_writes_nothing(tmp_path, monkeypatch, capsys, answer):
+    fake_model(monkeypatch, answer)
+    out = tmp_path / "out"
+    code = thumbnail.main(language_args(tmp_path, out) + ["--languages", "en"])
+    assert code == EXIT_RUNTIME
+    assert "--texts" in capsys.readouterr().out
+    assert not out.exists()
+
+
+def test_long_translation_is_shrunk_with_a_warning_and_not_cut(tmp_path, monkeypatch, capsys):
+    fake_model(monkeypatch)
+    out = tmp_path / "out"
+    long_text = {
+        "title": "AN EXCEEDINGLY LONG TITLE THAT NO COLUMN COULD EVER HOLD",
+        "keyword": "DONAUDAMPFSCHIFFFAHRTSGESELLSCHAFTSKAPITÄN",
+        "kicker": "// " + "a very long kicker " * 3,
+    }
+    texts = texts_file(tmp_path, {"de": long_text})
+    code = thumbnail.main(language_args(tmp_path, out) + ["--languages", "de", "--texts", texts])
+    assert code == EXIT_OK
+    summary = json.loads(capsys.readouterr().out)
+    for element in ("title", "keyword", "kicker"):
+        assert any(w.startswith(f"de: {element} does not fit") for w in summary["warnings"]), summary["warnings"]
+    entry = summary["localized"]["de"]
+    assert entry["keyword_lines"] == [long_text["keyword"]]
+    assert entry["font_size_keyword_px"] < thumbnail.KEYWORD_FLOOR_PX
+
+
+def test_text_that_cannot_fit_writes_nothing(tmp_path, monkeypatch, capsys):
+    fake_model(monkeypatch)
+    out = tmp_path / "out"
+    texts = texts_file(tmp_path, {"en": dict(EN_TEXT, keyword="X" * 400)})
+    code = thumbnail.main(language_args(tmp_path, out) + ["--languages", "en", "--texts", texts])
+    assert code == EXIT_USAGE
+    assert "en: keyword does not fit" in capsys.readouterr().out
+    assert not out.exists()
+
+
+def test_only_the_asked_languages_are_written(tmp_path, monkeypatch, capsys):
+    fake_model(monkeypatch)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "thumbnail_DE.jpg").write_bytes(b"made by hand")
+    texts = texts_file(tmp_path, {"en": EN_TEXT, "de": EN_TEXT})
+    code = thumbnail.main(language_args(tmp_path, out) + ["--languages", "en", "--texts", texts])
+    assert code == EXIT_OK
+    assert (out / "thumbnail_DE.jpg").read_bytes() == b"made by hand"
+    assert any("'de'" in w for w in json.loads(capsys.readouterr().out)["warnings"])
+
+
+@pytest.mark.parametrize("extra", [
+    ["--languages", "english"],
+    ["--languages", ""  ","],
+    ["--languages", "en", "--texts", "/nonexistent/texts.json"],
+])
+def test_bad_language_input_exits_2(tmp_path, monkeypatch, capsys, extra):
+    fake_model(monkeypatch)
+    out = tmp_path / "out"
+    assert thumbnail.main(language_args(tmp_path, out) + extra) == EXIT_USAGE
+    assert not out.exists()
+
+
+def test_texts_file_without_the_kicker_exits_2(tmp_path, monkeypatch):
+    fake_model(monkeypatch)
+    texts = texts_file(tmp_path, {"en": {"title": "MY OWN AI", "keyword": "AT HOME"}})
+    out = tmp_path / "out"
+    assert thumbnail.main(language_args(tmp_path, out) + ["--languages", "en", "--texts", texts]) == EXIT_USAGE
+
+
+def test_texts_without_languages_is_argparse_error(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        thumbnail.main(language_args(tmp_path, tmp_path / "out") + ["--texts", "texts.json"])
+    assert exc.value.code == 2

@@ -363,3 +363,26 @@ def test_chapter_lines_en_uses_title_en_when_present():
     ]
     assert publish_kit.chapter_lines(chapters, "en") == "00:00 Intro\n01:00 Lume"
     assert publish_kit.chapter_lines(chapters) == "00:00 Intro\n01:00 Lume"
+
+
+def test_localized_thumbnails_are_copied_and_listed(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    make_thumbnail(project / "thumbnail_EN.jpg")
+    make_thumbnail(project / "thumbnail_DE.jpg")
+    assert run_kit(project, clip, ["--json"]) == EXIT_OK
+    checks = json.loads(capsys.readouterr().out)["checks"]
+    assert any(check.startswith("thumbnail_de 1280x720") for check in checks)
+    kit = kit_dir_for(clip)
+    assert (kit / "thumbnail_EN.jpg").is_file() and (kit / "thumbnail_DE.jpg").is_file()
+    studio = (kit / "studio.md").read_text(encoding="utf-8")
+    assert "- [ ] Upload the thumbnail\n" in studio
+    assert "`thumbnail_DE.jpg` as the German thumbnail (Studio > Languages > German > Thumbnail" in studio
+    assert "`thumbnail_EN.jpg` as the English thumbnail" in studio
+
+
+def test_bad_localized_thumbnail_exits_2(tmp_path, capsys):
+    project, clip = build_project(tmp_path)
+    make_thumbnail(project / "thumbnail_EN.jpg", size=(640, 360))
+    assert run_kit(project, clip) == EXIT_USAGE
+    assert "thumbnail_EN.jpg" in capsys.readouterr().err
+    assert not kit_dir_for(clip).exists()
