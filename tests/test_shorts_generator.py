@@ -698,7 +698,7 @@ def test_end_to_end_with_and_without_words(monkeypatch, tmp_path):
 
     code = sg.main([
         "--video", str(video), "--srt", str(srt),
-        "--yes", "--json", "--encoder", "libx264",
+        "--yes", "--json", "--encoder", "libx264", "--overwrite",
     ])
     assert code == 0
     assert ass.exists()
@@ -960,3 +960,134 @@ def test_main_without_video_and_no_tty_exits_2(monkeypatch, tmp_path, capsys):
     assert "--video" in payload["error"]
     assert payload["wall_time_s"] >= 0.0
     assert payload["llm_cost_usd"] == 0.0
+
+
+def overwrite_setup(monkeypatch, tmp_path, extra=""):
+    cfg = write_config(
+        tmp_path,
+        'video: "Clip.mp4"\nsrt: "Clip_RO.srt"\n' + extra +
+        "segments:\n  - name: Hook\n    start: '00:00:00'\n    end: '00:00:03'\n"
+        "  - name: Two\n    start: '00:00:03'\n    end: '00:00:06'\n",
+    )
+    monkeypatch.setattr(sg, "CONFIG_PATH", cfg)
+    record = {"crop_w": 608, "crop_h": 1080, "points": [{"t_s": 0.0, "x": 656, "y": 0}]}
+    runs = []
+
+    def fake_reframe(video_path, start, end, out_path):
+        runs.append("reframe")
+        Path(out_path).write_text(f"reframe {len(runs)}", encoding="utf-8")
+        return record
+
+    def fake_render(video_path, crop_filter, start, end, ass_path, output_path, encoder=None, font_dir=None):
+        runs.append("render")
+        Path(output_path).write_text(f"render {len(runs)}", encoding="utf-8")
+        return "libx264"
+
+    monkeypatch.setattr(sg, "reframe_crop_path", fake_reframe)
+    monkeypatch.setattr(sg, "render_short", fake_render)
+    return runs
+
+
+def run_shorts(video, *extra):
+    return sg.main(["--video", str(video), "--yes", "--encoder", "libx264", *extra])
+
+
+def snapshot(folder):
+    return {
+        str(path): (path.read_bytes(), path.stat().st_mtime_ns)
+        for path in sorted(folder.rglob("*")) if path.is_file()
+    }
+
+
+def test_a_second_run_writes_nothing_and_names_the_files(monkeypatch, tmp_path, capsys):
+    runs = overwrite_setup(monkeypatch, tmp_path)
+    video = tmp_path / "Clip.mp4"
+    video.write_bytes(b"")
+    write_srt(tmp_path)
+    assert run_shorts(video) == EXIT_OK
+    before, ran = snapshot(tmp_path), len(runs)
+    capsys.readouterr()
+
+    assert run_shorts(video) == EXIT_USAGE
+    assert snapshot(tmp_path) == before and len(runs) == ran
+    error = capsys.readouterr().err
+    assert "--overwrite" in error
+    for name in ("Short1-Hook.mp4", "Short2-Two.mp4", "Hook_karaoke.ass", "Two_reframe.json"):
+        assert name in error
+
+    assert run_shorts(video, "--skip-alignment") == EXIT_USAGE
+    assert snapshot(tmp_path) == before
+
+
+def test_overwrite_replaces_the_files(monkeypatch, tmp_path):
+    overwrite_setup(monkeypatch, tmp_path)
+    video = tmp_path / "Clip.mp4"
+    video.write_bytes(b"")
+    write_srt(tmp_path)
+    assert run_shorts(video) == EXIT_OK
+    short = tmp_path / "shorts" / "Short1-Hook.mp4"
+    first = short.read_text(encoding="utf-8")
+    assert run_shorts(video, "--overwrite") == EXIT_OK
+    assert short.read_text(encoding="utf-8") != first
+
+
+def test_one_existing_side_file_stops_the_whole_run(monkeypatch, tmp_path, capsys):
+    runs = overwrite_setup(monkeypatch, tmp_path)
+    video = tmp_path / "Clip.mp4"
+    video.write_bytes(b"")
+    write_srt(tmp_path)
+    (tmp_path / "auto").mkdir()
+    (tmp_path / "auto" / "Two_karaoke.ass").write_text("kept", encoding="utf-8")
+
+    assert run_shorts(video, "--json") == EXIT_USAGE
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False and payload["exit_code"] == EXIT_USAGE
+    assert payload["existing_files"] == [str(tmp_path / "auto" / "Two_karaoke.ass")]
+    assert "--overwrite" in payload["error"]
+    assert payload["llm_cost_usd"] == 0.0 and "wall_time_s" in payload
+    assert not runs and not (tmp_path / "shorts").exists()
+
+
+def test_existing_openshorts_work_files_stop_before_docker(monkeypatch, tmp_path, capsys):
+    overwrite_setup(monkeypatch, tmp_path, extra="engine: openshorts\n")
+    monkeypatch.setattr(sg, "version_in_use", lambda *args: pytest.fail("docker was asked"))
+    video = tmp_path / "Clip.mp4"
+    video.write_bytes(b"")
+    write_srt(tmp_path)
+    work = tmp_path / "auto" / "Hook_openshorts"
+    work.mkdir(parents=True)
+    (work / "framed.mp4").write_bytes(b"old")
+
+    assert run_shorts(video) == EXIT_USAGE
+    assert "framed.mp4" in capsys.readouterr().err
+    assert (work / "framed.mp4").read_bytes() == b"old"
+
+
+def test_a_linked_video_gets_its_shorts_beside_the_link(monkeypatch, tmp_path):
+    overwrite_setup(monkeypatch, tmp_path)
+    real, trial = tmp_path / "real", tmp_path / "trial"
+    real.mkdir()
+    trial.mkdir()
+    (real / "Clip.mp4").write_bytes(b"")
+    write_srt(real)
+    (trial / "Clip.mp4").symlink_to(real / "Clip.mp4")
+    assert run_shorts(real / "Clip.mp4") == EXIT_OK
+    before = snapshot(real)
+
+    assert run_shorts(trial / "Clip.mp4") == EXIT_OK
+    assert (trial / "shorts" / "Short1-Hook.mp4").is_file()
+    assert (trial / "auto" / "Hook_karaoke.ass").is_file()
+    assert snapshot(real) == before
+
+
+def test_the_srt_beside_the_link_wins_over_the_one_beside_its_target(tmp_path):
+    real, trial = tmp_path / "a" / "real", tmp_path / "b" / "trial"
+    real.mkdir(parents=True)
+    trial.mkdir(parents=True)
+    (real / "Clip.mp4").write_bytes(b"")
+    link = trial / "Clip.mp4"
+    link.symlink_to(real / "Clip.mp4")
+    (real / "Clip_RO.srt").write_text("real", encoding="utf-8")
+    assert sg.find_file(link, "Clip_RO.srt", "subtitles", "--srt", interactive=False) == real / "Clip_RO.srt"
+    (trial / "Clip_RO.srt").write_text("trial", encoding="utf-8")
+    assert sg.find_file(link, "Clip_RO.srt", "subtitles", "--srt", interactive=False) == trial / "Clip_RO.srt"

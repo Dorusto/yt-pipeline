@@ -95,7 +95,7 @@ Note: Whisper accepts `.mp4` directly — no separate audio export needed.
 
 Each chain step is also a standalone script (`transcribe.py`, `correct_srt.py`, `translate_srt.py`, `thumbnail.py`, `metadata.py`) when only one of them is needed. `analyze_srt.py` metadata generation is deprecated since 2026-09-06 (a generic transcript-only model can't see the narrative decisions already made — angle, what got cut, pre-selected Shorts moments) and is not part of the chain; the script itself stays (client now points at OpenRouter, see below). `shorts_generator.py` (video cropping + karaoke burn-in) is unaffected — it does no text generation.
 
-Outputs: the publish chain writes under `--project`; `translate_srt.py` and `shorts_generator.py` save next to the video file.
+Outputs: the publish chain writes under `--project`; `translate_srt.py` and `shorts_generator.py` save next to the video file (beside the link when the video is a link). `shorts_generator.py` replaces nothing without `--overwrite`: it lists the files that exist and exits 2.
 
 ### Scripts
 
