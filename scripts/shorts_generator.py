@@ -59,6 +59,7 @@ CONFIG_PATH = SCRIPT_DIR / "shorts_config.yaml"
 PHRASE_END_CHARS = (".", "!", "?", "…")
 PHRASE_GAP_S = 0.6
 LINE_MAX_CHARS = 18
+MIN_WORD_S = 0.08
 CAPTION_MAX_LINES = 2
 DEFAULT_SAFE_ZONE_FRAC = 0.33
 DEFAULT_SCALE_ACTIVE_WORD = False
@@ -542,8 +543,85 @@ def words_for_segment(words: list, start: float, end: float) -> list:
     ]
 
 
+def enforce_min_word_duration(words: list, duration: float) -> list:
+    """
+    Give every word at least ``MIN_WORD_S``, keeping the times ordered inside ``[0, duration]``.
+
+    A run of touching short words takes the free time around it first, then the
+    spare time of the longer neighbour, then of the other one. Neighbours left
+    with no spare time join the run, so time can come from further away. A
+    segment too short for all its words is shared evenly.
+    """
+    fitted = []
+    previous_end = 0.0
+    for word in words:
+        start = min(max(word["start"], previous_end), duration)
+        previous_end = min(max(word["end"], start), duration)
+        fitted.append({"word": word["word"], "start": start, "end": previous_end})
+
+    def is_short(word):
+        return word["end"] - word["start"] < MIN_WORD_S - 1e-9
+
+    first = 0
+    while first < len(fitted):
+        if not is_short(fitted[first]):
+            first += 1
+            continue
+        last = first
+        while (
+            last + 1 < len(fitted)
+            and is_short(fitted[last + 1])
+            and fitted[last + 1]["start"] - fitted[last]["end"] <= 1e-9
+        ):
+            last += 1
+        low, high = first, last
+        left, right = fitted[low]["start"], fitted[high]["end"]
+        while True:
+            before = fitted[low - 1] if low > 0 else None
+            after = fitted[high + 1] if high + 1 < len(fitted) else None
+            missing = (high - low + 1) * MIN_WORD_S - (right - left)
+
+            take = max(min(missing, (after["start"] if after else duration) - right), 0.0)
+            right += take
+            missing -= take
+            take = max(min(missing, left - (before["end"] if before else 0.0)), 0.0)
+            left -= take
+            missing -= take
+
+            donors = [(word, edge) for word, edge in ((before, "end"), (after, "start")) if word]
+            donors.sort(key=lambda donor: donor[0]["end"] - donor[0]["start"], reverse=True)
+            for donor, edge in donors:
+                spare = donor["end"] - donor["start"] - MIN_WORD_S
+                take = max(min(missing, spare), 0.0)
+                if not take:
+                    continue
+                missing -= take
+                if edge == "end":
+                    donor["end"] -= take
+                    left = donor["end"]
+                else:
+                    donor["start"] += take
+                    right = donor["start"]
+
+            if missing <= 1e-9 or not (before or after):
+                break
+            if before:
+                low -= 1
+                left = before["start"]
+            if after:
+                high += 1
+                right = after["end"]
+
+        step = (right - left) / (high - low + 1)
+        for offset, word in enumerate(fitted[low:high + 1]):
+            word["start"] = left + offset * step
+            word["end"] = right if low + offset == high else left + (offset + 1) * step
+        first = high + 1
+    return fitted
+
+
 def align_srt_words(srt_segments: list, timed_words: list, duration: float) -> list:
-    """Return the SRT tokens with the words file's times (the SRT text wins)."""
+    """Return the SRT tokens with the words file's times (the SRT text wins), none under ``MIN_WORD_S``."""
     srt_tokens = [token for segment in srt_segments for token in segment["text"].split()]
     word_tokens = [word["word"] for word in timed_words]
 
@@ -588,7 +666,7 @@ def align_srt_words(srt_segments: list, timed_words: list, duration: float) -> l
                 "end": left + (offset + 1) * step,
             })
         previous_end = right
-    return aligned
+    return enforce_min_word_duration(aligned, float(duration))
 
 
 def karaoke_settings(config: dict):
