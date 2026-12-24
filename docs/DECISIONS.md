@@ -4,6 +4,32 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-24] Audit: keep, connect or adopt per segment, and a check on a real clip
+
+**Context:** the scripts grew faster than they were proven, and the owner could not tell
+what works. Several segments also have mature open-source alternatives.
+
+**Options:** (A) keep building on every segment; (B) replace segments with ready-made
+tools straight away; (C) decide per segment, compare on the same clip before replacing
+anything, and freeze what is not proven. For the way of working: adopt a spec-driven
+tool (OpenSpec, Superpowers, Spec Kit, BMAD) or add a check line to every issue.
+
+**Decision:** C, with the check line. The segments, their cards, the candidates and the
+order of work are in [`reports/AUDIT-2026-12.md`](reports/AUDIT-2026-12.md). No paid
+subscription and no required API key; the host agent or a local model does the
+reasoning. The holiday director and the web app are frozen: no new features until #190.
+
+**Why not A or B:** A repeats the problem. B trusts documentation: the candidates were
+read, not run, and several lack Romanian, need a key or crop with a fixed frame.
+
+**Why no spec tool:** each adds documents next to `RULES.md`, `DECISIONS.md` and the
+briefs, and none shows whether a tool works on real footage.
+
+**Consequence:** four new rules in `RULES.md` under *Checks on real clips*; issues
+#181-#191; the director issues #119, #124, #125 and #126 leave the v0.4.0 milestone. No code changed.
+
+---
+
 ## [2026-12-24] Shorts: smooth crop, minimum highlight, publishing sheet; right-aligned thumbnail text (from-clip lot #170, #178, #171, #175)
 
 **Context:** four problems found while publishing one real clip. #170: the
