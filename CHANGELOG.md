@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mode B: `edit_select.py` writes `chapters.json` for the new cut when a selection span carries `chapter: "<title>"` — the first span with a new title starts a chapter, each start is the kept length before it on the new timeline, and `--chapters-out` overrides the path next to `--out`.
 - Publish kit: `metadata.py` writes `titles_en` (3 English titles, same order as `titles`) into `metadata.json` and shows them under `## Titles (EN)` in `metadata.md`; `studio.md` gains an English title block matched to the chosen Romanian title by index and a Tags-for-Shorts block.
 - Mode B: `mode_b.py --no-screen` (or `mode_b.screen_dir: none`, any case) ignores the screen folder and pairs no screen file in both layouts and with `--check`; a flagged screen file's warning suggests `--no-screen`, and a manifest that changed since the previous run (screen pairs added or removed, a new camera file) keeps the previous `edit.json`, `chapters.json` and `project.fcproj` aside as `<stem>.before-<stamp><suffix>` (listed in `kept_previous`), so the owner's FilmCraft cuts in `project.fcproj` survive and the missing files rebuild.
+- Shorts: `shorts_kit.py` writes `shorts.md` next to the rendered Shorts — per Short the title, description with the main video link and hashtags, tags, pinned comment, a suggested publish date and time and the Studio steps; `shorts_rank.py` asks for `hashtags` and `pinned_comment` per candidate in the same model pass, both optional.
+- Thumbnail: `thumbnail.py --align right` ends the title and every keyword line at the brand `layout.text_right_x`; the default stays `left`.
 
 ### Changed
 
@@ -27,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Shorts: the vertical crop follows the speaker smoothly — head movements of up to 15 px are ignored and the rest is eased over 2 s, one position per frame, instead of 40 keyframes joined by straight lines.
+- Shorts: with `--words`, every caption word is highlighted for at least 80 ms, so a word missing from the words file is no longer shown without a highlight.
 - Entry points: `bin/yt` runs `scripts/yt.py` with `<repo>/.venv/bin/python` when it is executable, else `python3`, and every `scripts/*.py --help` works without `cv2`/`numpy` installed (lazy imports inside the functions that need them); `doctor.py` names the interpreter it checked in the `python_deps` detail.
 - Entry points: a tool started with a Python that lacks a third-party package prints one line naming the package and the interpreter (and the venv command when the repo venv exists) and exits 2 instead of a traceback; `--json` gives the usual error object.
 - Shorts: `shorts_generator.py --words` accepts the publish `_words.json` (the Whisper result object) as well as the flat timeline list, and with a words file the burned caption text comes from the corrected SRT while the word times come from the words file, aligned with `difflib` on normalised tokens.

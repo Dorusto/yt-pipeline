@@ -31,7 +31,7 @@ for the rules that depend on review alone (no program can check them).
 | Editing grammar — Mode B cut rules | `tests/test_rough_cut.py` |
 | Editing grammar — cut_review.yaml phone review | `tests/test_rough_cut.py` |
 | Editing grammar — chapters.json chapter source of truth | `tests/test_chapters.py` |
-| Editing grammar — shorts_candidates.json ranked Shorts | `tests/test_shorts_rank.py` |
+| Editing grammar — shorts_candidates.json ranked Shorts | `tests/test_shorts_rank.py`, `tests/test_shorts_kit.py` |
 | Editing grammar — directors record a reason per candidate | `tests/test_decisions.py` |
 | Editing grammar — edit.json records the music track | `tests/test_decisions.py` |
 | Editing grammar — router is deterministic | `tests/test_router.py` |
@@ -81,11 +81,11 @@ for the rules that depend on review alone (no program can check them).
 | Safety rules — watchdog thresholds and no-commit clock | `tests/test_agent_watchdog.py` |
 | Safety rules — skills change with their scripts | `tests/test_docs_in_step.py` |
 | Safety rules — short docstrings allowed, no inline comments | review |
-| Safety rules — Short word timestamps from the timeline words | `tests/test_subs_from_edit.py` |
+| Safety rules — Short word timestamps from the timeline words | `tests/test_subs_from_edit.py`, `tests/test_shorts_generator.py` |
 | Safety rules — corrections capitalised variant | `tests/test_correct_srt.py` |
 | Safety rules — publish.py verify step | `tests/test_publish.py` |
 | Safety rules — manual-upload kit is its own tool | `tests/test_publish_kit.py` |
-| Safety rules — reframe moving crop path | `tests/test_reframe.py` |
+| Safety rules — reframe moving crop path | `tests/test_reframe.py`, `tests/test_smooth_crop.py` |
 | Safety rules — every tool standalone with --help and --json | `tests/test_tool_contract.py` |
 | Safety rules — no blocking prompt | `tests/test_shorts_generator.py` |
 | Safety rules — tool-to-tool subprocess calls limited | review |

@@ -4,6 +4,46 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-24] Shorts: smooth crop, minimum highlight, publishing sheet; right-aligned thumbnail text (from-clip lot #170, #178, #171, #175)
+
+**Context:** four problems found while publishing one real clip. #170: the
+vertical crop moved in jerks; on that clip's three Shorts the crop speed jumped
+by 14-28 px/s between two frames and the direction reversed 7-14 times. The
+path followed small head movements, `simplify_points` joined 40 keyframes with
+straight lines, and ffmpeg's `crop` moves in 2 px steps on yuv420p. #178: a word
+missing from the words file could get 0 s. #171: nothing readable to publish the
+Shorts from. #175: the thumbnail text was always left aligned.
+
+**Options for #170 (adopt before building):** (A) port AutoFlip's kinematic path
+solver (Google, Apache-2.0, C++); (B) copy the smooth-damp follower of
+auto-vertical-reframe (MIT); (C) take only the dead-zone idea from AutoFlip and
+ease the whole path with a centred window. OpenShorts (MIT) starts and stops the
+crop at a constant speed; pyautoflip (MIT) needs torch and insightface.
+
+**Decision:** C, chosen by the owner. `scripts/common/smooth_crop.py` applies a
+15 px dead zone and a zero-phase 2 s Hann ease, one position per frame;
+`shorts_generator.py` sends the positions to `crop@face` with `sendcmd` and
+`exact=1`, in both layouts. On the three Shorts the speed change per frame drops
+to at most 0.6 px/s with 0-2 reversals (on the float path; the rendered crop
+moves in whole pixels). `reframe.py` and the recap's vertical render are
+unchanged. #178: `enforce_min_word_duration` gives every aligned word at least
+80 ms, from the free gap first, then from the longer neighbour. #171:
+`shorts_kit.py` writes `shorts.md`; `shorts_rank.py` returns optional `hashtags`
+and `pinned_comment` in the same model pass, with the main video's metadata as
+the fallback. #175: `thumbnail.py --align right`, a flag because the side
+depends on the photo, not on the brand.
+
+**Why not A or B:** with the settings tried, A held the crop completely still on
+this clip, and the owner wants the crop to keep moving; B still starts visibly
+(up to 10 px/s between two frames). A Short is rendered offline, so the whole
+path is known and a centred window needs no follower.
+
+**Consequence:** a fast move is eased over 2 s, so the crop starts before it and
+arrives after it, and it may sit up to 15 px off the face. No code was copied
+and there is no new dependency.
+
+---
+
 ## [2026-12-22] Mode B can ignore the screen folder (V040U lot #164)
 
 **Context:** Issue #164: a folder with a junk `ecran/` folder (or a screen file
