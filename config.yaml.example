@@ -62,6 +62,33 @@ llm_budget_usd: 5.0
 # Backend used by scripts/common/llm.py: openrouter or mock.
 llm_backend: openrouter
 
+# Optional backend per role group, overriding llm_backend: agent, local or api.
+# Groups: vision (describe.py), translation (translate_srt.py) and text (every
+# other model call, the director included). A group left out keeps llm_backend,
+# and a role never moves to another backend when its own one fails.
+#   agent: the coding agent running the tool answers. The tool writes prompt
+#     files (and the frames, for vision) into a folder and stops; answer them and
+#     run the same command again. No key, cost 0. The folder is
+#     YT_AGENT_ANSWERS or agent.answers_dir; setting the variable sends every
+#     role to the agent, whatever is written here.
+#   local: an OpenAI-compatible server (Ollama, llama.cpp). No key, cost 0; needs
+#     local.base_url and local.models.<group>. Vision needs a model that reads images.
+#   api: OpenRouter with OPENROUTER_API_KEY and the ids under models.
+# describe.py --backend and llm_director.py --model do not reach a local model:
+# --backend replaces this block, and a local role always runs local.models.
+# backends:
+#   text: api
+#   vision: api
+#   translation: local
+# local:
+#   base_url: http://localhost:11434/v1
+#   models:
+#     text: <text-model>
+#     vision: <vision-model>
+#     translation: <translation-model>
+# agent:
+#   answers_dir: <answers-folder>
+
 # Optional Shorts layout policy for scripts/shorts_rank.py: auto, on or off.
 # auto (default) writes 'split' only when the session has a camera and a screen
 # recording and the screen shows something during the candidate; on writes

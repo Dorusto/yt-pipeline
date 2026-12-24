@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Vision model interface: JPEG frames and a prompt in, model text out.
 
-Model backends are config, not code (VISION, principle 6): ``llm_backend`` in
-``config.yaml`` picks the OpenRouter cloud client or the offline mock, and the
-default model id is ``models.vision``. One request describes one segment — three
+Model backends are config, not code (VISION, principle 6): ``backends.vision``,
+else ``llm_backend``, in ``config.yaml`` picks OpenRouter, a local server, the
+host agent or the offline mock, and the default model id is ``models.vision``
+(``local.models.vision`` for a local server). One request describes one segment — three
 frames in order with timestamps, the motion label and the question — and returns
 the model's raw text; parsing and schema validation stay in the calling tool.
 
@@ -13,6 +14,7 @@ to the shared spend ledger with the per-run ``llm_budget_usd`` cap.
 
 from dataclasses import dataclass, field
 
+from common.config import backend_for
 from common.llm import LLMResponse, make_client
 
 VISION_ROLE = "vision"
@@ -72,7 +74,7 @@ class VisionModel:
 
 
 class OpenRouterVisionModel(VisionModel):
-    """Cloud vision through the OpenRouter chat completions API."""
+    """Vision through the shared LLM client: OpenRouter, a local server or the host agent."""
 
     def __init__(self, client=None, config=None, ledger_path=None):
         self.config = config
@@ -154,17 +156,19 @@ class MockVisionModel(VisionModel):
 
 
 def make_vision_model(config=None, ledger_path=None, client=None):
-    """Build the vision backend selected by ``llm_backend`` in the config."""
+    """Build the vision backend the config selects for the vision role."""
     if client is not None:
         return OpenRouterVisionModel(client=client, config=config, ledger_path=ledger_path)
     if config is None:
         from common.config import load_config
 
         config = load_config()
-    backend = config.get("llm_backend")
-    if backend == "mock":
+    backend = backend_for(config, VISION_ROLE)
+    # A configured mock stays the mock even with YT_AGENT_ANSWERS set for the text steps.
+    named = (config.get("backends") or {}).get("vision")
+    if backend == "mock" or (named is None and config.get("llm_backend") == "mock"):
         return MockVisionModel(config=config, ledger_path=ledger_path)
-    if backend == "openrouter":
+    if backend in ("openrouter", "local", "agent"):
         return OpenRouterVisionModel(config=config, ledger_path=ledger_path)
     raise VisionError(f"unknown llm_backend '{backend}'")
 

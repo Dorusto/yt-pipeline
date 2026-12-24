@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Model backend per role: `backends` in the config names `agent`, `local` (an OpenAI-compatible server such as Ollama or llama.cpp, no key, cost 0) or `api` for the `text`, `vision` and `translation` roles; `describe.py` can hand its frames to the host agent. With no new config nothing changes (#184).
 - Tests: the suite runs in parallel with `pytest-xdist` (`python -m pytest -n 6 --dist worksteal`, `-n 4` in CI); a plain `pytest` still runs in one process.
 - Transcription coverage: `transcribe.py` runs Whisper with `condition_on_previous_text=False` by default (`--condition-on-previous-text` or `transcribe.condition_on_previous_text` restores it) and re-transcribes audible stretches with no real words longer than `transcribe.coverage_min_gap_s` (20 s by default), reporting the gaps it could not fill in `coverage_gaps`/`warnings`; `mode_b.py` surfaces them before the rough cut.
 - Subs from export: `subs_from_export.py` builds the Romanian `.srt` and the timeline `_words.json` from the exported audio itself (or an existing Whisper result JSON) — stock phrases (built-in plus `subs.stock_phrases` plus `--stock-phrases FILE`), looping segments and every word inside a `--drop-range` are dropped, and the kept words are packed with the same cue helpers `subs_from_edit.py` uses.
