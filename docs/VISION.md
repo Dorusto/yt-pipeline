@@ -1,8 +1,8 @@
-# VISION — AI Director
+# VISION — yt-pipeline
 
-Where yt-pipeline is going next: from a set of scripts that process an already-edited clip to an AI editor that understands raw footage, takes a brief in plain language and produces an edit you preview and adjust in the browser, rendered on the homelab. Kdenlive stays available as an optional export.
+yt-pipeline is a plugin for a coding agent, first Claude Code, that takes a spoken clip from raw recording to a published video. The agent does the thinking, the tools do the work, and the person chooses and approves.
 
-Target: beat DJI Mimo / GoPro Quik on action footage and Opus Clip / Descript on talking-head, without subscriptions or cloud lock-in.
+Sections 1 to 6 are the plan of October 2026 for the AI Director and the web app. Both are frozen (section 0); the plan stays as the reference for when they are taken up again.
 
 Prior art and reasoning: [`research/prior-art.md`](research/prior-art.md), [`research/ai-editors-features.md`](research/ai-editors-features.md) and [`research/rendering-and-audio.md`](research/rendering-and-audio.md). Status per phase: [`ROADMAP.md`](ROADMAP.md), section *AI Director track*.
 
@@ -10,9 +10,15 @@ Prior art and reasoning: [`research/prior-art.md`](research/prior-art.md), [`res
 
 ## 0. Goal and focus (read first)
 
-**Goal:** a director that helps the owner publish holiday recaps and YouTube clips.
+**Goal:** the owner publishes the next spoken clip with yt-pipeline, from the recording to the publish kit, inside one agent session and without a call to a paid model API.
 
-**Focus rule:** a change goes in only if it helps publish the next clip with the director. Everything else becomes an issue with no milestone and waits.
+**In the centre:** the talking-head cut, subtitles and translation, titles and description, the thumbnail, Shorts, the dubbed voice track, the private upload.
+
+**Frozen:** the holiday director and the web app. No new features; nothing is removed before the comparison in #190.
+
+**Settings:** one config file, filled in by a conversation at the first start (#129). The host agent answers the model steps (#123); a local model or a paid API such as OpenRouter is a choice (#184). A web settings page (#107) waits with the web app.
+
+**Focus rule:** a change goes in only if it helps publish the next spoken clip. Everything else becomes an issue with no milestone and waits.
 
 **Versions:** the GitHub milestones are the source of truth. The current version is the lowest open milestone; a lot works only on that milestone's issues and adds nothing outside it.
 

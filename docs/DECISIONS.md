@@ -4,6 +4,20 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-26] Direction: a plugin for the spoken clip
+
+**Context:** the documents disagreed. VISION aimed at a holiday director with a browser editor, the December audit froze both, and the only open issues of v0.4.0 were about the web app. The published clips used the talking-head cut, the subtitles, the publish texts, the thumbnail and Shorts.
+
+**Options:** (A) a plugin for a coding agent, for the spoken clip; (B) the holiday director first; (C) a standalone web application.
+
+**Decision:** A, chosen by the owner. The host agent does the reasoning, the tools do the work, the person approves. A paid model API becomes a choice in the config.
+
+**Why not B or C:** neither has made a published clip, and C needs a model key and an interface that an agent already provides.
+
+**Consequence:** VISION §0 and ROADMAP say this; #127 and #128 leave v0.4.0. The director and the web app stay in the repository, frozen, until #190. No code changed: the default backend is still `openrouter` until #123.
+
+---
+
 ## [2026-12-26] Upload a video without speech: `--video`, not a kit without a subtitle (#216)
 
 **Context:** a Short without words has no subtitle and no `studio.md`, and the upload required both.
