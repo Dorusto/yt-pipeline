@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Private YouTube upload: `youtube_upload.py --video FILE --title TEXT --description TEXT` uploads a video without speech, with no kit and no subtitle; always private, like a kit (#216).
 - Publish chain: `publish.py --omit PART[,PART]` leaves fixed description parts out for one clip, handed to `metadata.py` (part of #142).
 - Private YouTube upload (optional): `youtube_upload.py` sends a publish kit through youtubeuploader, always private and without notifying subscribers, with one subtitle and optionally a category (`--category`) and an existing playlist (`--playlist`); `publish.py --kit --upload` runs it as the last step. Guide: `docs/guides/youtube-upload.md` (#186).
 - Dubbing (experimental): `dub.py` makes a voice track in another language from the finished video and its subtitle, with a local cloned voice (Qwen3-TTS or Chatterbox) over the music and effects that Demucs keeps; Whisper checks every take, words are never cut, and it writes the dubbed MP4 (picture copied), the audio alone and `dub.json`. Setup: `docs/guides/dub.md` (#147).

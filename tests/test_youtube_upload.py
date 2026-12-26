@@ -31,7 +31,8 @@ if "-thumbnail" in args:
     print("Uploading thumbnail " + args["-thumbnail"])
     if mode == "bad_thumbnail":
         sys.exit("error making YouTube API call: forbidden")
-print("Uploading caption " + args["-caption"])
+if "-caption" in args:
+    print("Uploading caption " + args["-caption"])
 if mode == "bad_caption":
     sys.exit("error inserting caption: forbidden")
 for number, name in enumerate(json.loads(Path(args["-metaJSON"]).read_text()).get("playlistIds", [])):
@@ -284,3 +285,120 @@ def test_the_category_is_sent_only_when_given(setup, capsys):
     assert chosen["metadata"]["categoryId"] == "28"
     with pytest.raises(SystemExit):
         run(setup, capsys, "--dry-run", "--category", "Education")
+
+
+TEXTS = ("--title", "One minute of rain", "--description", "No talking.\nOnly rain.")
+
+
+def video_argv(setup, video, *extra):
+    private = setup["private"]
+    return [
+        "--video", str(video),
+        "--uploader", str(private / "youtubeuploader"),
+        "--secrets", str(private / "client.json"),
+        "--token", str(private / "token.json"),
+        "--json", *extra,
+    ]
+
+
+def run_video(setup, capsys, video, *extra):
+    capsys.readouterr()
+    code = youtube_upload.main(video_argv(setup, video, *extra))
+    return code, json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+
+
+@pytest.fixture
+def short(tmp_path):
+    folder = tmp_path / "shorts"
+    folder.mkdir()
+    video = folder / "rain.mp4"
+    video.write_bytes(b"video")
+    return video
+
+
+def test_a_video_without_speech_goes_up_with_only_its_texts(setup, short, capsys):
+    code, summary = run_video(setup, capsys, short, *TEXTS, "--category", "24", "--playlist", "PLfirst_list-01")
+    assert code == EXIT_OK and summary["video_id"] == "abc123"
+    args = sent_args(setup)
+    assert "-caption" not in args and "-thumbnail" not in args
+    assert value_after(args, "-filename") == str(short)
+    assert value_after(args, "-privacy") == "private" and "-notify=false" in args
+    assert value_after(args, "-language") == "ro"
+    meta = json.loads((short.parent / "rain.mp4.youtube_meta.json").read_text(encoding="utf-8"))
+    assert meta == {
+        "title": "One minute of rain", "description": "No talking.\nOnly rain.", "privacyStatus": "private",
+        "language": "ro", "playlistIds": ["PLfirst_list-01"], "categoryId": "24",
+    }
+    saved = json.loads((short.parent / "rain.mp4.youtube_upload.json").read_text(encoding="utf-8"))
+    assert saved["sent"] == {"video": "rain.mp4", "playlist PLfirst_list-01": "PLfirst_list-01"}
+    assert saved["not_sent"] == {}
+
+
+def test_a_video_dry_run_shows_the_texts_and_writes_nothing(setup, short, capsys, monkeypatch):
+    monkeypatch.setattr(youtube_upload.subprocess, "Popen", lambda *a, **k: pytest.fail("ran"))
+    code, summary = run_video(setup, capsys, short, *TEXTS, "--dry-run")
+    assert code == EXIT_OK and summary["metadata"]["title"] == "One minute of rain"
+    assert summary["files"] == {"video": str(short), "caption": None, "thumbnail": None}
+    assert "-caption" not in summary["command"]
+    assert list(short.parent.iterdir()) == [short]
+
+
+def test_two_videos_in_one_folder_do_not_block_each_other(setup, short, capsys):
+    other = short.with_name("wind.mp4")
+    other.write_bytes(b"video")
+    assert run_video(setup, capsys, short, *TEXTS)[0] == EXIT_OK
+    assert run_video(setup, capsys, other, *TEXTS)[0] == EXIT_OK
+    code, error = run_video(setup, capsys, short, *TEXTS)
+    assert code == EXIT_USAGE and "already uploaded" in error["error"]
+    assert run_video(setup, capsys, short, *TEXTS, "--again")[0] == EXIT_OK
+
+
+@pytest.mark.parametrize(
+    "extra, message",
+    [
+        ((), "needs --title and --description"),
+        (("--title", "a" * 101, "--description", "x"), "101 characters"),
+        (("--title", "x", "--description", "a" * 5001), "5001 characters"),
+        (("--title", " ", "--description", "x"), "--title is empty"),
+        ((*TEXTS, "--caption-language", "en"), "--caption-language"),
+    ],
+)
+def test_bad_video_input_is_refused_before_anything_runs(setup, short, capsys, extra, message):
+    code, error = run_video(setup, capsys, short, *extra)
+    assert code == EXIT_USAGE and message in error["error"]
+    assert not (setup["private"] / "args.json").exists()
+
+
+def test_video_and_kit_do_not_mix(setup, short, capsys):
+    with pytest.raises(SystemExit):
+        run_video(setup, capsys, short, *TEXTS, "--kit", str(setup["kit"]))
+    code, error = run(setup, capsys, "--title", "Other")
+    assert code == EXIT_USAGE and "studio.md" in error["error"]
+
+
+def test_the_login_rules_hold_for_a_video(setup, short, capsys):
+    for folder in (short.parent, youtube_upload.REPO_ROOT):
+        code, error = run_video(setup, capsys, short, *TEXTS, "--token", str(folder / "token.json"))
+        assert code == EXIT_USAGE and "outside" in error["error"]
+    (setup["private"] / "token.json").unlink()
+    code, error = run_video(setup, capsys, short, *TEXTS)
+    assert code == EXIT_USAGE and "--login" in error["error"]
+    assert not (setup["private"] / "args.json").exists()
+
+
+def test_a_kit_without_subtitles_is_still_refused(setup, capsys):
+    for path in setup["kit"].glob("*.srt"):
+        path.unlink()
+    code, error = run(setup, capsys)
+    assert code == EXIT_USAGE and "subtitles" in error["error"]
+
+
+def test_the_record_stays_true_without_a_caption(tmp_path):
+    plan = {
+        "video": tmp_path / "a.mp4", "thumbnail": tmp_path / "t.jpg", "caption": None, "by_hand": {},
+        "metadata": {"title": "T", "playlistIds": ["PLfirst_list-01"]},
+    }
+    before = youtube_upload.upload_record("id", plan, ["Uploading thumbnail t.jpg"], False)
+    assert sorted(before["not_sent"]) == ["playlist PLfirst_list-01", "thumbnail"]
+    after = youtube_upload.upload_record("id", plan, ["error: playlist ID PLfirst_list-01 doesn't exist"], False)
+    assert after["sent"] == {"video": "a.mp4", "thumbnail": "t.jpg"}

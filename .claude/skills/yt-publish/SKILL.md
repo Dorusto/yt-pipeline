@@ -164,8 +164,10 @@ yt publish_kit --project DIR --final-video FILE \
 ```bash
 yt youtube_upload --kit <video folder>/kit --dry-run --json
 yt youtube_upload --kit <video folder>/kit [--caption-language CODE] [--playlist ID_OR_LINK] [--category NUMBER] [--login] [--again] --json
+yt youtube_upload --video short.mp4 --title "TITLE" --description "TEXT" --dry-run --json
 ```
 
+- `--video FILE --title TEXT --description TEXT` is only for a video without speech (a Short with no words): no kit, no `studio.md`, no subtitle, no thumbnail and no tags. All the other rules are the same. It writes `<file name>.youtube_upload.json` (the record that blocks a second upload) and `<file name>.youtube_meta.json` next to the video. `--caption-language` does not go with it, and `--title`/`--description` do not go with `--kit`.
 - Run the dry run first and show the owner the result. Upload only after a clear yes, and use `--login` or `--again` only when the owner asks.
 - What goes up is what `studio.md` says (title, description per language, tags), the video, `thumbnail.jpg` and one subtitle (the clip language unless `--caption-language`). The other subtitles are listed in `by_hand`: tell the owner to add them in Studio.
 - Settings: `--uploader`, `--secrets`, `--token`, else `YT_PIPELINE_YOUTUBE_UPLOADER`, `_SECRETS`, `_TOKEN`, else `youtube.uploader`, `.client_secrets`, `.token`. The two files must be outside the repository, the kit and the video folder.
