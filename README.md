@@ -20,7 +20,7 @@ model is an option in the config. Every step is a separate command you can run a
 | Thumbnail | `thumbnail`, `thumbnail_concepts` | 60 % | an automatic check of the picture |
 | Shorts | `shorts_rank`, `shorts_generator`, `shorts_kit` | 60 % | steadier framing by default |
 | Private upload to YouTube | `youtube_upload` | 60 % | use on a published clip |
-| Voice track in another language | `dub` | 60 % | use on a published clip |
+| Voice track in another language | `dub` | 80 % | a test on a clean computer |
 | Background removal | `matte` | 20 % | a check on a real clip |
 | B-roll search in your own footage | planned | 0 % | the tool (#189) |
 | Holiday director (frozen) | `recap`, `llm_director`, `render` | 20 % | a comparison with other tools (#190) |

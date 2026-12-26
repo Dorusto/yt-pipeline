@@ -23,14 +23,14 @@ When records disagree or say nothing, the answer is no.
 | Thumbnail | yes | yes | yes | no (#75) | no | 60 % |
 | Shorts | yes | yes | yes | no (#196) | no | 60 % |
 | Private upload to YouTube | yes | yes | no | yes | no | 60 % |
-| Voice track in another language | yes | yes | no | yes | no | 60 % |
+| Voice track in another language | yes | yes | yes | yes | no | 80 % |
 | Background removal | yes | no | no | no | no | 20 % |
 | B-roll search in your own footage | no | no | no | no | no | 0 % |
 | Holiday director (frozen) | yes | no | no | no | no | 20 % |
 | Web app (frozen) | yes | yes | no | no | no | 40 % |
 
 Sources, 2026-12-26: [the December audit](reports/AUDIT-2026-12.md), [`RELEASES.md`](RELEASES.md),
-#186 (upload), #147 (voice track), the open issues. The director's row is about the
+#186 (upload), #147 and the owner (voice track, on a public clip), the open issues. The director's row is about the
 version since v0.3.0, which the owner has not checked on a real clip. *Elsewhere* waits
 for the clean-install test (#121).
 
