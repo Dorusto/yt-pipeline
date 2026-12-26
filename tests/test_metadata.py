@@ -4,6 +4,7 @@ import json
 import pytest
 
 import metadata
+import publish_kit
 from common.config import ConfigError
 from common.llm import MockClient
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
@@ -725,6 +726,36 @@ def test_chapters_file_overrides_model(tmp_path, monkeypatch):
     assert "00:00:02 FileThree" in text
     assert "ModelIntro" not in text
     assert "ModelEnd" not in text
+
+
+def test_chapters_file_title_en_reaches_the_draft_and_the_kit(tmp_path, monkeypatch):
+    chapters_file = write_chapters(
+        tmp_path,
+        [
+            {"start_s": 0.0, "title": "FileOne", "title_en": "English one"},
+            {"start_s": 1.0, "title": "FileTwo"},
+        ],
+    )
+    code, out = run_main(tmp_path, monkeypatch, FULL, extra=["--chapters", str(chapters_file)])
+    assert code == 0
+    payload = json.loads((tmp_path / "out" / "metadata.json").read_text(encoding="utf-8"))
+    assert payload["chapters"] == [
+        {"timestamp": "00:00:00", "title": "FileOne", "title_en": "English one"},
+        {"timestamp": "00:00:01", "title": "FileTwo"},
+    ]
+    draft = out.read_text(encoding="utf-8")
+    assert "## Chapters (EN)\n00:00:00 English one\n00:00:01 FileTwo" in draft
+    descriptions = publish_kit.full_descriptions(payload, ["ro", "en"])
+    assert descriptions["en"].endswith("00:00 English one\n00:01 FileTwo")
+    assert descriptions["ro"].endswith("00:00 FileOne\n00:01 FileTwo")
+
+
+@pytest.mark.parametrize("title_en", ["", "x" * 41])
+def test_chapters_file_bad_title_en_exits_2(tmp_path, monkeypatch, capsys, title_en):
+    chapters_file = write_chapters(tmp_path, [{"start_s": 0.0, "title": "A", "title_en": title_en}])
+    code, _ = run_main(tmp_path, monkeypatch, FULL, extra=["--chapters", str(chapters_file)])
+    assert code == EXIT_USAGE
+    assert "title_en" in capsys.readouterr().err
 
 
 def test_chapters_file_model_may_omit_chapters(tmp_path, monkeypatch):

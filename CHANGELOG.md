@@ -40,6 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Publish chain: `publish.py --kit-title` also reaches `metadata.py` as `--title`, so the draft is written for the chosen title (#213).
+- Chapters: a `chapters.json` may carry `title_en` per chapter, as documented; it reaches `metadata.json`, the draft and the English chapter lines of the kit (#214).
 - Shorts pro mode: with real word times (`--words`) a pause cut no longer removes the quiet start or end of a word (#196).
 - Shorts: `shorts_generator.py` no longer overwrites existing Shorts or side files — it lists them and exits 2 unless `--overwrite` is given; with a linked video the outputs land beside the link (#202).
 - Web app: the model credit no longer shows as unknown for the first minutes after the computer starts (#200).

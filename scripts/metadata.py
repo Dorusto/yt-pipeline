@@ -245,7 +245,10 @@ def load_chapters_file(path):
     except ChaptersFileError as exc:
         raise MetadataError(str(exc))
     return [
-        {"timestamp": format_clock(chapter["start_s"]), "title": chapter["title"]}
+        {
+            "timestamp": format_clock(chapter["start_s"]),
+            **{key: chapter[key] for key in ("title", "title_en") if key in chapter},
+        }
         for chapter in document["chapters"]
     ]
 
