@@ -467,6 +467,7 @@ def run(
         "output": str(output_file),
         "titles": len(fields["titles"]),
         "chapters": len(chapters),
+        "chapters_source": "model" if file_chapters is None else "file",
         "tags": len(fields["tags"]),
         "wall_time_s": round(time.monotonic() - started, 3),
         "llm_cost_usd": get_client().spent_usd,
@@ -542,9 +543,10 @@ def main(argv=None):
     if args.json:
         print(json.dumps(summary))
     else:
+        origin = " from the chapters file" if summary["chapters_source"] == "file" else ""
         print(
             f"written: {summary['output']} "
-            f"({summary['titles']} titles, {summary['chapters']} chapters, {summary['tags']} tags)"
+            f"({summary['titles']} titles, {summary['chapters']} chapters{origin}, {summary['tags']} tags)"
         )
     return EXIT_OK
 

@@ -361,6 +361,13 @@ def test_channel_url_sent_to_model(tmp_path, monkeypatch):
     assert f"channel_url: {CHANNEL_URL}" in message
 
 
+def test_prompt_forbids_invented_facts_in_every_field():
+    prompt = metadata.DEFAULT_PROMPT.read_text(encoding="utf-8")
+    rule = next(line for line in prompt.splitlines() if "each factual claim" in line)
+    for word in ("titles", "descriptions", "tags", "chapters", "pinned comment", "transcript", "Context", "Links"):
+        assert word in rule
+
+
 def test_title_flag_puts_chosen_title_in_message(tmp_path, monkeypatch):
     srt, context = write_inputs(tmp_path)
     client = RecordingClient(text=json.dumps(FULL), config=CONFIG)
@@ -870,5 +877,14 @@ def test_chapters_file_json_summary(tmp_path, monkeypatch, capsys):
     assert code == 0
     summary = json.loads(capsys.readouterr().out)
     assert summary["chapters"] == 3
+    assert summary["chapters_source"] == "file"
     assert summary["wall_time_s"] >= 0
     assert summary["llm_cost_usd"] == 0.005
+
+
+def test_the_output_says_where_the_chapters_came_from(tmp_path, monkeypatch, capsys):
+    chapters_file = write_chapters(tmp_path, FILE_CHAPTERS)
+    assert run_main(tmp_path, monkeypatch, FULL, extra=["--chapters", str(chapters_file)])[0] == 0
+    assert "3 chapters from the chapters file" in capsys.readouterr().out
+    assert run_main(tmp_path, monkeypatch, FULL)[0] == 0
+    assert "2 chapters, " in capsys.readouterr().out

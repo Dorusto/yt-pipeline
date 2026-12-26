@@ -193,6 +193,12 @@ def test_kit_title_reaches_the_metadata_step(tmp_path):
     assert "--title" not in step_argv(tmp_path, "metadata", [])
 
 
+def test_omit_reaches_the_metadata_step(tmp_path):
+    argv = step_argv(tmp_path, "metadata", ["--omit", "subscribe,closing", "--omit", "members"])
+    assert [argv[i + 1] for i, word in enumerate(argv) if word == "--omit"] == ["subscribe,closing", "members"]
+    assert "--omit" not in step_argv(tmp_path, "metadata", [])
+
+
 def test_media_source_uses_transcribe(tmp_path, monkeypatch, capsys):
     project = tmp_path / "proj"
     recorder = Recorder()

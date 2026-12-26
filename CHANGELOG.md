@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Publish chain: `publish.py --omit PART[,PART]` leaves fixed description parts out for one clip, handed to `metadata.py` (part of #142).
 - Private YouTube upload (optional): `youtube_upload.py` sends a publish kit through youtubeuploader, always private and without notifying subscribers, with one subtitle and optionally a category (`--category`) and an existing playlist (`--playlist`); `publish.py --kit --upload` runs it as the last step. Guide: `docs/guides/youtube-upload.md` (#186).
 - Dubbing (experimental): `dub.py` makes a voice track in another language from the finished video and its subtitle, with a local cloned voice (Qwen3-TTS or Chatterbox) over the music and effects that Demucs keeps; Whisper checks every take, words are never cut, and it writes the dubbed MP4 (picture copied), the audio alone and `dub.json`. Setup: `docs/guides/dub.md` (#147).
 - Shorts pro mode: separate switches `pro_mode.cut_pauses` and `pro_mode.movement`, both on by default (#196).
@@ -32,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Metadata draft: the prompt asks that every factual claim in every written field comes from the transcript, the context or the links, not only in the intro; the output says when the chapters came from a chapters file (part of #142).
 - README: a "What works today" table with the state of the tools, taken from recorded checks, and a link to vote on open issues (#185).
 - Publish kit: the kit is written next to the final video (`<final video folder>/kit/`) instead of `<project>/publish-kit/`; a non-empty `kit/` folder that is not a publish kit (no `studio.md` starting with `# Studio kit`) is refused with exit 2 and nothing is deleted, and a publish kit whose first line names another clip than the current `--name` is refused the same way (exit 2, naming the folder and the other clip, nothing deleted).
 - FilmCraft export: `chapters.json` accepts hand-written files — `generated_at` and each chapter's `summary` are optional, so `start_s` + `title` per chapter is enough; a chapter without a summary gets an empty marker comment.
