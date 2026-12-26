@@ -545,6 +545,61 @@ def test_a_head_reaching_the_text_block_moves_the_portrait_out(tmp_path, capsys,
     assert any("head" in warning for warning in summary["warnings"])
 
 
+def portrait_run(tmp_path, capsys, name, *extra):
+    photo = synthetic_portrait(tmp_path / "cartoon_portrait.png")
+    out = tmp_path / name
+    assert thumbnail.main(base_args(photo, out) + ["--skip-cutout", "--psd", "--json", *extra]) == 0
+    layer = {item.name: item for item in PSDImage.open(out / "thumbnail.psd")}["portrait"]
+    return json.loads(capsys.readouterr().out), (layer.left, layer.top), out
+
+
+def test_the_portrait_shift_moves_the_person_and_the_glow(tmp_path, monkeypatch, capsys):
+    fake_model(monkeypatch)
+    texts = tmp_path / "texts.json"
+    texts.write_text(json.dumps({"en": {"title": "MY AI", "keyword": "AT HOME"}}), encoding="utf-8")
+    languages = ("--languages", "en", "--texts", str(texts))
+    plain, plain_layer, plain_out = portrait_run(tmp_path, capsys, "plain", *languages)
+    moved, moved_layer, moved_out = portrait_run(
+        tmp_path, capsys, "moved", *languages, "--portrait-shift-x", "60", "--portrait-shift-y", "-25"
+    )
+    before, after = plain["subject_bbox_px"], moved["subject_bbox_px"]
+    assert (after["left"] - before["left"], after["top"] - before["top"]) == (60, -25)
+    assert (after["width"], after["height"]) == (before["width"], before["height"])
+    assert (moved_layer[0] - plain_layer[0], moved_layer[1] - plain_layer[1]) == (60, -25)
+    assert moved["warnings"] == plain["warnings"]
+    skin = np.array([240, 190, 150])
+    for name in ("thumbnail.jpg", "thumbnail_EN.jpg"):
+        rows = [
+            np.argwhere((np.abs(np.asarray(Image.open(out / name)).astype(int) - skin) < 12).all(axis=2)).mean(axis=0)
+            for out in (plain_out, moved_out)
+        ]
+        assert np.abs(rows[1] - rows[0] - (-25, 60)).max() < 2
+
+
+def test_a_zero_portrait_shift_changes_nothing(tmp_path, capsys):
+    plain, _, plain_out = portrait_run(tmp_path, capsys, "plain")
+    zero, _, zero_out = portrait_run(
+        tmp_path, capsys, "zero", "--portrait-shift-x", "0", "--portrait-shift-y", "0"
+    )
+    assert zero["subject_bbox_px"] == plain["subject_bbox_px"]
+    assert (zero_out / "thumbnail.jpg").read_bytes() == (plain_out / "thumbnail.jpg").read_bytes()
+
+
+@pytest.mark.parametrize("side, shift", [("left", 500), ("right", -500)])
+def test_a_portrait_shift_into_the_text_warns_and_still_wins(tmp_path, capsys, side, shift):
+    plain, _, _ = portrait_run(tmp_path, capsys, "plain", "--portrait-side", side)
+    moved, _, _ = portrait_run(
+        tmp_path, capsys, "moved", "--portrait-side", side, "--portrait-shift-x", str(shift)
+    )
+    assert moved["subject_bbox_px"]["left"] - plain["subject_bbox_px"]["left"] == shift
+    assert any("portrait shift" in warning for warning in moved["warnings"])
+    assert not any("portrait shift" in warning for warning in plain["warnings"])
+    photo = tmp_path / "cartoon_portrait.png"
+    shifted = ["--skip-cutout", "--portrait-side", side, "--portrait-shift-x", str(shift)]
+    assert thumbnail.main(base_args(photo, tmp_path / "human") + shifted) == 0
+    assert "portrait shift" in capsys.readouterr().err
+
+
 def test_clear_face_shifts_by_the_overlap():
     head = Image.new("RGBA", (200, 400), (0, 0, 0, 255))
     layout = {"text_x": 700, "text_right_x": 580}

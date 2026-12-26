@@ -68,6 +68,7 @@ GLOW_REACH_SIGMAS = 3
 """Glow blur radii of transparent padding, beyond the dilation, around the cut-out."""
 HEAD_ZONE_FRACTION = 0.25
 """Top share of the subject's height treated as the head that text must not cover."""
+HEAD_IN_TEXT = "the head still reaches into the text block; use a photo with more room around it"
 TEXT_SHADE_OPACITY = 0.35
 """Extra darkening of a photo background behind the text block."""
 TEXT_SHADE_RAMP_PX = 240
@@ -123,6 +124,14 @@ def build_parser():
     parser.add_argument(
         "--portrait-side", default=None, choices=("left", "right"),
         help="side of the portrait, the text takes the other (default: brand layout.portrait_side, else left)",
+    )
+    parser.add_argument(
+        "--portrait-shift-x", type=int, default=0, metavar="PX",
+        help="move the portrait this many pixels right, negative left, on the 1280x720 canvas (default 0)",
+    )
+    parser.add_argument(
+        "--portrait-shift-y", type=int, default=0, metavar="PX",
+        help="move the portrait this many pixels down, negative up, on the 1280x720 canvas (default 0)",
     )
     parser.add_argument("--concepts", default=None, help="a thumbnail_concepts.json to take title/keyword/kicker/theme from")
     parser.add_argument("--pick", type=int, default=1, help="1-based concept to use from --concepts (default 1)")
@@ -581,8 +590,19 @@ def clear_face(placed_rgba, rect, layout, side, width, alpha_min):
     if shift:
         warnings.append(f"portrait moved {shift} px towards the {side} edge to keep the text off the head")
     if shift < overlap:
-        warnings.append("the head still reaches into the text block; use a photo with more room around it")
+        warnings.append(HEAD_IN_TEXT)
     return moved, warnings
+
+
+def shift_portrait(placed_rgba, rect, dx, dy, layout, side, width, alpha_min, warnings):
+    """Move the placed portrait as asked, last, and check its head against the text block again."""
+    if not dx and not dy:
+        return rect, warnings
+    rect = (rect[0] + dx, rect[1] + dy, rect[2] + dx, rect[3] + dy)
+    warnings = [warning for warning in warnings if warning != HEAD_IN_TEXT]
+    if clear_face(placed_rgba, rect, layout, side, width, alpha_min)[1]:
+        warnings.append("with the portrait shift the head reaches into the text block")
+    return rect, warnings
 
 
 def place_portrait(portrait_rgba, brand, side="left"):
@@ -976,6 +996,10 @@ def render(args, started, concepts_file=None, concept_index=None):
         placed_rgba, placed_rect, brand["layout"], side, width,
         brand["portrait"]["alpha_subject_min"],
     )
+    placed_rect, face_warnings = shift_portrait(
+        placed_rgba, placed_rect, args.portrait_shift_x, args.portrait_shift_y, brand["layout"],
+        side, width, brand["portrait"]["alpha_subject_min"], face_warnings,
+    )
     warnings.extend(face_warnings)
 
     glow_color = hex_to_rgb(brand["colors"][theme["glow"]])
@@ -1153,7 +1177,8 @@ def main(argv=None):
         for code, entry in summary.get("localized", {}).items():
             print(f"thumbnail {code}: {entry['thumbnail']} "
                   f"({entry['title']} / {entry['keyword']} / {entry['kicker']})")
-        for warning in summary["warnings"] if args.languages else []:
+        shown = args.languages or args.portrait_shift_x or args.portrait_shift_y
+        for warning in summary["warnings"] if shown else []:
             print(f"[warning] {warning}", file=sys.stderr)
     return EXIT_OK
 
