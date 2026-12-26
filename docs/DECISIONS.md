@@ -4,6 +4,18 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-26] Upload a video without speech: `--video`, not a kit without a subtitle (#216)
+
+**Context:** a Short without words has no subtitle and no `studio.md`, and the upload required both.
+
+**Options:** (A) let a kit go up without a subtitle; (B) a second input, `--video` with `--title` and `--description`.
+
+**Decision:** B. A missing subtitle in a kit is nearly always a mistake, so the kit stays strict. The video path keeps every other rule. Its record is named after the video file, because several Shorts share one folder.
+
+**Trade-offs:** no thumbnail, tags or second language with `--video`; those are added in Studio.
+
+---
+
 ## [2026-12-24] Optional private upload through youtubeuploader (#186)
 
 **Context:** the manual kit (2026-10-21) was chosen because uploads from unaudited API projects stayed locked as private. Google reversed that lock on 2 November 2026 (API revision history).

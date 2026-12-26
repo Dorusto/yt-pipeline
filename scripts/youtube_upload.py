@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Upload a publish kit to YouTube as a private video, through youtubeuploader.
+"""Upload a publish kit, or one video without speech, to YouTube as private, through youtubeuploader.
 
 Usage:
     python3 scripts/youtube_upload.py --kit DIR [--caption-language CODE] \
         [--playlist ID] [--category NUMBER] [--dry-run] [--login] [--again] [--json]
+    python3 scripts/youtube_upload.py --video FILE --title TEXT --description TEXT \
+        [--playlist ID] [--category NUMBER] [--dry-run] [--login] [--again] [--json]
 
 The kit's ``studio.md`` is what goes up: title, description per language and
-tags, with the video, the thumbnail and one subtitle. The upload is always
+tags, with the video, the thumbnail and one subtitle. ``--video`` sends a video
+that has no speech with only a title and a description. The upload is always
 private and nobody is notified; no flag or config key changes that. The upload
 itself is done by the external program youtubeuploader
 (https://github.com/porjo/youtubeuploader), which is not bundled. No model is
@@ -38,7 +41,7 @@ from common.kit import (
     UPLOAD_RECORD_NAME,
     read_studio_kit,
 )
-from common.language import language_name
+from common.language import clip_language, language_name
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 UPLOAD_META_NAME = "youtube_meta.json"
@@ -72,22 +75,31 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="youtube_upload.py",
         description=(
-            "Upload a publish kit to YouTube as a private video with youtubeuploader. "
-            "Subscribers are not notified. Only one subtitle goes up per run."
+            "Upload a publish kit, or one video without speech, to YouTube as a private video "
+            "with youtubeuploader. Subscribers are not notified. Only one subtitle goes up per run."
         ),
         epilog=(
             "examples:\n"
             "  python3 scripts/youtube_upload.py --kit kit/ --dry-run\n"
             "  python3 scripts/youtube_upload.py --kit kit/ --login\n"
+            "  python3 scripts/youtube_upload.py --video short.mp4 --title \"One minute of rain\" "
+            "--description \"No talking, only rain.\" --dry-run\n"
             "setup: docs/guides/youtube-upload.md"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--kit", required=True, help="publish kit folder written by publish_kit.py")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--kit", help="publish kit folder written by publish_kit.py")
+    source.add_argument(
+        "--video",
+        help="video without speech, sent without a kit or a subtitle; needs --title and --description",
+    )
+    parser.add_argument("--title", help="with --video: the YouTube title")
+    parser.add_argument("--description", help="with --video: the YouTube description")
     parser.add_argument(
         "--caption-language",
         dest="caption_language",
-        help="language code of the subtitle to upload (default: the clip's language)",
+        help="with --kit: language code of the subtitle to upload (default: the clip's language)",
     )
     parser.add_argument(
         "--playlist",
@@ -123,13 +135,13 @@ def build_parser():
     parser.add_argument(
         "--again",
         action="store_true",
-        help="upload although the kit was already uploaded (makes a second video)",
+        help="upload although the kit or video was already uploaded (makes a second video)",
     )
     parser.add_argument(
         "--dry-run",
         dest="dry_run",
         action="store_true",
-        help="check the kit and print what would run; no network, no login",
+        help="check the input and print what would run; no network, no login",
     )
     parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
     return parser
@@ -219,6 +231,37 @@ def read_kit(kit, caption_language=None):
     }
 
 
+def read_video(video, title, description):
+    """The same plan as ``read_kit`` for one video without speech: no subtitle, no thumbnail, no tags."""
+    if title is None or description is None:
+        raise UploadError("--video needs --title and --description")
+    title, description = title.strip(), description.strip()
+    errors = [f"{flag} is empty" for flag, text in (("--title", title), ("--description", description)) if not text]
+    if len(title) > TITLE_MAX:
+        errors.append(f"title is {len(title)} characters, over the {TITLE_MAX} limit")
+    if len(description) > DESCRIPTION_MAX:
+        errors.append(f"description is {len(description)} characters, over the {DESCRIPTION_MAX} limit")
+    if not video.is_file():
+        errors.append(f"video not found: {video}")
+    if errors:
+        raise UploadError("; ".join(errors))
+    language = clip_language()
+    return {
+        "metadata": {
+            "title": title,
+            "description": description,
+            "privacyStatus": PRIVACY,
+            "language": language,
+        },
+        "video": video,
+        "thumbnail": None,
+        "caption": None,
+        "caption_language": language,
+        "by_hand": {},
+        "warnings": ["no thumbnail is sent with --video: YouTube picks a frame; change it in Studio"],
+    }
+
+
 def private_file(flag, key, cli_value, forbidden):
     """The secrets or token path, refused inside the repository, the kit or the video folder."""
     path = youtube_setting(key, cli_value)
@@ -235,16 +278,17 @@ def missing_setting(flag, key, env):
     return f"no YouTube {key} file: pass {flag} FILE, set {env}, or set youtube.{key} in the config"
 
 
-def build_command(uploader, kit, plan, secrets, token):
+def build_command(uploader, meta_path, plan, secrets, token):
     command = [
         uploader,
         "-filename", str(plan["video"]),
-        "-metaJSON", str(kit / UPLOAD_META_NAME),
+        "-metaJSON", str(meta_path),
         "-privacy", PRIVACY,
         "-notify=false",
         "-language", plan["caption_language"],
-        "-caption", str(plan["caption"]),
     ]
+    if plan["caption"]:
+        command += ["-caption", str(plan["caption"])]
     if plan["thumbnail"]:
         command += ["-thumbnail", str(plan["thumbnail"])]
     command += ["-secrets", str(secrets or "<client-secrets>"), "-cache", str(token or "<token>"), "-quiet"]
@@ -293,12 +337,14 @@ def run_uploader(command, login, on_video_id):
 
 def upload_record(video_id, plan, output, succeeded):
     """What one upload sent and did not send, from what youtubeuploader printed."""
-    thumbnail_sent = succeeded or any(line.startswith("Uploading caption") for line in output)
-    # Playlists come last: a playlist line, or an error about one, means the caption went up.
+    # Playlists come last: a playlist line, or an error about one, means the thumbnail and caption went up.
     playlist_reached = any("to playlist" in line or "playlist ID" in line for line in output)
+    thumbnail_sent = succeeded or playlist_reached or any(line.startswith("Uploading caption") for line in output)
     playlists = plan["metadata"].get("playlistIds", [])
     added = [name for name in playlists if succeeded or any(f"({name})" in line for line in output)]
-    parts = [("video", plan["video"].name, True), ("caption", plan["caption"].name, succeeded or playlist_reached)]
+    parts = [("video", plan["video"].name, True)]
+    if plan["caption"]:
+        parts.append(("caption", plan["caption"].name, succeeded or playlist_reached))
     if plan["thumbnail"]:
         parts.append(("thumbnail", plan["thumbnail"].name, thumbnail_sent))
     parts.extend((f"playlist {name}", name, name in added) for name in playlists)
@@ -323,17 +369,30 @@ def by_hand_lines(plan):
 def main(argv=None):
     args = build_parser().parse_args(argv)
     started = time.monotonic()
-    kit = Path(args.kit).expanduser().resolve()
-    record_path = kit / UPLOAD_RECORD_NAME
+    is_kit = args.video is None
+    source = Path(args.kit if is_kit else args.video).expanduser().resolve()
+    if is_kit:
+        record_path, meta_path = source / UPLOAD_RECORD_NAME, source / UPLOAD_META_NAME
+    else:
+        record_path = Path(f"{source}.{UPLOAD_RECORD_NAME}")
+        meta_path = Path(f"{source}.{UPLOAD_META_NAME}")
     try:
-        plan = read_kit(kit, args.caption_language)
+        if is_kit:
+            if args.title is not None or args.description is not None:
+                raise UploadError("--title and --description go with --video; a kit's come from studio.md")
+            plan = read_kit(source, args.caption_language)
+            if plan["thumbnail"] is None:
+                plan["warnings"].append("no thumbnail.jpg in the kit: YouTube picks a frame; add the thumbnail in Studio")
+            forbidden = [REPO_ROOT, source, source.parent, plan["video"].resolve().parent]
+        else:
+            if args.caption_language:
+                raise UploadError("--caption-language goes with --kit; --video sends no subtitle")
+            plan = read_video(source, args.title, args.description)
+            forbidden = [REPO_ROOT, source.parent, Path(args.video).expanduser().parent.resolve()]
         if args.playlist:
             plan["metadata"]["playlistIds"] = list(dict.fromkeys(args.playlist))
         if args.category:
             plan["metadata"]["categoryId"] = args.category
-        if plan["thumbnail"] is None:
-            plan["warnings"].append("no thumbnail.jpg in the kit: YouTube picks a frame; add the thumbnail in Studio")
-        forbidden = [REPO_ROOT, kit, kit.parent, plan["video"].resolve().parent]
         secrets = private_file("--secrets", "client_secrets", args.secrets, forbidden)
         token = private_file("--token", "token", args.token, forbidden)
         uploader = youtube_setting("uploader", args.uploader) or DEFAULT_UPLOADER
@@ -350,7 +409,7 @@ def main(argv=None):
         if not args.dry_run:
             if previous and not args.again:
                 raise UploadError(
-                    f"this kit was already uploaded (video {previous}, see {record_path}); "
+                    f"this {'kit' if is_kit else 'file'} was already uploaded (video {previous}, see {record_path}); "
                     "--again makes a second video"
                 )
             if secrets is None:
@@ -381,10 +440,10 @@ def main(argv=None):
     except (UploadError, ConfigError, OSError) as exc:
         return report_error(exc, EXIT_USAGE, args.json)
 
-    command = build_command(uploader, kit, plan, secrets, token)
+    command = build_command(uploader, meta_path, plan, secrets, token)
     files = {
         "video": str(plan["video"]),
-        "caption": str(plan["caption"]),
+        "caption": str(plan["caption"]) if plan["caption"] else None,
         "thumbnail": str(plan["thumbnail"]) if plan["thumbnail"] else None,
     }
     summary = {
@@ -414,7 +473,7 @@ def main(argv=None):
             write_json(record_path, upload_record(video_id, plan, [], False))
 
         try:
-            write_json(kit / UPLOAD_META_NAME, plan["metadata"])
+            write_json(meta_path, plan["metadata"])
             returncode, output, needs_login = run_uploader(command, args.login, remember)
             if video_ids:
                 write_json(record_path, upload_record(video_ids[0], plan, output, returncode == 0))

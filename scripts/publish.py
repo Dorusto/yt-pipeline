@@ -6,7 +6,7 @@ Usage:
     python3 scripts/publish.py --project DIR --context FILE \
         (--fcproj PROJ --sequence NAME [--track T] | --from-edit EDIT.json | --media FILE) \
         [--words-dir DIR] [--name NAME] [--resume] [--force] [--json] \
-        [--chapters FILE] \
+        [--chapters FILE] [--omit PART[,PART]] \
         [--kit [--final-video FILE] [--kit-loudness] [--kit-title TITLE] [--upload [--upload-dry-run]]]
 
 ``publish.py`` is the single entry point for the publish chain: it chains the
@@ -30,7 +30,7 @@ import sys
 import time
 from pathlib import Path
 from common.constants import KIT_DIR_NAME
-from common.config import ConfigError, load_config
+from common.config import METADATA_OMIT_PARTS, ConfigError, load_config
 from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 from common.ffmpeg_tools import probe_duration
@@ -75,6 +75,7 @@ class Context:
         previous_url=None,
         repo_url=None,
         chapters=None,
+        omit=None,
         transcribe_backend="whisper",
         whisper_model=None,
         kit=False,
@@ -109,6 +110,7 @@ class Context:
         self.previous_url = previous_url
         self.repo_url = repo_url
         self.chapters = chapters
+        self.omit = omit
         self.transcribe_backend = transcribe_backend
         self.whisper_model = whisper_model
         self.kit = kit
@@ -136,7 +138,7 @@ def build_parser():
             " (--fcproj PROJ --sequence NAME [--track T] | --from-edit EDIT.json | --media FILE)"
             " [--words-dir DIR] [--name NAME]"
             " [--photo FILE --title T --keyword K --theme {tech,creator} [--kicker K]]"
-            " [--previous-url URL] [--repo-url URL] [--chapters FILE]"
+            " [--previous-url URL] [--repo-url URL] [--chapters FILE] [--omit PART[,PART]]"
             " [--transcribe-backend {whisper,mock}] [--whisper-model MODEL] [--resume] [--force] [--json]"
             " [--kit [--final-video FILE] [--kit-loudness] [--kit-title TITLE] [--upload [--upload-dry-run]]]"
         ),
@@ -207,6 +209,16 @@ def build_parser():
         help="chapters.json for the metadata step instead of the model's chapters",
     )
     parser.add_argument(
+        "--omit",
+        action="append",
+        default=None,
+        metavar="PART[,PART]",
+        help=(
+            "description parts the metadata step leaves out, comma-separated and repeatable "
+            f"({', '.join(METADATA_OMIT_PARTS)}); overrides metadata.omit"
+        ),
+    )
+    parser.add_argument(
         "--transcribe-backend",
         dest="transcribe_backend",
         choices=("whisper", "mock"),
@@ -248,7 +260,7 @@ def build_parser():
         "--kit-title",
         dest="kit_title",
         default=None,
-        help="chosen Studio title (default: the first metadata.json title)",
+        help="chosen video title, for the metadata draft and Studio (default: the first metadata.json title)",
     )
     parser.add_argument(
         "--upload",
@@ -357,6 +369,7 @@ def build_context(args):
         previous_url=args.previous_url,
         repo_url=args.repo_url,
         chapters=Path(args.chapters).expanduser().resolve() if args.chapters else None,
+        omit=args.omit,
         transcribe_backend=args.transcribe_backend,
         whisper_model=args.whisper_model,
         kit=args.kit,
@@ -505,6 +518,10 @@ def build_steps(ctx):
         metadata_argv += ["--repo-url", ctx.repo_url]
     if ctx.chapters:
         metadata_argv += ["--chapters", str(ctx.chapters)]
+    if ctx.kit_title:
+        metadata_argv += ["--title", ctx.kit_title]
+    for parts in ctx.omit or []:
+        metadata_argv += ["--omit", parts]
     metadata_argv.append("--json")
     steps.append({"name": "metadata", "argv": metadata_argv})
     if ctx.kit:
@@ -681,6 +698,7 @@ def build_options(ctx):
         "previous_url": ctx.previous_url,
         "repo_url": ctx.repo_url,
         "chapters": str(ctx.chapters) if ctx.chapters else None,
+        "omit": ctx.omit,
         "whisper_model": ctx.whisper_model,
         "kit": ctx.kit,
         "final_video": str(ctx.final_video) if ctx.final_video else None,

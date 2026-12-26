@@ -27,6 +27,7 @@ yt thumbnail --photo photo.jpg --title "AI-UL MEU" --keyword "RULEAZĂ ACASĂ" \
 ```
 
 - When the head (the top quarter of the cut-out) would reach into the text block, the portrait moves towards its own side and `warnings` says so.
+- `--portrait-shift-x PX` and `--portrait-shift-y PX` move the portrait and its glow by whole pixels on the 1280x720 canvas: positive is right / down, negative left / up, default 0. Use them when the fixed placement cuts a hand at the edge. They apply last, after the automatic move away from the text, so the asked position wins; `warnings` says when the head then reaches into the text block. `subject_bbox_px` shows the final position. A shift up can bring the lower cut edge of the person into the picture. `publish.py` does not pass these flags.
 - Where the source photo's top or side cuts the person, that edge of the cut-out fades out, and the glow has room around the cut-out, so it never ends in a straight line.
 
 ## Step 2: creator theme (photo background, required)

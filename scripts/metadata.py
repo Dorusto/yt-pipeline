@@ -245,7 +245,10 @@ def load_chapters_file(path):
     except ChaptersFileError as exc:
         raise MetadataError(str(exc))
     return [
-        {"timestamp": format_clock(chapter["start_s"]), "title": chapter["title"]}
+        {
+            "timestamp": format_clock(chapter["start_s"]),
+            **{key: chapter[key] for key in ("title", "title_en") if key in chapter},
+        }
         for chapter in document["chapters"]
     ]
 
@@ -464,6 +467,7 @@ def run(
         "output": str(output_file),
         "titles": len(fields["titles"]),
         "chapters": len(chapters),
+        "chapters_source": "model" if file_chapters is None else "file",
         "tags": len(fields["tags"]),
         "wall_time_s": round(time.monotonic() - started, 3),
         "llm_cost_usd": get_client().spent_usd,
@@ -539,9 +543,10 @@ def main(argv=None):
     if args.json:
         print(json.dumps(summary))
     else:
+        origin = " from the chapters file" if summary["chapters_source"] == "file" else ""
         print(
             f"written: {summary['output']} "
-            f"({summary['titles']} titles, {summary['chapters']} chapters, {summary['tags']} tags)"
+            f"({summary['titles']} titles, {summary['chapters']} chapters{origin}, {summary['tags']} tags)"
         )
     return EXIT_OK
 

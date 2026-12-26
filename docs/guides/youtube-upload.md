@@ -74,6 +74,16 @@ End screens, cards and the pinned comment are added in Studio; this tool does no
 
 Later runs need no `--login` until the login expires. The tool stops and says so instead of opening a browser.
 
+## A Short without speech
+
+A video without words has no subtitle, so it needs no kit:
+
+```bash
+yt youtube_upload --video short.mp4 --title "One minute of rain" --description "No talking, only rain." --dry-run
+```
+
+Read the title and the description, then run it again without `--dry-run`. It goes up as private like every upload, with no subtitle, thumbnail or tags; add those in Studio if you want them. `--playlist` and `--category` work as above. The record is `short.mp4.youtube_upload.json` next to the video, so each video in a folder has its own. The login files must be outside that folder.
+
 ## After an upload
 
 `youtube_upload.json` in the kit records the video id, what was sent and what was not. While it is there the tool refuses to upload that kit again; `--again` makes a second video. If a run fails after the video is up (thumbnail or subtitle refused), the message says so: add the missing part in Studio instead of running again.
