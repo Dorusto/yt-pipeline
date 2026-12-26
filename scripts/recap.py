@@ -34,7 +34,7 @@ from common.excluded import filter_excluded, load_excluded
 from common.jsonio import parse_child_json
 from common.media import video_files
 from common.photos import is_photo, proxy_name
-from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
