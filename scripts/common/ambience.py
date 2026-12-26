@@ -12,7 +12,6 @@ from pathlib import Path
 DEFAULT_MODEL = Path.home() / ".cache" / "yt-pipeline" / "models" / "arnndn.rnnn"
 DEFAULT_WIND_HZ = 150.0
 DEFAULT_TARGET_LUFS = -16.0
-DENOISERS = ("arnndn", "afftdn", "none")
 
 
 class AmbienceError(RuntimeError):

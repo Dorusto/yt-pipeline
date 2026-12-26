@@ -43,7 +43,7 @@ from common.embed import (
 from common.excluded import is_excluded, load_excluded
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from common.errors import report_error
-from common.schema import SchemaError, validate, validate_or_raise
+from common.schema import SchemaError, validate_or_raise
 
 PHOTO_SEGMENT_ID = "p1"
 PHOTO_START_S = 0.0

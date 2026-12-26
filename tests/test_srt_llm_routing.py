@@ -9,7 +9,7 @@ import analyze_srt
 import daily_summary_srt
 import translate_srt
 from common.llm import MockClient
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_RUNTIME
 
 SAMPLE_SRT = "1\n00:00:00,000 --> 00:00:02,000\nBună\n\n2\n00:00:02,000 --> 00:00:04,000\nLume\n\n"
 ANALYZE_JSON = (

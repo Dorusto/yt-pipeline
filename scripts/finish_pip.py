@@ -34,7 +34,7 @@ from common.constants import TICKS_PER_SECOND
 from common.filmcraft import cli_path, parse_frame_rate
 from common.media import clip_kind, is_matte_export, is_video_name
 from common.overlap import overlap_bounds
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 DEFAULT_WIDTH = 1920

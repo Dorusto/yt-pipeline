@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Cleanup: unused imports, variables, constants and two functions removed (`shorts_generator.py` forced alignment and plain captions); no tool changes its result.
 - Model steps: the coding agent that runs the tools answers them by default (`llm_backend: agent`), with no key; without a config the answers go to `~/.cache/yt-pipeline/agent_answers`. A new web instance sets `llm_backend: openrouter`; an existing config is unchanged (#123).
 - README: about the spoken clip as a plugin, with the tools and how usable each part is, in percent from the five checks in `docs/STATUS.md` (#185).
 - Metadata draft: the prompt asks that every factual claim in every written field comes from the transcript, the context or the links, not only in the intro; the output says when the chapters came from a chapters file (part of #142).
@@ -102,6 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Cleanup: unused imports, variables, constants and two functions removed (`shorts_generator.py` forced alignment and plain captions); no tool changes its result.
 - Director: the film-crew flow writes the music track (`audio.music`) and the ambient level under it (`audio.ambient_under_music_db`) into `edit.json` when they come from flags, and `decisions[]` — one used row per plan shot (the director's purpose and why, the technique done or not) plus the editor's could-not-do items.
 - Director: `--speed-ramp` reaches the code editor, which sets `middle_speed` on a move's plain cut (the middle half up to 1.2x, head and tail real time).
 - Shared helpers: the shot-fact, beat-snap, move and window-similarity helpers live once in `scripts/common/` and both the director and the editor import them.
@@ -174,6 +176,7 @@ pass your model credit, and the app can run on a friend's own instance.
 
 ### Changed
 
+- Cleanup: unused imports, variables, constants and two functions removed (`shorts_generator.py` forced alignment and plain captions); no tool changes its result.
 - Publish: the metadata prompt is fixed (the chosen title first, no invented links or repos, a plain first-person pinned comment, each description in its own language, English chapter titles) and every channel-specific wording string moved out of `scripts/metadata.py` and the prompts into `channel.fixed` in the config, one string per language and omitted when missing; `thumbnail_concepts.py` hands `channel.fixed.thumbnail_formula` to the model and `publish_kit.py` uses a chapter's `title_en` for the EN chapter lines.
 - Publish: `publish.py --kit` is orchestration only — it calls `publish_kit.py` as its last step, and the kit links the final video (hard link, else symlink, else only its path in `studio.md`) instead of copying it, so the disk no longer holds two copies.
 - Publish: `metadata.py` and `prompts/metadata.md` no longer carry the thumbnail section — the concepts live in their own tool and file, and `metadata.md` keeps only what is pasted into Studio.
@@ -218,6 +221,7 @@ The Costs page on a friend's instance now starts with how to help cover the cost
 
 ### Changed
 
+- Cleanup: unused imports, variables, constants and two functions removed (`shorts_generator.py` forced alignment and plain captions); no tool changes its result.
 - Web app: on an instance with `costs.project_totals_url` the Costs page leads with the donation buttons, then the instance's model cost to cover (the OpenRouter key usage, or the per-clip spend, minus the donations in the instance's own ledger, with the key's credit limit), then the owner instance's cost lines as voluntary project costs, the per-clip table and the donation list. The owner's page is unchanged.
 
 ## [0.1.0] - 2026-10-23
@@ -249,6 +253,7 @@ yt-pipeline turns the clips from a trip into a short video. Upload your clips an
 
 ### Changed
 
+- Cleanup: unused imports, variables, constants and two functions removed (`shorts_generator.py` forced alignment and plain captions); no tool changes its result.
 - One exit-code table for every tool and one structured error object for every `--json` tool.
 - No tool depends on one person's setup: settings come from a flag, an environment variable or the config, and docs use placeholders.
 - Shared overlap math in `scripts/common/overlap.py`.

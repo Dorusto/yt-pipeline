@@ -27,8 +27,8 @@ from common.timeline_words import (
     map_words,
     plan_from_fcproj,
 )
-from common.subs import attach_hyphen_suffixes, build_cues, build_srt, layout_lines
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.subs import attach_hyphen_suffixes, build_cues, build_srt
+from common.exit_codes import EXIT_OK, EXIT_USAGE
 from common.errors import report_error
 from common.config import ConfigError
 from common.language import clip_language

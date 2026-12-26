@@ -497,7 +497,7 @@ def test_ledger_lock_creates_sidecar_and_holds_exclusive(tmp_path):
 
 
 def test_ledger_lock_releases_on_body_exception(tmp_path):
-    from filelock import FileLock, Timeout
+    from filelock import FileLock
 
     ledger = tmp_path / "llm_spend.json"
     lock_path = tmp_path / "llm_spend.json.lock"

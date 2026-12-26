@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 import publish
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_RUNTIME
 
 FIXTURES = Path(__file__).parent / "fixtures" / "publish"
 FCPROJ = FIXTURES / "fixture.fcproj"

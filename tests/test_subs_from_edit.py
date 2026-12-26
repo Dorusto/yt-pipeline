@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from common.subs import layout_lines  # noqa: E402
 import subs_from_edit as sfe
 
 FIXTURES = Path(__file__).parent / "fixtures" / "publish"
@@ -184,7 +185,7 @@ def test_cue_line_length_splits_long_run():
     cues = sfe.build_cues(placements)
     assert len(cues) == 2
     assert len(cues[0]) == 2
-    lines = sfe.layout_lines([piece["word"] for piece in cues[0]])
+    lines = layout_lines([piece["word"] for piece in cues[0]])
     assert len(lines) == 2
     first_block = sfe.build_srt(cues).strip().split("\n\n")[0]
     assert first_block.count("\n") == 3

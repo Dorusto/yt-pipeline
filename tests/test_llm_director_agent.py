@@ -1,7 +1,6 @@
 import inspect
 import json
 
-import pytest
 
 import llm_director
 from common.pacing import estimate_all_good

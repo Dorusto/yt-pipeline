@@ -7,7 +7,7 @@ import metadata
 import publish_kit
 from common.config import ConfigError
 from common.llm import MockClient
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 
 SRT = (
     "1\n00:00:00,000 --> 00:00:02,000\nBună ziua\n\n"

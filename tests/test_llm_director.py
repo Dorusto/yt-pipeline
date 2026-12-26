@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-import beats
 import llm_director
 from common.beatsnap import absorb_pair, snap_slots
 from common.config import ConfigError

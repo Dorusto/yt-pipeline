@@ -28,7 +28,7 @@ from common.brand import BrandError
 from common.brand import load_brand as load_brand_kit
 from common.brand import resolve_font as resolve_font_kit
 from common.schema import validate
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

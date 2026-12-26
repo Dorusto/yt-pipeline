@@ -17,7 +17,7 @@ import serve
 import common.theme as theme
 import common.config as config
 from common.costs import connect, insert_entry
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE
 
 
 @pytest.fixture(autouse=True)

@@ -44,7 +44,7 @@ from common.timeline_words import (
     timeline_words_from_file,
     word_in_window,
 )
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 
@@ -392,40 +392,6 @@ def parse_srt_for_alignment(srt_path: str, start: float, end: float) -> list:
             "end": min(end - start, ev_end - start),
         })
     return segments
-
-
-def run_forced_alignment(audio_path: str, srt_path: str, start: float, end: float, tmpdir: str) -> list:
-    """
-    Extract audio segment, then use WhisperX forced alignment
-    on the corrected SRT to get accurate word-level timestamps.
-    Returns [{word, start, end}] with timestamps relative to segment start.
-    """
-    import torch
-    import whisperx
-
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-
-    seg_audio = str(Path(tmpdir) / "seg.wav")
-    subprocess.run(
-        ["ffmpeg", "-y", "-ss", str(start), "-to", str(end), "-i", audio_path, seg_audio],
-        check=True, capture_output=True,
-    )
-
-    audio = whisperx.load_audio(seg_audio)
-    segments = parse_srt_for_alignment(srt_path, start, end)
-
-    if not segments:
-        print("     [warn] no SRT entries found for this segment")
-        return []
-
-    model_a, metadata = whisperx.load_align_model(language_code=clip_language(), device=device)
-    result = whisperx.align(segments, model_a, metadata, audio, device=device, return_char_alignments=False)
-
-    return [
-        {"word": w["word"].strip(), "start": round(w["start"], 3), "end": round(w["end"], 3)}
-        for w in result.get("word_segments", [])
-        if w.get("word", "").strip()
-    ]
 
 
 def merge_hyphenated(words: list) -> list:
@@ -792,38 +758,6 @@ def words_from_srt_segments(segments: list) -> list:
                 "end": seg["start"] + (i + 1) * step,
             })
     return words
-
-
-def generate_plain_ass(
-    segments: list,
-    output_path: str,
-    brand: dict | None = None,
-    safe_zone_frac: float = DEFAULT_SAFE_ZONE_FRAC,
-) -> None:
-    """
-    Fallback fără highlight per-cuvânt: text direct din .srt corectat (deja
-    verificat de om), fără WhisperX. Nu poate pierde cuvinte, pentru că nu
-    depinde de alinierea audio — doar de segmentele SRT deja parsate.
-    Randare libass face wrap automat la PlayResX, nu tăiem noi liniile.
-    """
-    if brand is None:
-        brand, _ = load_brand_kit()
-    subs = pysubs2.SSAFile()
-    subs.info["PlayResX"] = "608"
-    subs.info["PlayResY"] = "1080"
-    style = caption_style(brand, safe_zone_frac)
-    style.marginl = 20
-    style.marginr = 20
-    subs.styles["Default"] = style
-    for seg in segments:
-        subs.append(
-            pysubs2.SSAEvent(
-                start=pysubs2.make_time(s=seg["start"]),
-                end=pysubs2.make_time(s=seg["end"]),
-                text=seg["text"].replace("\n", " ").replace("\r", " "),
-            )
-        )
-    subs.save(output_path)
 
 
 def mark_cue_starts(words: list, srt_segments: list) -> list:

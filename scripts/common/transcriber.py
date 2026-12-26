@@ -22,9 +22,6 @@ CPU_NON_ENGLISH_MODEL = "medium"
 WHISPER_MODEL_ENV = "YT_PIPELINE_WHISPER_MODEL"
 BACKENDS = ("whisper", "mock")
 
-MOCK_TEXT = word_list("ro", "mock_text")
-MOCK_WORD_TIMES = tuple(tuple(word) for word in word_list("ro", "mock_words"))
-
 
 class TranscribeRuntimeError(Exception):
     """Raised when transcription fails after it started (whisper, ffmpeg)."""

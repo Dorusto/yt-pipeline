@@ -43,31 +43,22 @@ from common.coverage import (
     parse_silencedetect,
     real_word_ranges,
 )
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 from common.ffmpeg_tools import probe_duration
 from common.transcriber import (
     BACKENDS,
     CPU_ENGLISH_MODEL,
     CPU_NON_ENGLISH_MODEL,
-    EXTRACTION_RATE,
     GPU_MODEL,
-    MISSING_WHISPER,
-    MOCK_MODEL,
-    MOCK_TEXT,
-    MOCK_WORD_TIMES,
     WHISPER_MODEL_ENV,
-    MockTranscriber,
-    Transcriber,
     TranscriberUsageError,
     TranscribeRuntimeError,
-    WhisperTranscriber,
-    _cuda_available,
-    default_model,
+    default_model,  # noqa: F401 - part of this module for its callers
     extract_audio,
     ffmpeg_binary,
     make_transcriber,
-    resolve_model,
+    resolve_model,  # noqa: F401 - part of this module for its callers
 )
 
 

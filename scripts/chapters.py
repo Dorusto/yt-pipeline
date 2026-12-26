@@ -45,7 +45,7 @@ from common.timeline_words import (
     publish_folder_for,
     timeline_words_from_file,
 )
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 TOOL = "scripts/chapters.py"

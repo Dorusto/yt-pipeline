@@ -22,7 +22,7 @@ import yaml
 from common.overlap import overlap_bounds
 from common.schema import SchemaError, validate
 from common.summary import summary_fields
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE
 from common.errors import report_error
 
 SRT_TIME = re.compile(r"(\d{2}):(\d{2}):(\d{2}),(\d{3})")

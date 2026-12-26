@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 import inbox
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_USAGE, EXIT_RUNTIME
 from test_no_personal_setup import BANNED as BANNED_STRINGS
 
 

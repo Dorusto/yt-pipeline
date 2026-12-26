@@ -9,7 +9,7 @@ import subs_from_edit
 from common.llm import MockClient
 from common.schema import validate_or_raise
 from fs_probe import safe_is_dir
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_RUNTIME
 from helpers import reference_dir
 
 CONFIG = {

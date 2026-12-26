@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 from common.constants import KIT_DIR_NAME
 from common.config import METADATA_OMIT_PARTS, ConfigError, load_config
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 from common.ffmpeg_tools import probe_duration
 from common.jsonio import now_iso, parse_child_json

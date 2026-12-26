@@ -28,7 +28,7 @@ import sys
 import time
 from pathlib import Path
 from common.errors import report_error
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_RUNTIME
 from common.git import GitError, git_lines
 
 BLOCKED_EXTENSIONS = {

@@ -6,7 +6,7 @@ import pytest
 import kdenlive_from_fragments as kf
 import srt_from_fragments as sf
 from common.schema import SchemaError
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_USAGE, EXIT_RUNTIME
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

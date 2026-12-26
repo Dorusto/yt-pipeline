@@ -1,7 +1,7 @@
 ---
 name: yt-shorts
 description: Generate vertical 9:16 Shorts / Reels (608x1080) with burnt-in karaoke-style subtitles from segments of a finished 1920x1080 video and its corrected Romanian .srt, using the real word times of a timeline `_words.json` when given. Also ranks Shorts candidates from a rough cut (`shorts_rank.py` → `shorts_candidates.json`) and cuts them with `shorts_generator.py --candidates`. Use when the user wants to cut Shorts or Reels, make vertical clips, turn moments of a finished video into Shorts, or rank the best Shorts spans of an edit. Trigger phrases - "generează shorts pentru clipul X", "taie Shorts din video", "fă reels verticale cu subtitrări", "generate shorts from this video", "care sunt cele mai bune momente de Shorts", "rankează candidații de Shorts", "rank the Shorts candidates".
-compatibility: Run with the `yt` entry point on PATH. Needs ffmpeg; uses h264_nvenc with an NVIDIA GPU, h264_videotoolbox on macOS, otherwise falls back to libx264 (works on CPU). Needs the repo .venv with requirements.txt installed. torch and whisperx are no longer needed (lazy import, only for the unused forced-alignment path).
+compatibility: Run with the `yt` entry point on PATH. Needs ffmpeg; uses h264_nvenc with an NVIDIA GPU, h264_videotoolbox on macOS, otherwise falls back to libx264 (works on CPU). Needs the repo .venv with requirements.txt installed. torch and whisperx are not needed.
 ---
 
 # yt-shorts
@@ -11,7 +11,7 @@ Cut segments of a finished 1920x1080 video into vertical 608x1080 clips with bur
 ## Prerequisites
 
 - NVIDIA GPU optional. The render selects `h264_nvenc` when an NVIDIA GPU is detected (`nvidia-smi`) and it is available in ffmpeg, `h264_videotoolbox` on macOS, otherwise `libx264`. If the chosen encoder fails at render time it retries once with `libx264` (unless already using it). Force one with `--encoder`.
-- The repo `.venv` with `requirements.txt` installed. `torch` and `whisperx` are imported lazily inside the unused forced-alignment path, so they are not needed for the active pipeline.
+- The repo `.venv` with `requirements.txt` installed. `torch` and `whisperx` are not needed.
 - Source video is 1920x1080 (the crop is a 608x1080 window that follows the subject).
 - A corrected Romanian `.srt` that matches the timeline of that same video (see the yt-transcript skill). Subtitles from a different edit burn the wrong text.
 - The caption look comes from `brand.json` (repo root): the `fonts.caption` family and size, the `colors.ink`/`colors.warm`/`colors.night` palette. A missing brand file or font is a hard error naming the path and the key; the tool never hardcodes a font or colour.

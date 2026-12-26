@@ -11,7 +11,7 @@ import director
 from common.facts import segment_subranges
 from common.moves import slot_screen_length
 from common.schema import validate
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_USAGE
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "director.py"

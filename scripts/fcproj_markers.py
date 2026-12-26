@@ -24,13 +24,12 @@ from pathlib import Path
 from common.constants import TICKS_PER_SECOND
 from common.filmcraft import (
     FilmCraftError,
-    find_sequences,
     frame_rate,
     load_project_json,
     select_sequence,
     sequence_block,
 )
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE
 from common.errors import report_error
 from common.jsonio import write_json
 from common.schema import SchemaError, validate_or_raise

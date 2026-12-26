@@ -8,7 +8,7 @@ import pytest
 
 import finish_pip as fp
 from common.filmcraft import cli_path
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_RUNTIME
 
 T = fp.TICKS_PER_SECOND
 SMALL_OVER = re.compile(fp.DEFAULT_SMALL_OVER)
