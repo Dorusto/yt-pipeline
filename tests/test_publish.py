@@ -177,6 +177,22 @@ def test_chapters_flag_on_metadata_step(tmp_path, monkeypatch, capsys):
     assert "llm_cost_usd" in summary
 
 
+def step_argv(tmp_path, name, extra):
+    """The command publish.py would run for one step of a kit run."""
+    args = publish.build_parser().parse_args(
+        ["--project", str(tmp_path / "proj"), "--context", str(write_context(tmp_path)),
+         "--media", str(tmp_path / "final.mp4"), "--kit", *extra]
+    )
+    steps = {step["name"]: step for step in publish.build_steps(publish.build_context(args))}
+    return steps[name]["argv"]
+
+
+def test_kit_title_reaches_the_metadata_step(tmp_path):
+    argv = step_argv(tmp_path, "metadata", ["--kit-title", "The chosen title"])
+    assert argv[argv.index("--title") + 1] == "The chosen title"
+    assert "--title" not in step_argv(tmp_path, "metadata", [])
+
+
 def test_media_source_uses_transcribe(tmp_path, monkeypatch, capsys):
     project = tmp_path / "proj"
     recorder = Recorder()

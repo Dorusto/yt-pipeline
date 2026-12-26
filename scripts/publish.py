@@ -248,7 +248,7 @@ def build_parser():
         "--kit-title",
         dest="kit_title",
         default=None,
-        help="chosen Studio title (default: the first metadata.json title)",
+        help="chosen video title, for the metadata draft and Studio (default: the first metadata.json title)",
     )
     parser.add_argument(
         "--upload",
@@ -505,6 +505,8 @@ def build_steps(ctx):
         metadata_argv += ["--repo-url", ctx.repo_url]
     if ctx.chapters:
         metadata_argv += ["--chapters", str(ctx.chapters)]
+    if ctx.kit_title:
+        metadata_argv += ["--title", ctx.kit_title]
     metadata_argv.append("--json")
     steps.append({"name": "metadata", "argv": metadata_argv})
     if ctx.kit:
