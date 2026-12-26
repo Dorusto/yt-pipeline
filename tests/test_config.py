@@ -117,7 +117,8 @@ def test_committed_example_loads():
     assert config.model_for(loaded, "vision") == "z-ai/glm-5.3-flash"
     assert config.model_for(loaded, "vision_fallback") == "deepseek/deepseek-v4.1-flash"
     assert loaded["llm_budget_usd"] == 5.0
-    assert loaded["llm_backend"] == "openrouter"
+    assert loaded["llm_backend"] == "agent"
+    assert not config.needs_api_key(loaded)
 
 
 def test_yt_config_env_wins(tmp_path, monkeypatch):

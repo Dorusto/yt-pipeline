@@ -29,7 +29,7 @@ code. The full table, with the related plugin each skill names, is in section 9.
 - `uv` for the Python environment.
 - `openai-whisper` installed with pipx, only if you also transcribe from this repo (see README, Workflow, step 2).
 - Kdenlive 23.04 or newer, only to open generated rough-cut projects.
-- An OpenRouter account and API key for translation, day summaries and the optional metadata generator.
+- No model key: the agent that runs the tools answers the steps that need a model (section 4). An OpenRouter key is optional.
 
 ## 3. Install
 
@@ -40,15 +40,29 @@ uv venv
 uv pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu124
 ```
 
-## 4. API key
+## 4. Who answers the model steps
 
-The scripts read `OPENROUTER_API_KEY` from the environment only. A `.env` file is not loaded automatically.
+By default (`llm_backend: agent`) the coding agent does, on its own subscription, with
+no key and no cost. A tool that needs a model writes the question and stops:
+
+```text
+[error] agent answer needed: read <key>.prompt.md, write <key>.answer.md, run again
+```
+
+The agent reads the prompt file, writes the answer it asks for next to it, and runs the
+same command again. An answer that exists is reused, so a rerun asks nothing twice. The
+files go to `YT_AGENT_ANSWERS`, else `agent.answers_dir` in the config, else
+`~/.cache/yt-pipeline/agent_answers`; they hold transcript text and frames, so keep the
+folder outside the repository. Questions about pictures (`describe.py`) need an agent
+model that reads images.
+
+Without an agent (the web app, scripts run alone) there is nobody to answer. Set
+`llm_backend: openrouter` in `config.yaml` and export the key in your shell profile, or
+use a local server; both are described in `config.yaml.example`. Never commit a key.
 
 ```bash
 export OPENROUTER_API_KEY=your-key-here
 ```
-
-Put it in your shell profile. Never commit it.
 
 ## 5. The `yt` entry point
 
@@ -327,6 +341,7 @@ Update it later with `git -C <watchdog-checkout> checkout --detach origin/master
 
 ## Troubleshooting
 
+- `agent answer needed`: not a fault; answer the prompt file it names and run the command again (section 4).
 - `KeyError: 'OPENROUTER_API_KEY'`: the variable is not set in the shell that started the agent.
 - `FileNotFoundError` for `corrections.txt`: copy `scripts/corrections_example.txt` to `scripts/corrections.txt`.
 - The agent does not list the skills: it was started outside the repo. Restart it in the repo root.

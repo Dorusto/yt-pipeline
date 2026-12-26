@@ -200,7 +200,7 @@ def build_parser():
     parser.add_argument("--workspace", required=True, help="workspace holding quality/; describe/ is written here")
     parser.add_argument("--clips", default=None, help="comma-separated 4-digit counters or stem substrings to include")
     parser.add_argument("--model", default=None, help="vision model id override (default models.vision from config)")
-    parser.add_argument("--backend", choices=["mock", "openrouter"], default=None, help="vision backend override")
+    parser.add_argument("--backend", choices=["agent", "mock", "openrouter"], default=None, help="vision backend override")
     parser.add_argument("--config", default=None, help="config file path (default repo config.yaml)")
     parser.add_argument("--prompt-file", default=None, help="prompt path (default prompts/describe_segment.md, photos prompts/describe_photo.md)")
     parser.add_argument("--max-calls", type=int, default=None, help="stop after this many model calls")

@@ -1,7 +1,7 @@
 ---
 name: yt-rough-cut
 description: Assemble a rough-cut Kdenlive project from raw footage and a list of chosen fragments, retime the subtitles to match, and summarise raw transcripts day by day. Use when the user has a lot of uncut footage (multi-day trips, vlogs) with raw .srt transcripts and wants a .kdenlive timeline, a subtitle file for it, or a per-day summary of what was said. Trigger phrases - "fă rough-cut din footage brut", "generează proiectul Kdenlive din fragmente", "rezumat pe zile din transcripturi", "subtitrare pentru rough-cut", "build a rough cut from these fragments". Not for editing a finished video or for Shorts.
-compatibility: Run with the `yt` entry point on PATH. Needs the repo .venv, ffprobe, and melt (MLT). The day summary also needs OPENROUTER_API_KEY. Footage is assumed to be 25 fps with video stream 0 and audio stream 1. The fragments YAML is validated against schemas/fragments.schema.json before anything is generated.
+compatibility: Run with the `yt` entry point on PATH. Needs the repo .venv, ffprobe, and melt (MLT). The day summary asks a model: you answer its prompt files by default. Footage is assumed to be 25 fps with video stream 0 and audio stream 1. The fragments YAML is validated against schemas/fragments.schema.json before anything is generated.
 ---
 
 # yt-rough-cut
@@ -28,7 +28,7 @@ Read this before offering it:
 - Files are grouped by day using 14 consecutive digits in the file name (`YYYYMMDDHHMMSS`, as in `DJI_20250810123456_0001_D.srt`). Files without them are skipped and listed as `[atenție]`.
 - The prompt inside the script is in English and asks for a first-person diary of a trip in the main publish language; the default output file is `rezumat_pe_zile.md` for `ro`, `daily_summary.md` otherwise.
 - Only the first 80,000 characters of each day are summarised. When it prints `Transcript lung ... trimit primele 80000 chars`, whatever was said later that day is not in the summary. Tell the user.
-- Needs `OPENROUTER_API_KEY`, one API call per day. The output file is written only at the end; an API error leaves nothing.
+- One model call per day of footage, answered by you by default (`agent answer needed`: answer the prompt file, run again); with `llm_backend: openrouter` it needs `OPENROUTER_API_KEY`. The output file is written only at the end; an error leaves nothing.
 - The model id comes from the `summary` role in `config.yaml` (`models:`); a missing role prints `[error] ...` and exits 2; a budget or model error exits 3.
 - Without the second argument the output is `rezumat_pe_zile.md` in the parent folder of the transcripts folder.
 - The summary is a map for navigation, not a source for quotes: it cleans up hesitations. Take exact quotes only from the raw `.srt`.

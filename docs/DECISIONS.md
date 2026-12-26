@@ -4,6 +4,30 @@ Format: **[Date] Title** — context, options considered, decision, rationale.
 
 ---
 
+## [2026-12-26] The host agent answers by default (#123)
+
+**Context:** the agent backend existed, but a fresh install still used OpenRouter, so a plugin user met a missing-key error first.
+
+**Options:** (A) a `--prepare` / `--apply` pair in every tool, as in `llm_director.py`; (B) the shared answers folder as the default backend; (C) detect the plugin from the environment.
+
+**Decision:** B. `llm_backend: agent` in `config.yaml.example`, with a default answers folder. The stop message names the prompt, the answer path and the OpenRouter setting.
+
+**Why not A or C:** A repeats in each tool what the shared client does once. C guesses, and a wrong guess spends money.
+
+**Consequence:** a config that names `openrouter` is unchanged. A new web instance must set it. The summaries report cost 0 but have no `by: agent` field.
+
+---
+
+## [2026-12-26] README shows a percentage per part (#185)
+
+**Context:** the owner asked how usable each part is, in percent; the rule allowed only states in words.
+
+**Decision:** five yes/no checks per part in `STATUS.md`, 20 % each, compared with the README by a test.
+
+**Why:** a number is quick to read, and counting recorded checks keeps it from being a guess. It measures proof, not quality.
+
+---
+
 ## [2026-12-26] Direction: a plugin for the spoken clip
 
 **Context:** the documents disagreed. VISION aimed at a holiday director with a browser editor, the December audit froze both, and the only open issues of v0.4.0 were about the web app. The published clips used the talking-head cut, the subtitles, the publish texts, the thumbnail and Shorts.

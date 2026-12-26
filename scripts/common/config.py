@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = REPO_ROOT / "config.yaml"
 EXAMPLE_PATH = REPO_ROOT / "config.yaml.example"
 
-VALID_BACKENDS = ("openrouter", "mock")
+VALID_BACKENDS = ("agent", "openrouter", "mock")
 BACKEND_GROUPS = ("text", "vision", "translation")
 ROLE_BACKENDS = ("agent", "local", "api")
 AGENT_ANSWERS_ENV = "YT_AGENT_ANSWERS"
@@ -212,7 +212,7 @@ def _validate(data):
 
     backend = data.get("llm_backend")
     if backend not in VALID_BACKENDS:
-        raise ConfigError("llm_backend must be 'openrouter' or 'mock'")
+        raise ConfigError(f"llm_backend must be one of: {', '.join(VALID_BACKENDS)}")
     _validate_backends(data)
     _validate_youtube(data.get("youtube"))
     _validate_language(data.get("language"))
