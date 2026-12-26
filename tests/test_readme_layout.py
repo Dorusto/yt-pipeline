@@ -5,6 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
 TOOLS = ROOT / "docs/guides/tools.md"
+STATUS = ROOT / "docs/STATUS.md"
 SVG = ROOT / "docs/images/web-app.svg"
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
@@ -42,11 +43,39 @@ def test_readme_relative_links_resolve():
     assert missing == [], f"unresolved README links: {missing}"
 
 
+def table_rows(text, header):
+    lines = text.split(header, 1)[1].splitlines()[2:]
+    rows = []
+    for line in lines:
+        if not line.startswith("|"):
+            break
+        rows.append([cell.strip() for cell in line.strip("|").split("|")])
+    return rows
+
+
 def test_readme_status_table_and_voting_link():
     section = readme_text().split("## What works today", 1)[1].split("\n## ", 1)[0]
-    assert "| What it does | State | Record |" in section
-    assert "%" not in "".join(line for line in section.splitlines() if line.startswith("|"))
+    assert "| Part | Tools | Usable | What is missing |" in section
     assert VOTE_LINK in section
+
+
+def test_readme_percentages_are_the_checks_passed():
+    checks = table_rows(
+        STATUS.read_text(encoding="utf-8"),
+        "| Part | Tests | Accepted | Published | No known fault | Elsewhere | Usable |",
+    )
+    assert checks
+    for part, *answers, usable in checks:
+        assert all(answer.split()[0] in ("yes", "no") for answer in answers), part
+        assert usable == f"{20 * answers.count('yes')} %", part
+    readme = table_rows(readme_text(), "| Part | Tools | Usable | What is missing |")
+    assert [(row[0], row[2]) for row in readme] == [(row[0], row[-1]) for row in checks]
+
+
+def test_readme_names_tools_that_exist():
+    for _, tools, _, _ in table_rows(readme_text(), "| Part | Tools | Usable | What is missing |"):
+        for tool in re.findall(r"`([a-z_]+)`", tools):
+            assert (ROOT / f"scripts/{tool}.py").is_file(), tool
 
 
 def test_tools_reference_exists_and_is_long():

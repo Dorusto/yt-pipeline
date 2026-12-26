@@ -12,6 +12,7 @@ You give it a folder of raw clips and a brief in plain words. It analyses the fo
 ```bash
 git clone https://github.com/Dorusto/yt-pipeline && cd yt-pipeline
 uv venv && uv pip install -r requirements.txt
+# without a coding agent: llm_backend: openrouter in config.yaml, then
 export OPENROUTER_API_KEY=sk-or-v1-...            # key from https://openrouter.ai/keys
 .venv/bin/python scripts/doctor.py --source <trip-folder>/raw
 .venv/bin/python scripts/recap.py --source <trip-folder>/raw --workspace <trip-folder>/workspace \

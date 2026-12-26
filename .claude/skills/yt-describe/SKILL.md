@@ -16,7 +16,7 @@ yt describe --workspace /path/to/workspace
 
 - `--workspace` is required and must hold `quality/`. `DIR/describe/<stem>.json` is written per clip, created if missing. The source clips are never written to.
 - `--clips` limits the run to comma-separated 4-digit counters or stem substrings (e.g. `--clips 0067,0081`). Without it every `quality/*.json` is processed. It does not apply to photos.
-- `--backend` (`mock` or `openrouter`) overrides `llm_backend` and `backends` from the config; `--model` overrides the model id; `--config` points at another config file. The default model id is `models.vision`, or `local.models.vision` when `backends.vision` is `local`.
+- `--backend` (`agent`, `mock` or `openrouter`) overrides `llm_backend` and `backends` from the config; `--model` overrides the model id; `--config` points at another config file. The default model id is `models.vision`, or `local.models.vision` when `backends.vision` is `local`.
 - `--frame-width` (default 640) is the width frames are resized to before sending in `legacy` mode; mosaic tiles are always 480 px wide. JPEG quality is 85.
 - `--frame-mode` (`mosaic` or `legacy`, default `mosaic`) chooses how frames reach the model: `mosaic` tiles 6–9 event-picked frames per image, `legacy` sends the old fixed-position frames as separate images.
 - `--workers` (default 4, minimum 1) is the size of the worker pool that describes the clips and photos: the selected clips and the photos that need work run concurrently, and the outputs are written in the original order, so `--workers 1` is the sequential behaviour and the result is the same whatever the pool size.

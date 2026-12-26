@@ -59,8 +59,13 @@ channel:
 # client refuses further calls once this is reached. Omit or use null for no limit.
 llm_budget_usd: 5.0
 
-# Backend used by scripts/common/llm.py: openrouter or mock.
-llm_backend: openrouter
+# Who answers the steps that need a model:
+#   agent: the coding agent running the tool (Claude Code, opencode), on its own
+#     subscription. No key, cost 0.
+#   openrouter: the paid API, with OPENROUTER_API_KEY and the ids under models.
+#     Use it for the web app and for scripts run without an agent.
+#   mock: offline runs and tests.
+llm_backend: agent
 
 # Languages of every tool. clip is the language spoken in the clip: it is what
 # transcribe.py and subs_from_export.py transcribe (their --language beats it),
@@ -81,7 +86,8 @@ llm_backend: openrouter
 #   agent: the coding agent running the tool answers. The tool writes prompt
 #     files (and the frames, for vision) into a folder and stops; answer them and
 #     run the same command again. No key, cost 0. The folder is
-#     YT_AGENT_ANSWERS or agent.answers_dir; setting the variable sends every
+#     YT_AGENT_ANSWERS, else agent.answers_dir, else
+#     ~/.cache/yt-pipeline/agent_answers; setting the variable sends every
 #     role to the agent, whatever is written here.
 #   local: an OpenAI-compatible server (Ollama, vLLM, llama.cpp). Cost 0; needs
 #     local.base_url and local.models.<group>. Vision needs a model that reads
@@ -92,7 +98,7 @@ llm_backend: openrouter
 # describe.py --backend and llm_director.py --model do not reach a local model:
 # --backend replaces this block, and a local role always runs local.models.
 # backends:
-#   text: api
+#   text: agent
 #   vision: api
 #   translation: local
 # local:

@@ -86,7 +86,7 @@ the owner runs these on the LXC, in two terminals or two tmux windows:
 
 ```bash
 cd <repo>
-export OPENROUTER_API_KEY=...        # never commit it
+export OPENROUTER_API_KEY=...        # never commit it; config.yaml needs llm_backend: openrouter
 .venv/bin/python scripts/inbox.py --inbox <inbox> --projects <projects> \
     --quiet-minutes 5 --notify --preview-base http://<agent-host>:8091
 .venv/bin/python scripts/serve.py --workspaces <workspaces> --bind <agent-host> --port 8091

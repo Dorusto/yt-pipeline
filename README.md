@@ -1,64 +1,44 @@
 # yt-pipeline
 
-Turn a folder of raw clips and a few words about the day into a short video.
-yt-pipeline analyses the footage once, picks and cuts the shots with an AI
-director, and renders a recap you can watch on your phone, open in Kdenlive or
-render at full quality. Every step is a separate command, so a human or an agent
-can run, inspect or re-run any one of them.
+A plugin for a coding agent, first Claude Code, that takes a spoken clip from the raw
+recording to a published video: rough cut, subtitles, titles, thumbnail, Shorts and a
+private upload. The agent does the thinking, the tools do the work, and you choose
+and approve.
 
-![The web app: a project page with the recap and the brief form](docs/images/web-app.svg)
-
-It is for people who film a lot and want a first cut without scrubbing through
-every clip — and for the coding agents that help them. The web app is
-phone-first: upload from the phone, write the brief, watch the recap, ask for
-another version.
+It is for people who film themselves talking and already work with an agent. No model
+key is needed: your agent answers the steps that need a model. OpenRouter or a local
+model is an option in the config. Every step is a separate command you can run alone.
 
 ## What works today
 
-| What it does | State | Record |
-|:---|:---|:---|
-| Subtitles: transcribe, correct, translate | Used on a published clip | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
-| Talking to camera: rough cut, story from raw speech | Used on a published clip | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
-| Finishing (FilmCraft): loudness, export check, graphics | Used on a published clip | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
-| Titles, description, chapters, thumbnail, upload kit | Used on a published clip | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
-| Vertical Shorts with captions (built-in framing) | Used on a published clip | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
-| Shorts framed by OpenShorts (option) | Tested by the owner | [#196](https://github.com/Dorusto/yt-pipeline/issues/196), 2026-12-24 |
-| Background removal (cut-out of the speaker) | Not confirmed | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
-| Find B-roll in your own footage | Planned, by hand today | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
-| Upload to YouTube as private | Tested by the owner | [#186](https://github.com/Dorusto/yt-pipeline/issues/186), 2026-12-24 |
-| Voice track in another language, cloned locally | Tested by the owner | [#147](https://github.com/Dorusto/yt-pipeline/issues/147), 2026-12-24 |
-| Holiday recap: AI director picks shots, cuts to music | Frozen | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24 |
-| Web app for the phone (tested by the owner, 2026-10-23) | Frozen | [audit](docs/reports/AUDIT-2026-12.md), 2026-12-24; [releases](docs/RELEASES.md) |
+| Part | Tools | Usable | What is missing |
+|:---|:---|---:|:---|
+| Subtitles and translation | `transcribe`, `correct_srt`, `translate_srt` | 80 % | a test on a clean computer |
+| Talking-head cut | `mode_b`, `rough_cut`, `edit_select`, `chapters` | 60 % | better cuts on slow and unscripted talk |
+| Finishing in FilmCraft | `loudness`, `colour`, `graphics`, `check_export` | 60 % | loudness on the open project, readable counters |
+| Titles, description, publish kit | `publish`, `metadata`, `publish_kit` | 60 % | every claim checked against the subtitles |
+| Thumbnail | `thumbnail`, `thumbnail_concepts` | 60 % | an automatic check of the picture |
+| Shorts | `shorts_rank`, `shorts_generator`, `shorts_kit` | 60 % | steadier framing by default |
+| Private upload to YouTube | `youtube_upload` | 60 % | use on a published clip |
+| Voice track in another language | `dub` | 80 % | a test on a clean computer |
+| Background removal | `matte` | 20 % | a check on a real clip |
+| B-roll search in your own footage | planned | 0 % | the tool (#189) |
+| Holiday director (frozen) | `recap`, `llm_director`, `render` | 20 % | a comparison with other tools (#190) |
+| Web app (frozen) | `serve` | 40 % | the same comparison |
 
-**Used on a published clip**: it made part of one. **Tested by the owner**: watched, not published.
-**Not confirmed**: no record of use. **Planned**: not in yet. **Frozen**: no published clip, no new features.
+20 % for each of five checks passed: tests, accepted by the owner, used on a published
+clip, no known fault, used on another computer. The checks per part: [docs/STATUS.md](docs/STATUS.md).
 
 Missing something? [Vote with a thumbs up on the open issues](https://github.com/Dorusto/yt-pipeline/issues?q=is%3Aissue+is%3Aopen+sort%3Areactions-%2B1-desc).
 
-## Quickstart
+## Install
 
 ```bash
 git clone https://github.com/Dorusto/yt-pipeline && cd yt-pipeline
 uv venv && uv pip install -r requirements.txt
-export OPENROUTER_API_KEY=sk-or-v1-...            # key from https://openrouter.ai/keys
-.venv/bin/python scripts/doctor.py --source <trip-folder>/raw
-.venv/bin/python scripts/recap.py --source <trip-folder>/raw --workspace <trip-folder>/workspace \
-    --brief "90 s, chronological, calm start, ambient sound only"
-# -> <trip-folder>/workspace/recap_720p.mp4 (plus edit.json, shotlog.html and explain.html)
-# the web app for the phone:
-.venv/bin/python scripts/serve.py --workspaces <workspaces> --inbox <inbox>
 ```
 
-Every tool is also reachable as `yt <tool> ...` from any folder — see
-[docs/AGENT_SETUP.md](docs/AGENT_SETUP.md).
-
-Install per OS — `ffmpeg` + `ffprobe` first: `sudo apt install ffmpeg` (Linux),
-`brew install ffmpeg` (macOS), `winget install ffmpeg` (Windows, then reopen the
-shell). Python 3.11+ and `uv` everywhere (`pip install uv`). On Windows run the
-commands from PowerShell with `.venv\Scripts\python.exe` and
-`$env:OPENROUTER_API_KEY=...`.
-
-## Install as a Claude Code plugin
+Put `bin/yt` on your `PATH` ([docs/AGENT_SETUP.md](docs/AGENT_SETUP.md)), then in Claude Code:
 
 ```
 /plugin install yt-director --marketplace Dorusto/yt-pipeline
@@ -68,9 +48,17 @@ commands from PowerShell with `.venv\Scripts\python.exe` and
 /plugin install yt-admin --marketplace Dorusto/yt-pipeline
 ```
 
+Then ask for what you need, for example "make a rough cut of the recordings in this
+folder" or "prepare the publish kit for this video".
+
+Install per OS — `ffmpeg` + `ffprobe` first: `sudo apt install ffmpeg` (Linux),
+`brew install ffmpeg` (macOS), `winget install ffmpeg` (Windows, then reopen the
+shell). Python 3.11+ and `uv` everywhere (`pip install uv`). On Windows run the
+commands from PowerShell with `.venv\Scripts\python.exe`.
+
 ## Where to go next
 
-- Step by step, with the web app and the phone flow: [docs/guides/user-guide.md](docs/guides/user-guide.md)
+- The holiday director, the web app and the phone flow: [docs/guides/user-guide.md](docs/guides/user-guide.md)
 - Every tool, grouped, with flags and examples: [docs/guides/tools.md](docs/guides/tools.md)
 - What it costs and how to support it: [docs/guides/user-guide.md](docs/guides/user-guide.md)
 - Phone-only flow (Syncthing → inbox → serve → ntfy): [docs/guides/phone-flow.md](docs/guides/phone-flow.md)

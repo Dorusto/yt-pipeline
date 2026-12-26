@@ -1,7 +1,7 @@
 ---
 name: yt-transcript
-description: Fix recurring Whisper mistakes in an .srt using a corrections list, and translate an .srt between two languages (by default Romanian to English) via OpenRouter. Use when the user asks to correct or clean a transcript or subtitles, apply corrections.txt, or translate / generate English subtitles for a video. Trigger phrases - "corectează transcriptul", "corectează subtitrarea", "traduce subtitrarea", "fă subtitrarea în engleză", "correct the srt", "translate the subtitles". Also offers, only after asking, the deprecated transcript-based metadata generator.
-compatibility: Run with the `yt` entry point on PATH. Needs Python 3, the repo .venv with openai installed, and OPENROUTER_API_KEY for translation.
+description: Fix recurring Whisper mistakes in an .srt using a corrections list, and translate an .srt between two languages (by default Romanian to English) with the host agent, a local server or OpenRouter. Use when the user asks to correct or clean a transcript or subtitles, apply corrections.txt, or translate / generate English subtitles for a video. Trigger phrases - "corectează transcriptul", "corectează subtitrarea", "traduce subtitrarea", "fă subtitrarea în engleză", "correct the srt", "translate the subtitles". Also offers, only after asking, the deprecated transcript-based metadata generator.
+compatibility: Run with the `yt` entry point on PATH. Needs Python 3 and the repo .venv with openai installed. The host agent answers the translation prompts, unless the config names a local server or OpenRouter.
 ---
 
 # yt-transcript
@@ -35,7 +35,7 @@ The corrected .srt is the single source of truth for everything downstream: tran
 
 `--from CODE` defaults to the clip language and `--to CODE` to the first publish language that differs from it (else `en`); the output suffix is `_<TO>.srt`.
 
-With the default backend it needs `OPENROUTER_API_KEY` in the environment (a missing key prints `[error] ...` and exits 2) and uses a small amount of API credit. Tell the user before running. `backends.translation` in the config can instead name `local` (an OpenAI-compatible server, cost 0; a key only through `local.api_key_env`) or `agent` (answer the prompt files, then run the same command again); see `config.yaml.example`.
+By default you answer: the tool stops with `agent answer needed`, you answer the prompt files it wrote and run the same command again. `backends.translation` in the config can instead name `local` (an OpenAI-compatible server, cost 0; a key only through `local.api_key_env`) or `api` (OpenRouter: needs `OPENROUTER_API_KEY`, a missing key exits 2, and uses API credit, so tell the user before running); see `config.yaml.example`.
 
 ```bash
 # explicit output path (recommended)
@@ -63,7 +63,7 @@ Always ask the user first. Never run it on your own initiative. Say something li
 
 "analyze_srt.py can generate a title, description, chapters and Shorts candidates from the transcript. This use is deprecated (docs/DECISIONS.md, 2026-09-06): it sees only the transcript, not decisions already made about the clip (angle, what was cut, which moments are meant to be Shorts), so its output often needs manual fixes. The alternative is that I write the metadata from the clip's own structure. Which do you prefer?"
 
-Run it only after an explicit yes. It needs `OPENROUTER_API_KEY`, uses API credit, and both paths must be absolute.
+Run it only after an explicit yes. It asks the configured backend, which costs API credit only with OpenRouter, and both paths must be absolute.
 
 ```bash
 yt analyze_srt /abs/path/Clip_RO.srt /abs/path/Clip.mp4 --select none

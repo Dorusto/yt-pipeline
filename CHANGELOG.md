@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Model steps: the coding agent that runs the tools answers them by default (`llm_backend: agent`), with no key; without a config the answers go to `~/.cache/yt-pipeline/agent_answers`. A new web instance sets `llm_backend: openrouter`; an existing config is unchanged (#123).
+- README: about the spoken clip as a plugin, with the tools and how usable each part is, in percent from the five checks in `docs/STATUS.md` (#185).
 - Metadata draft: the prompt asks that every factual claim in every written field comes from the transcript, the context or the links, not only in the intro; the output says when the chapters came from a chapters file (part of #142).
 - README: a "What works today" table with the state of the tools, taken from recorded checks, and a link to vote on open issues (#185).
 - Publish kit: the kit is written next to the final video (`<final video folder>/kit/`) instead of `<project>/publish-kit/`; a non-empty `kit/` folder that is not a publish kit (no `studio.md` starting with `# Studio kit`) is refused with exit 2 and nothing is deleted, and a publish kit whose first line names another clip than the current `--name` is refused the same way (exit 2, naming the folder and the other clip, nothing deleted).

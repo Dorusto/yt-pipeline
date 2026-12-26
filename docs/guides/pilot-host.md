@@ -58,6 +58,9 @@ when more people are involved.
    OPENROUTER_API_KEY=<key>
    ```
 
+   There is no coding agent on a web instance, so its `config.yaml` needs
+   `llm_backend: openrouter`.
+
 6. **Service.** Copy `deploy/yt-pipeline-web.service` to
    `/etc/systemd/system/`, replace `<repo>` with the clone path, then
    `systemctl daemon-reload && systemctl enable --now yt-pipeline-web`.

@@ -43,6 +43,7 @@ from filelock import FileLock
 
 LEDGER_NAME = "llm_spend.json"
 AGENT_COLLECT_ENV = "YT_AGENT_COLLECT"
+DEFAULT_ANSWERS_DIR = "~/.cache/yt-pipeline/agent_answers"
 
 
 class LLMError(RuntimeError):
@@ -473,7 +474,10 @@ class AgentClient(LLMClient):
                     choices=[SimpleNamespace(message=SimpleNamespace(content=""))],
                     usage=SimpleNamespace(prompt_tokens=0, completion_tokens=0, cost=0.0),
                 )
-            raise AgentAnswerNeeded(f"agent answer needed: read {prompt}, write {answer}, run again")
+            raise AgentAnswerNeeded(
+                f"agent answer needed: read {prompt}, write {answer}, run again "
+                "(no agent here? set llm_backend: openrouter in config.yaml)"
+            )
         usage = SimpleNamespace(prompt_tokens=0, completion_tokens=0, cost=0.0)
         message = SimpleNamespace(content=answer.read_text(encoding="utf-8"))
         return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=usage)
@@ -515,8 +519,7 @@ def _client_for(backend, config, budget_usd, ledger_path):
     """The client of one backend name."""
     if backend == "agent":
         answers_dir = os.environ.get(AGENT_ANSWERS_ENV) or (config.get("agent") or {}).get("answers_dir")
-        if not answers_dir:
-            raise ConfigError(f"an agent backend needs {AGENT_ANSWERS_ENV} or agent.answers_dir")
+        answers_dir = answers_dir or DEFAULT_ANSWERS_DIR
         return AgentClient(
             Path(answers_dir).expanduser(), budget_usd=budget_usd, config=config, ledger_path=ledger_path
         )

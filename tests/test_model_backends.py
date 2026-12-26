@@ -224,8 +224,6 @@ def test_the_env_still_sends_every_role_to_the_agent(tmp_path, monkeypatch):
 
 def test_an_agent_role_takes_the_folder_from_the_config(tmp_path):
     config = config_for("http://127.0.0.1:1/v1", translation="agent")
-    with pytest.raises(ConfigError, match="agent.answers_dir"):
-        llm.make_client(config).complete("translate", [{"role": "user", "content": "hi"}])
     config["agent"] = {"answers_dir": str(tmp_path)}
     with pytest.raises(llm.AgentAnswerNeeded):
         llm.make_client(config).complete("translate", [{"role": "user", "content": "hi"}])
