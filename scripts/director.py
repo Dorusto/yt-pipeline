@@ -60,7 +60,7 @@ from common.peak import centre_window, choose_peak, is_centred
 from common.photos import ken_burns_for
 from common.schema import SchemaError, validate, validate_or_raise
 from common.scoring import label_score
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 TOOL = "scripts/director.py"

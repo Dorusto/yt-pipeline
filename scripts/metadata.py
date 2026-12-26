@@ -39,7 +39,7 @@ from common.language import prompt_values, publish_languages, render_prompt
 from common.llm import LLMError, make_client
 from common.srt import format_clock, format_transcript, parse_srt
 from common.text import read_text
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 DEFAULT_PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "metadata.md"

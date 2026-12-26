@@ -42,7 +42,7 @@ from common.media import parse_stamp
 from common.timeline_words import word_in_window
 from common.schema import SchemaError, validate_or_raise
 from common.text import normalise_text
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 TOOL = "scripts/rough_cut.py"

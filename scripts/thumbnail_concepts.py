@@ -29,7 +29,7 @@ from common.llm import LLMError, make_client
 from common.schema import SchemaError, validate_or_raise
 from common.srt import format_clock, format_transcript, parse_srt
 from common.text import read_text
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 TOOL = "scripts/thumbnail_concepts.py"

@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 from fractions import Fraction
-from pathlib import Path
 
 from common.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 

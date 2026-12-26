@@ -36,7 +36,6 @@ import sys
 import threading
 import time
 import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -88,7 +87,7 @@ from common.sizes import BYTES_PER_GB, format_gb, format_size_short
 from common.theme import THEME_CSS, PROGRESS_CSS
 from common.pacing import estimate_all_good
 from common.versions import list_versions, valid_version
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 from common.llm import LLMError, read_ledger
 
@@ -153,14 +152,6 @@ CONTENT_TYPES = {
     "shotlog.html": "text/html; charset=utf-8",
     "explain.html": "text/html; charset=utf-8",
 }
-ARTIFACT_LABELS = (
-    ("recap_720p.mp4", "recap"),
-    (VERTICAL_PREVIEW, "vertical"),
-    ("recap_final.mp4", "final"),
-    (VERTICAL_FINAL, "final vertical"),
-    ("explain.html", "why"),
-    ("shotlog.html", "shots"),
-)
 TABS = (("recap", "Recap"), ("director", "Director"), ("files", "Files"), ("shots", "Shots"), ("cuts", "Cuts"), ("shorts", "Shorts"), ("debug", "Debug"))
 TAB_KEYS = tuple(key for key, _ in TABS)
 SHORTS_LAYOUT_POLICIES = ("auto", "on", "off")
@@ -974,7 +965,6 @@ def totals_rows(totals, fixed_notes=()):
     """The ledger totals: the balance as the headline, then what the project has cost, line by line."""
     balance = totals["balance_usd"]
     state = "plus" if balance >= 0 else "minus"
-    by_kind = totals.get("by_kind") or {}
     api = (totals.get("development_total_usd", 0.0) + totals.get("model_total_usd", 0.0)
            + totals.get("investments_usd", 0.0))
     lines = [("AI models and building the app", format_cost(api), "From the spend ledger.")]

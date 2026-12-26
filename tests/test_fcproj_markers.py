@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 import fcproj_markers as fm
 import graphics_plan

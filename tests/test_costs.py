@@ -5,7 +5,7 @@ import yaml
 
 import common.config as config
 import costs
-from common.costs import compute_totals, connect, insert_entry
+from common.costs import compute_totals, connect
 from common.exit_codes import EXIT_OK, EXIT_USAGE
 
 

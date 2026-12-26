@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 
 from common.config import ConfigError, no_projects_message, projects_path
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 from common.jsonio import parse_child_json
 

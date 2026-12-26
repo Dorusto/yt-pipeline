@@ -986,7 +986,8 @@ def run_director_flow(
         if not music_path.is_file():
             raise LLMDirectorError(f"music file not found: {music}")
         music = str(music_path)
-    beat_grid = load_beats(beats_path) if beats_path is not None else None
+    if beats_path is not None:
+        load_beats(beats_path)  # stops here when the file is not a valid beat grid
 
     if not force and not dry_run and not feedback and is_up_to_date(out_path, workspace_path, brief_path, plan_path, beats_path, speed_ramp):
         existing = load_json(out_path) or {}
@@ -1015,15 +1016,11 @@ def run_director_flow(
     prompt_brief = context["prompt_brief"]
     content_type = context["content_type"]
     pacing = context["pacing"]
-    effective_important_max_s = context["effective_important_max_s"]
     facts = context["facts"]
-    clips = context["clips"]
     fact_warnings = context["fact_warnings"]
-    sources = context["sources"]
     shotlog_rows = context["shotlog_rows"]
     shortlist = context["shortlist"]
     brief_obj = context["brief_obj"]
-    drop_reasons = context["drop_reasons"]
     warnings.extend(fact_warnings)
     if not facts:
         warnings.append("no eligible shots in the shotlog; using the rule-based director")

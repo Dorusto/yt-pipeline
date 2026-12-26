@@ -38,7 +38,7 @@ from common.corrections import (
     resolve_corrections_file,
 )
 from common.summary import summary_fields
-from common.exit_codes import EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_USAGE
 from common.errors import report_error
 
 

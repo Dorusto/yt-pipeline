@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 import render
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_USAGE, EXIT_RUNTIME
 
 
 def make_clip(path, duration=2.0, color="blue", freq=440, size="320x180"):

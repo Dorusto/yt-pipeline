@@ -6,7 +6,7 @@ import pysubs2
 import pytest
 
 import shorts_generator as sg
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_USAGE
 
 SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "sample_RO.srt"
 

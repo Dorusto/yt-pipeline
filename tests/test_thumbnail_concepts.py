@@ -6,7 +6,7 @@ import pytest
 import thumbnail_concepts
 from common.llm import MockClient
 from common.schema import validate
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 
 SRT = (
     "1\n00:00:00,000 --> 00:00:02,000\nBună ziua\n\n"

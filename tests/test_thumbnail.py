@@ -21,7 +21,7 @@ except ImportError as exc:
         f"psd-tools is a hard requirement of thumbnail.py --psd; install it with pip install psd-tools ({exc})"
     ) from exc
 from psd_tools import PSDImage
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 
 
 def _rembg_model_present():

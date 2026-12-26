@@ -29,7 +29,7 @@ from common.config import ConfigError
 from common.language import labels, language_name, publish_languages
 from common.llm import LLMError, make_client
 from common.summary import summary_fields
-from common.exit_codes import EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 BATCH_CHARS = 80000

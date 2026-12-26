@@ -46,7 +46,6 @@ WAKE_BAND = 0.25
 WAKE_WEIGHT = 0.3
 HOLD_DECAY = 0.85
 JUMP_FRACTION = 0.35
-SOURCES = ("face", "track", "saliency", "hold")
 
 
 class ReframeError(RuntimeError):

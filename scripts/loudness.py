@@ -30,13 +30,11 @@ import sys
 import time
 from pathlib import Path
 
-from common.constants import TICKS_PER_SECOND
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from common.errors import report_error
 from common.ffmpeg_tools import ffmpeg_path
 from common.filmcraft import (
     FilmCraftError,
-    find_sequences,
     format_command,
     load_project_json,
     parse_reply,

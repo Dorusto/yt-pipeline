@@ -33,7 +33,6 @@ from common.errors import report_error
 from common.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from common.filmcraft import (
     FilmCraftError,
-    find_sequences,
     load_project_json,
     parse_replies,
     resolve_cli,

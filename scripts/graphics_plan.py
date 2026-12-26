@@ -42,7 +42,6 @@ MAX_DURATION_S = 15.0
 MARKER_MATCH_S = 1.0
 MANGO_COLOUR = "mango"
 TRANSCRIPT_WINDOW_S = 5.0
-WORDS_SHAPES = ("flat", "whisper")
 
 
 class GraphicsPlanError(Exception):

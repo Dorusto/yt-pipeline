@@ -48,7 +48,7 @@ from common.schema import SchemaError, validate_or_raise
 from common.config import ConfigError, load_config
 from common.language import language_name, publish_languages
 from common.llm import LLMError, make_client
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 TOOL = "scripts/thumbnail.py"
@@ -491,8 +491,8 @@ def build_background(background_path, theme, brand, width, height, side="left"):
         return image
     if theme["background"] == "photo":
         raise ThumbnailError(
-            f"--background is required for this theme (theme background is photo); "
-            f"pass a frame or use --theme tech"
+            "--background is required for this theme (theme background is photo); "
+            "pass a frame or use --theme tech"
         )
     return generated_background(brand, width, height)
 

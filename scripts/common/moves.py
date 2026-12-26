@@ -26,7 +26,6 @@ from common.constants import EPSILON
 from common.peak import centre_window
 
 MIDDLE_SPEED_MAX = 1.2
-MIDDLE_SPEED_SCHEMA_MAX = 1.25
 EXCEPTION_SHARE = 0.15
 STAR_SHARE = 0.4
 STAR_MIN_SCORE = 0.85

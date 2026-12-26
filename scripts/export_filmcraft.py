@@ -37,7 +37,7 @@ from common.constants import CAMERA_TRACK, SCREEN_TRACK, TICKS_PER_SECOND
 from common.filmcraft import DEFAULT_FRAME_RATE, frame_rate_fraction, resolve_cli
 from common.schema import SchemaError, validate_or_raise
 from common.timeline_words import slot_length
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE
 from common.errors import report_error
 SCHEMA_VERSION = 15
 GENERATOR = "yt-pipeline export_filmcraft.py"
@@ -539,7 +539,6 @@ def collect_overlays(document, timeline, graphics_plan_path, graphics_dir):
 def build_project(document, options, chapters=None, shorts_candidates=None):
     """Build the FilmCraft project document and return ``(project, summary)``."""
     timeline = build_timeline(document)
-    sources = {source["file"]: source for source in document.get("sources") or [] if source.get("file")}
     screen_names = set(options["screen"] or [])
     warnings = []
     missing_media = []

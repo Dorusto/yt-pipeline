@@ -1,4 +1,3 @@
-import pytest
 
 from common.peak import (
     PEAK_MIDDLE,

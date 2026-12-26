@@ -698,7 +698,6 @@ Copy from `shorts_config_example.yaml`. File is git-ignored.
 | Component | Tool |
 |:---|:---|
 | Transcription | `openai-whisper turbo` (pipx) |
-| Forced alignment | `whisperx` (wav2vec2 Romanian) |
 | Face detection | OpenCV YuNet |
 | ASS subtitles | `pysubs2` |
 | Video render | `ffmpeg h264_nvenc` (NVIDIA GPU) / `h264_videotoolbox` (macOS) / `libx264` (CPU fallback, automatic) |

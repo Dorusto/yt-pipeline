@@ -9,7 +9,7 @@ import pytest
 
 import common.notify as notify
 import recap
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_USAGE, EXIT_RUNTIME
 from common.photos import proxy_name
 
 

@@ -63,7 +63,7 @@ from common.timeline_words import (
     timeline_words_from_file,
     video_spans_from_fcproj,
 )
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 TOOL = "scripts/shorts_rank.py"

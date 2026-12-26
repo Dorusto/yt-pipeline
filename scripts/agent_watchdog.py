@@ -57,7 +57,7 @@ from pathlib import Path
 from common.notify import NotifyError, resolve_url, send
 from common.openrouter import key_info
 from common.spend import read_spend_ledger
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK
 
 DEFAULT_KEY_FILE = "~/.config/opencode/secrets/openrouter.key"
 DEFAULT_STATE_FILE = "~/.cache/yt-pipeline/watchdog-state.json"

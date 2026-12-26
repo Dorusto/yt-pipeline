@@ -31,7 +31,7 @@ from pathlib import Path
 
 from common.channel import fixed_strings, members_placeholder_used
 from common.config import ConfigError, needs_api_key
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_RUNTIME
 from common.errors import report_error
 from common.sizes import BYTES_PER_GB, format_gb
 
@@ -64,10 +64,6 @@ WHISPER_FIX = (
     " / word JSONs from the edit)"
 )
 PUBLISH_CONFIG_FIX = "set them in config.yaml (see config.yaml.example)"
-
-
-class DoctorError(RuntimeError):
-    """Raised when the doctor itself cannot run a check."""
 
 
 def build_parser():

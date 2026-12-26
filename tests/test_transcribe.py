@@ -9,7 +9,7 @@ import yaml
 
 import subs_from_edit
 import transcribe
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_RUNTIME
 
 EXPECTED_TEXT = "Bună ziua. Aceasta este o înregistrare de test."
 EXPECTED_WORDS = [

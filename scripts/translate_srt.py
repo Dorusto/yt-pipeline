@@ -30,7 +30,7 @@ from common.language import clip_language, language_name, publish_languages
 from common.llm import LLMError, make_client
 from common.pool import ordered_map
 from common.summary import summary_fields
-from common.exit_codes import EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 BATCH_SIZE = 20

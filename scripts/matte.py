@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 from common.ffmpeg_tools import ffmpeg_path
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 RATIO_4K = 0.125

@@ -43,7 +43,7 @@ import yaml
 from common.ffmpeg_tools import probe_duration
 from common.schema import SchemaError, validate
 from common.summary import summary_fields
-from common.exit_codes import EXIT_OK, EXIT_ATTENTION, EXIT_USAGE, EXIT_RUNTIME
+from common.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_RUNTIME
 from common.errors import report_error
 
 FPS = 25
