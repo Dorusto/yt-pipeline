@@ -2,10 +2,9 @@
 
 ## Current status
 
-v0.2.0 is being released: the night lots on branch `v020-night` (the issues of the
-v0.2.0 milestone) plus the release preparation. The next version is v0.3.0 — the
-director as a plugin for any coding agent (#82), see the milestone. The GitHub
-milestones are the source of truth (VISION §0).
+Released: v0.3.0, the tools as plugins for a coding agent (#82). Direction since
+2026-12-26: a plugin for the spoken clip (VISION §0). The holiday director and the
+web app are frozen, so the AI Director track below is kept as history and reference.
 
 ---
 
@@ -44,6 +43,13 @@ Plan and principles: [`VISION.md`](VISION.md). Research: [`research/prior-art.md
 
 ## Next
 
-The GitHub milestones are the source of truth (`gh api repos/Dorusto/yt-pipeline/milestones`):
-the current version is the lowest open milestone, and v0.3.0 is the director as a
-plugin (#82).
+1. Make the next spoken clip with the tools as they are, and write down every place
+   where they stop, need a hand fix or ask for a paid model.
+2. Choose the content of the current version from that list.
+3. The host agent answers every model step of the spoken clip (#123).
+4. First-run setup that fills in the settings (#129).
+5. The spoken clip from a clean install (#121).
+
+The GitHub milestones are the source of truth
+(`gh api repos/Dorusto/yt-pipeline/milestones`): the current version is the lowest
+open milestone.
