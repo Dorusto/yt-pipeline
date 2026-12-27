@@ -141,3 +141,55 @@ beats.
   shots; know when to hold.
 - **A recap has a shape.** Hook/arrival, core activity, reflection/outro, with a
   strong opening sequence.
+
+## Not in the director yet (2026-12-27)
+
+Notes for when work on the director resumes: issue #222, after the comparison in
+#190 and together with #124. Nothing here is in the code or in the prompt.
+
+### Rules to try
+
+| Rule | In short | What it needs first |
+|:---|:---|:---|
+| Shot size | Alternate wide, medium and close; change the size clearly between two shots of the same subject; keep the closest shot for the strongest moment | a shot size per shot |
+| Eyeline | After someone looks at something, show that thing next | where the person looks, and at what |
+| Screen direction | A person, boat or car keeps moving the same way across a cut, unless a neutral shot sits between | the subject's direction on screen |
+| Plant and payoff | Something seen early comes back near the end with a new meaning | nothing: the prompt alone can try it |
+| Reaction | Hold the face after the moment longer than the moment itself | whether a reaction is visible, and when |
+| Sound across the cut | The next sound starts before its picture (J-cut), or the current sound continues under the next picture (L-cut) | a sound offset per slot in `edit.json`, the editor, the render and the exports |
+
+### What the code does today
+
+Read from the code, not measured on footage.
+
+- **The director gets less than the eyes see.** For a video shot, `make_fact`
+  (`scripts/common/facts.py`) sends the summary (at most 12 words), the role, the
+  camera move, the score, the face count and size, and when the subject enters
+  and leaves. The description, subject, scenery and tags are in `shotlog.json`,
+  but only photos get the description and tags. Sending them for video too is
+  the cheapest first step: no new analysis.
+- **Camera direction is not subject direction.** `motion_label` says what the
+  camera did (`pan_left`). A boat can cross the frame to the right during a pan
+  to the left. No field holds the subject's direction, although
+  `docs/guides/shot-grammar.md` already asks for it to stay consistent.
+- **Part of the shot size exists.** `face_size_max` can tell a close shot of a
+  person. It says nothing about a landscape, an object or a person seen from
+  behind, so the vision step still has to name the size.
+- **Position is there for photos only.** `subject_position` reaches the director
+  for photos, not for video. It would help keep the viewer's eye in one place
+  across a cut.
+- **The director does not hear.** No fact says whether a shot has speech,
+  laughter, wind or a clean ambient sound, so it cannot choose a shot for its
+  sound or plan a J-cut or an L-cut.
+- **`render.py` crossfades sound only together with the picture.** There is no
+  separate sound offset.
+
+### How to add them
+
+- One field at a time in `prompts/describe_segment.md`, checked on labelled clips
+  before the director may use it. A wrong direction is worse than none, so
+  "unknown" must be a valid answer.
+- New vision fields mean describing old workspaces again; count that cost.
+- Advice in the prompt, not checks in the editor: #124 asks for fewer rules.
+- Then the blind comparison from #222: same footage, request, music and model,
+  two runs each, and the owner picks without knowing which is which.
