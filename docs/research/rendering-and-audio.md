@@ -46,6 +46,14 @@ ComfyUI is a Python program: each node loads a model and passes tensors to the n
 | `sfx` | whoosh, pop, click, ambience at transitions and on keywords (YuE2 is music only and does not make sound effects) | 1) own catalogued library (freesound.org CC0), 2) generation with Stable Audio Open (text → sound) to fill gaps, saved back into the library | CC0 / Stable Audio licence |
 | `beats` | beats, downbeats, energy of the chosen track | librosa (CPU) | ISC |
 
+**Source for the `sfx` library: the Openverse audio API** (noted 2026-12-28, tried outside the pipeline on a short film; no tool in this repo uses it yet).
+
+- Search: `GET https://api.openverse.org/v1/audio/?q=<words>&license=cc0&page_size=20`. Each result has the file `url`, `duration` (ms), `title`, `creator`, `foreign_landing_url` and `source`. The CC0 sound effects we got came from Freesound, as 128 kbps MP3 previews; the original upload stays on the Freesound page.
+- Registration is free and optional: `POST /v1/auth_tokens/register/` (name, description, email), a verification link by email, then `POST /v1/auth_tokens/token/` (form-urlencoded) gives a bearer token. Anonymous requests answered HTTP 429 during our test; the registered token got through. Keys stay outside the repo, one set per instance.
+- Cache every search and download, pause between requests, and store title, creator, source page and licence next to each file. Check the licence on the source page before publishing.
+- Picking by title is weak: one query returned nothing and some first hits were the wrong sound (a car door for a house lock). Someone has to listen.
+- API schema: `https://api.openverse.org/v1/schema/?format=json`.
+
 **Excluded:** MusicGen and AudioGen (Meta) — weights CC-BY-NC, no monetised use. MMAudio (video → sound) — code MIT but checkpoints CC-BY-NC. HunyuanVideo-Foley — licence excludes the EU, UK and South Korea, outputs included. Revisit if licences change.
 
 Each tool has `--help`, `--json`, skips work already done (cache key = prompt + seed + model + length), and runs on the CPU with a mock backend for tests on the build LXC. The GPU backends run on the 3090 near MVP, as already decided for vision.
