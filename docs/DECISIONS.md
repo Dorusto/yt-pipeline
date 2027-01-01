@@ -5312,3 +5312,13 @@ README short and its links resolving.
 **Why not:** A sends the voice and the audio off the computer and costs money; B is a second web app and more than the track needs.
 
 **Consequence:** new skill `yt-dub`, guide `docs/guides/dub.md`, config section `dub`; no new dependency in the main environment; not part of the publish chain.
+
+---
+
+## [2027-01-01] youtube_upload can schedule with --publish-at
+
+**Context:** a batch of eleven Shorts had to be scheduled by hand in Studio. The 2026-12-24 entry kept publishing as a click in Studio.
+
+**Decision:** an explicit `--publish-at` flag puts `publishAt` in the metadata of the private upload. It is per run only: no config key, and `publish.py` does not pass it.
+
+**Trade-offs:** the video becomes public without a second look in Studio, so the caller confirms the time and the texts before the run. A second per-run flag, `--ai`, sends `containsSyntheticMedia`.

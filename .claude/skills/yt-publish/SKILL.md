@@ -159,7 +159,7 @@ yt publish_kit --project DIR --final-video FILE \
 
 ## Upload as private (optional)
 
-`youtube_upload.py` sends a kit to YouTube through the external program youtubeuploader. Always private, subscribers not notified; no flag or config key changes that. Setup and limits: `docs/guides/youtube-upload.md`.
+`youtube_upload.py` sends a kit to YouTube through the external program youtubeuploader. Always private, subscribers not notified; no flag or config key changes that. `--publish-at` schedules the private video to become public. Setup and limits: `docs/guides/youtube-upload.md`.
 
 ```bash
 yt youtube_upload --kit <video folder>/kit --dry-run --json
@@ -168,6 +168,8 @@ yt youtube_upload --video short.mp4 --title "TITLE" --description "TEXT" --dry-r
 ```
 
 - `--video FILE --title TEXT --description TEXT` is only for a video without speech (a Short with no words): no kit, no `studio.md`, no subtitle, no thumbnail and no tags. All the other rules are the same. It writes `<file name>.youtube_upload.json` (the record that blocks a second upload) and `<file name>.youtube_meta.json` next to the video. `--caption-language` does not go with it, and `--title`/`--description` do not go with `--kit`.
+- `--publish-at 2027-01-11T18:00:00+01:00` (offset required, in the future): use it only when the owner gave the time.
+- `--ai` sets "Altered content" to yes: use it when the video was made or altered with AI in a way YouTube asks to declare.
 - Run the dry run first and show the owner the result. Upload only after a clear yes, and use `--login` or `--again` only when the owner asks.
 - What goes up is what `studio.md` says (title, description per language, tags), the video, `thumbnail.jpg` and one subtitle (the clip language unless `--caption-language`). The other subtitles are listed in `by_hand`: tell the owner to add them in Studio.
 - Settings: `--uploader`, `--secrets`, `--token`, else `YT_PIPELINE_YOUTUBE_UPLOADER`, `_SECRETS`, `_TOKEN`, else `youtube.uploader`, `.client_secrets`, `.token`. The two files must be outside the repository, the kit and the video folder.
