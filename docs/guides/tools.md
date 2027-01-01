@@ -548,9 +548,11 @@ Optional. Sends a publish kit to YouTube as a private video through [youtubeuplo
 
 ```bash
 .venv/bin/python scripts/youtube_upload.py --kit kit/ --dry-run
-.venv/bin/python scripts/youtube_upload.py --kit kit/ [--caption-language CODE] [--playlist ID_OR_LINK] [--category NUMBER] [--login] [--again] [--json]
+.venv/bin/python scripts/youtube_upload.py --kit kit/ [--caption-language CODE] [--playlist ID_OR_LINK] [--category NUMBER] [--publish-at TIME] [--ai] [--login] [--again] [--json]
 .venv/bin/python scripts/youtube_upload.py --video short.mp4 --title "TITLE" --description "TEXT" --dry-run
 ```
+
+`--publish-at 2027-01-11T18:00:00+01:00` schedules the private upload: YouTube makes it public at that time.
 
 `--video` is for a video without speech: it needs no kit and no subtitle, only `--title` and `--description`, and keeps its record next to the video as `<file name>.youtube_upload.json`.
 

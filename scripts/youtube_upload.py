@@ -4,14 +4,16 @@
 
 Usage:
     python3 scripts/youtube_upload.py --kit DIR [--caption-language CODE] \
-        [--playlist ID] [--category NUMBER] [--dry-run] [--login] [--again] [--json]
+        [--playlist ID] [--category NUMBER] [--publish-at TIME] [--ai] [--dry-run] [--login] [--again] [--json]
     python3 scripts/youtube_upload.py --video FILE --title TEXT --description TEXT \
-        [--playlist ID] [--category NUMBER] [--dry-run] [--login] [--again] [--json]
+        [--playlist ID] [--category NUMBER] [--publish-at TIME] [--ai] [--dry-run] [--login] [--again] [--json]
 
 The kit's ``studio.md`` is what goes up: title, description per language and
 tags, with the video, the thumbnail and one subtitle. ``--video`` sends a video
 that has no speech with only a title and a description. The upload is always
-private and nobody is notified; no flag or config key changes that. The upload
+private and nobody is notified; no flag or config key changes that.
+``--publish-at`` is the one way to publish: YouTube makes the private video
+public at that time. The upload
 itself is done by the external program youtubeuploader
 (https://github.com/porjo/youtubeuploader), which is not bundled. No model is
 called.
@@ -27,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from common.config import ConfigError, youtube_setting
@@ -69,6 +72,19 @@ def category_id(value):
     if not re.fullmatch(r"[0-9]{1,2}", value):
         raise argparse.ArgumentTypeError(f"not a category number: {value}")
     return value
+
+
+def publish_time(value):
+    """A future ISO 8601 time with its offset; a time without one would be read as a guess."""
+    try:
+        moment = datetime.fromisoformat(re.sub(r"[Zz]$", "+00:00", value))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not an ISO 8601 time: {value}") from None
+    if moment.tzinfo is None:
+        raise argparse.ArgumentTypeError(f"add the offset, e.g. {value}+01:00")
+    if moment <= datetime.now(timezone.utc):
+        raise argparse.ArgumentTypeError(f"not in the future: {value}")
+    return moment.isoformat(timespec="seconds")
 
 
 def build_parser():
@@ -114,6 +130,18 @@ def build_parser():
         type=category_id,
         metavar="NUMBER",
         help="YouTube category number, e.g. 27 Education, 28 Science & Technology (default: YouTube's own)",
+    )
+    parser.add_argument(
+        "--publish-at",
+        dest="publish_at",
+        type=publish_time,
+        metavar="TIME",
+        help="schedule: YouTube makes the video public at this time, e.g. 2027-01-11T18:00:00+01:00",
+    )
+    parser.add_argument(
+        "--ai",
+        action="store_true",
+        help='declare AI use: sets "Altered content" to yes',
     )
     parser.add_argument(
         "--uploader",
@@ -353,6 +381,7 @@ def upload_record(video_id, plan, output, succeeded):
         "uploaded_at": now_iso(),
         "privacy": PRIVACY,
         "title": plan["metadata"]["title"],
+        **({"publish_at": plan["metadata"]["publishAt"]} if "publishAt" in plan["metadata"] else {}),
         "sent": {part: name for part, name, sent in parts if sent},
         "not_sent": {part: name for part, name, sent in parts if not sent},
         "by_hand": [path.name for path in plan["by_hand"].values()],
@@ -393,6 +422,10 @@ def main(argv=None):
             plan["metadata"]["playlistIds"] = list(dict.fromkeys(args.playlist))
         if args.category:
             plan["metadata"]["categoryId"] = args.category
+        if args.publish_at:
+            plan["metadata"]["publishAt"] = args.publish_at
+        if args.ai:
+            plan["metadata"]["containsSyntheticMedia"] = True
         secrets = private_file("--secrets", "client_secrets", args.secrets, forbidden)
         token = private_file("--token", "token", args.token, forbidden)
         uploader = youtube_setting("uploader", args.uploader) or DEFAULT_UPLOADER
@@ -509,7 +542,8 @@ def main(argv=None):
             )
         summary.update(video_id=video_ids[0], record=str(record_path))
         if not args.json:
-            print(f"uploaded as private: {video_ids[0]} (record: {record_path})")
+            scheduled = f", public at {args.publish_at}" if args.publish_at else ""
+            print(f"uploaded as private{scheduled}: {video_ids[0]} (record: {record_path})")
 
     summary.update(wall_time_s=round(time.monotonic() - started, 3), llm_cost_usd=0.0)
     if args.json:

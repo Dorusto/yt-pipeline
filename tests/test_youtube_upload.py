@@ -123,7 +123,7 @@ def test_the_upload_is_always_private(setup, capsys):
     assert meta["privacyStatus"] == "private"
     assert "publishAt" not in meta
     options = {option for action in youtube_upload.build_parser()._actions for option in action.option_strings}
-    assert not options & {"--privacy", "--publish-at", "--notify", "--public"}
+    assert not options & {"--privacy", "--notify", "--public"}
 
 
 @pytest.mark.parametrize("key", ["privacy", "publishAt", "notify"])
@@ -402,3 +402,31 @@ def test_the_record_stays_true_without_a_caption(tmp_path):
     assert sorted(before["not_sent"]) == ["playlist PLfirst_list-01", "thumbnail"]
     after = youtube_upload.upload_record("id", plan, ["error: playlist ID PLfirst_list-01 doesn't exist"], False)
     assert after["sent"] == {"video": "a.mp4", "thumbnail": "t.jpg"}
+
+
+def test_publish_at_schedules_a_private_upload(setup, short, capsys):
+    code, _ = run_video(setup, capsys, short, *TEXTS, "--publish-at", "2999-01-11T18:00+01:00")
+    assert code == EXIT_OK
+    assert value_after(sent_args(setup), "-privacy") == "private"
+    meta = json.loads((short.parent / "rain.mp4.youtube_meta.json").read_text(encoding="utf-8"))
+    assert meta["privacyStatus"] == "private" and meta["publishAt"] == "2999-01-11T18:00:00+01:00"
+    saved = json.loads((short.parent / "rain.mp4.youtube_upload.json").read_text(encoding="utf-8"))
+    assert saved["publish_at"] == "2999-01-11T18:00:00+01:00"
+
+
+@pytest.mark.parametrize("value", ["tomorrow", "2999-01-11T18:00:00", "2020-01-01T18:00:00+01:00"])
+def test_a_bad_publish_time_is_refused_before_anything_runs(setup, short, capsys, value):
+    with pytest.raises(SystemExit) as stop:
+        youtube_upload.main(video_argv(setup, short, *TEXTS, "--publish-at", value))
+    assert stop.value.code == EXIT_USAGE
+    assert not (setup["private"] / "args.json").exists()
+
+
+def test_ai_use_is_declared_only_with_the_flag(setup, short, capsys):
+    meta_file = short.parent / "rain.mp4.youtube_meta.json"
+    run_video(setup, capsys, short, *TEXTS)
+    assert "containsSyntheticMedia" not in json.loads(meta_file.read_text(encoding="utf-8"))
+    code, _ = run_video(setup, capsys, short, *TEXTS, "--ai", "--again")
+    assert code == EXIT_OK
+    assert json.loads(meta_file.read_text(encoding="utf-8"))["containsSyntheticMedia"] is True
+

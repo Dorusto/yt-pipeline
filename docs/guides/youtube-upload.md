@@ -1,6 +1,6 @@
 # Upload to YouTube as private
 
-`youtube_upload.py` sends a publish kit to your channel as a **private** video. It never publishes, schedules or notifies subscribers; you do that in Studio. The upload is done by [youtubeuploader](https://github.com/porjo/youtubeuploader) (Apache-2.0), which you install yourself. This guide was written for v1.26.0.
+`youtube_upload.py` sends a publish kit to your channel as a **private** video. It never notifies subscribers. It publishes only when you give a time with `--publish-at` (see [Schedule an upload](#schedule-an-upload)); otherwise you publish in Studio. The upload is done by [youtubeuploader](https://github.com/porjo/youtubeuploader) (Apache-2.0), which you install yourself. This guide was written for v1.26.0.
 
 ## Limits
 
@@ -73,6 +73,16 @@ To add the video to a playlist you already have, pass its link or ID: `--playlis
 End screens, cards and the pinned comment are added in Studio; this tool does not send them. Links to other videos go in the description in `studio.md`.
 
 Later runs need no `--login` until the login expires. The tool stops and says so instead of opening a browser.
+
+## Schedule an upload
+
+Add `--publish-at` with the time and its offset. The video goes up as private and YouTube makes it public at that time:
+
+```bash
+yt youtube_upload --video short.mp4 --title "One minute of rain" --description "No talking, only rain." --publish-at 2027-01-11T18:00:00+01:00 --dry-run
+```
+
+`--ai` sets "Altered content" to yes. Without it, check "Altered content" in Studio before that time, and check "Made for kids" either way.
 
 ## A Short without speech
 
